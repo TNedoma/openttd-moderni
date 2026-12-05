@@ -3,6 +3,7 @@ extends RefCounted
 ## Procedural vehicle models for all transport modes. Front is +x, wheels touch y = 0.
 
 static var _cache := {}
+static var _len_cache := {}
 const GLASS := "bus_glass"
 const DARK := "plain:0.09,0.09,0.1"
 const WHITE := "paint:0.93,0.94,0.95"
@@ -18,7 +19,51 @@ static func length(name: String) -> float:
 		"truck_box": 9.0, "truck_tank": 9.0, "truck_flat": 9.0, "tram_old": 14.0, "tram_horse": 13.0, "tram_modern": 30.0,
 		"loco_steam": 16.0, "loco_diesel": 17.0, "loco_electric": 17.0, "coach": 24.0, "wagon_box": 14.0, "wagon_tank": 14.0, "wagon_hopper": 14.0,
 		"emu_head": 25.0, "emu_mid": 24.0, "metro": 19.0, "ship_cargo": 70.0, "ship_ferry": 40.0, "plane_prop": 14.0, "plane_jet": 38.0, "heli": 18.0}
-	return L.get(name.get_slice("@", 0), 10.0)
+	if _len_cache.has(name): return _len_cache[name]
+	var out: float = L.get(name.get_slice("@", 0), 10.0)
+	if name.contains("@") and Settings.photo:
+		var d := dims(name)
+		if d.x > 0.0: out = d.x
+	_len_cache[name] = out
+	return out
+
+## Real sizes. The pictures give the proportions; the width is fixed by the kind of vehicle (a bus is
+## 2.55 m wide, a railway wagon 3 m) and the length is the real length of that type, kept within
+## 12 % of what the picture shows so nothing looks stretched.
+const REAL_LEN := {"auto_1930": 4.3, "auto_1965": 4.1, "auto_1995": 4.0, "auto_2020": 4.4, "auto_2045": 4.3, "dodavka": 6.0, "nakl_10t": 9.0, "nakl_1935": 6.5,
+	"nakl_1900_povoz": 7.5, "tahac_naves": 16.5, "bus_1900_omnibus": 8.5, "bus_1930": 9.0, "bus_1975": 11.0, "bus_kloubovy": 18.0, "bus_2025_elektro": 12.0,
+	"bus_dalkovy": 12.5, "bus_patrovy": 13.5, "tram_1900_konka": 9.5, "tram_1910": 9.5, "tram_t3": 14.0, "tram_2015": 30.0, "metro_vuz": 19.0, "loko_parni": 20.0,
+	"loko_diesel_1965": 16.5, "loko_diesel_1980": 16.5, "loko_el_1970": 16.8, "loko_el_2015": 18.9, "jednotka_2030": 25.0, "vuz_osobni": 24.5, "vuz_postovni": 24.5,
+	"vuz_kryty": 10.0, "vuz_chladici": 12.0, "vuz_dobytek": 10.0, "vuz_vysypny_uhli": 12.5, "vuz_obili": 14.0, "vuz_klanicovy": 14.0, "vuz_cisterna": 12.5}
+
+static func class_width(base: String, sheet: String) -> float:
+	if sheet.begins_with("metro"): return 2.7
+	if sheet.begins_with("auto"): return 1.8
+	if sheet.begins_with("dodavka"): return 2.0
+	if sheet.contains("povoz") or sheet.contains("omnibus"): return 2.1
+	if sheet.contains("konka"): return 2.2
+	if sheet.begins_with("tram"): return 2.5
+	if sheet.begins_with("loko") or sheet.begins_with("vuz") or sheet.begins_with("jednotka"): return 3.0
+	if sheet.begins_with("bus") or sheet.begins_with("nakl") or sheet.begins_with("tahac"): return 2.55
+	return 0.0          # ships and aircraft keep the proportions of their pictures
+
+## Length, width and height in metres of a photo vehicle, or zero when the name has no 3D body.
+static func dims(name: String) -> Vector3:
+	var sheet := name.get_slice("@", 1)
+	var meta := sheet_meta(sheet)
+	if meta.is_empty(): return Vector3.ZERO
+	var base := name.get_slice("@", 0)
+	var Lb: float = {"icbus": 12.5, "icbus2": 13.5, "semi": 16.5, "bus0": 10.0, "bus1": 12.0, "bus2": 18.0, "bus3": 12.5, "car0": 4.4, "car1": 4.2, "car2": 4.6, "van": 5.4,
+		"truck_box": 9.0, "truck_tank": 9.0, "truck_flat": 9.0, "tram_old": 14.0, "tram_horse": 13.0, "tram_modern": 30.0, "loco_steam": 16.0, "loco_diesel": 17.0,
+		"loco_electric": 17.0, "coach": 24.0, "wagon_box": 14.0, "wagon_tank": 14.0, "wagon_hopper": 14.0, "emu_head": 25.0, "emu_mid": 24.0, "metro": 19.0,
+		"ship_cargo": 70.0, "ship_ferry": 40.0, "plane_prop": 14.0, "plane_jet": 38.0, "heli": 18.0}.get(base, 10.0)
+	var wl: float = float(meta.get("w_per_len", 0.0)); var hl: float = float(meta.h_per_len)
+	var W := class_width(base, sheet)
+	if W <= 0.0 or wl <= 0.0: return Vector3(Lb, Lb * wl, Lb * hl)
+	var natural := W / wl
+	var key := sheet.trim_suffix("_prazdny").trim_suffix("_pul")
+	var L: float = clampf(float(REAL_LEN.get(key, natural)), natural * 0.9, natural * 1.12)
+	return Vector3(L, W, W * hl / wl)
 
 ## ------------------------------------------------------------------ photo vehicles
 ## A model can name a photo sheet after "@" (for example "bus1@bus_1975"). The sheet was cut into
@@ -64,7 +109,8 @@ static func _quad(am: ArrayMesh, mat: Material, v: Array, uv: Array, n: Vector3)
 	st.commit(am)
 
 ## A real 3D body built from the three views (tools/hull.py), textured with the views themselves.
-static func _load_vmesh(base: String, L: float) -> ArrayMesh:
+static func _load_vmesh(base: String, L: float, yz := -1.0) -> ArrayMesh:
+	if yz <= 0.0: yz = L
 	var f := FileAccess.open(base + ".vmesh", FileAccess.READ)
 	if f == null: return null
 	var am := ArrayMesh.new()
@@ -80,8 +126,8 @@ static func _load_vmesh(base: String, L: float) -> ArrayMesh:
 		var nvv := PackedVector3Array(); nvv.resize(nv)
 		var uv := PackedVector2Array(); uv.resize(nv)
 		for i in nv:
-			pv[i] = Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]) * L
-			nvv[i] = Vector3(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2])
+			pv[i] = Vector3(pos[i * 3] * L, pos[i * 3 + 1] * yz, pos[i * 3 + 2] * yz)
+			nvv[i] = Vector3(nrm[i * 3] / L, nrm[i * 3 + 1] / yz, nrm[i * 3 + 2] / yz).normalized()
 			uv[i] = Vector2(uvs[i * 2], uvs[i * 2 + 1])
 		# Godot wants clockwise triangles
 		for i in range(0, ni, 3):
@@ -101,12 +147,12 @@ static func _load_vmesh(base: String, L: float) -> ArrayMesh:
 		am.surface_set_material(am.get_surface_count() - 1, mats[tex])
 	return am
 
-static func sheet_mesh(sheet: String, L: float, flat := false) -> ArrayMesh:
+static func sheet_mesh(sheet: String, L: float, flat := false, yz := -1.0) -> ArrayMesh:
 	var meta := sheet_meta(sheet)
 	var base := "res://assets/veh/%s" % sheet
 	if meta.is_empty() or not ResourceLoader.exists(base + "_side.png"): return null
 	if FileAccess.file_exists(base + ".vmesh"):
-		var vm := _load_vmesh(base, L)
+		var vm := _load_vmesh(base, L, yz)
 		if vm != null: return vm
 	var H: float = L * float(meta.h_per_len)
 	var W: float = L * float(meta.get("w_per_len", 0.0))
@@ -145,7 +191,10 @@ static func mesh(name: String, colour := "0.85,0.2,0.15") -> ArrayMesh:
 		var base_name := name.get_slice("@", 0)
 		var sm: ArrayMesh = null
 		if Settings.photo:
-			sm = sheet_mesh(name.get_slice("@", 1), length(base_name), base_name.begins_with("plane") or base_name == "heli")
+			var d := dims(name)
+			var meta := sheet_meta(name.get_slice("@", 1))
+			var yz: float = d.y / float(meta.w_per_len) if d.y > 0.0 and float(meta.get("w_per_len", 0.0)) > 0.0 else -1.0
+			sm = sheet_mesh(name.get_slice("@", 1), d.x if d.x > 0.0 else length(base_name), base_name.begins_with("plane") or base_name == "heli", yz)
 		if sm == null: sm = mesh(base_name, colour)
 		_cache[key] = sm
 		return sm

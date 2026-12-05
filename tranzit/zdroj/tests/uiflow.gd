@@ -88,6 +88,11 @@ func run(main) -> void:
 	check(g.lines.size() == nl + 1 and g.lines[nl].buses.size() == 1 and g.lines[nl].buses[0].model == bm, "line finished by clicking the last stop again, chosen bus bought")
 	main._show_info(flat + Vector2i(10, 0))
 	check(main.win != null, "clicking the rail depot opens the train window")
+	Windows._new_line(main, "train", {})
+	check(main.line_kind == "train" and main.tool == main.Tool.LINE, "new train line from the depot uses the train line tool")
+	Windows._new_line(main, "bus", bm)
+	check(main.line_kind == "bus", "new bus line from the depot switches back to bus lines")
+	main.set_tool(main.Tool.INFO)
 	Windows.buy_window(main, "Hangár", ["air"])
 	# signals follow the track round a bend
 	var c2 := flat + Vector2i(22, 0)
@@ -124,5 +129,37 @@ func run(main) -> void:
 		check(g.build_rail(gs + Vector2i(5, 1), gs + Vector2i(12, 1)), "track built after the station")
 		check(w.rail[w.idx(gs.x + 4, gs.y + 1)] & World.DIR_E != 0 and w.rail[w.idx(gs.x + 5, gs.y + 1)] & World.DIR_W != 0, "track joins the platform end")
 		main.set_tool(main.Tool.STATION); main.st_tracks = 3; main.hover = gs + Vector2i(0, 5); main._update_ghost(); main.set_tool(main.Tool.INFO)
+	# the user's case: big stations, track joined to the SECOND platform only, line made with the line tool
+	var gs2 := Vector2i(-1, -1)
+	for z in range(6, World.NZ - 10, 4):
+		for x in range(6, World.NX - 40, 4):
+			var okg2 := true
+			for dz in 4:
+				for dx in 34:
+					if not w.can_build_lot(x + dx, z + dz) or absf(w.tile_h(x + dx, z + dz) - w.tile_h(x, z)) > 1.5: okg2 = false
+			if okg2 and (Vector2(x, z) - Vector2(flat)).length() > 30.0 and (gs.x < 0 or (Vector2(x, z) - Vector2(gs)).length() > 40.0): gs2 = Vector2i(x, z); break
+		if gs2.x >= 0: break
+	if gs2.x >= 0:
+		var a1 := g.build_station_grid(gs2, gs2 + Vector2i(5, 0), 3)
+		var b1 := g.build_station_grid(gs2 + Vector2i(26, 0), gs2 + Vector2i(31, 0), 3)
+		check(a1 >= 0 and b1 >= 0, "two 3-track stations built")
+		check(g.build_rail(gs2 + Vector2i(6, 1), gs2 + Vector2i(25, 1)), "track between the middle platforms")
+		main._pick_cat("rail"); main._set_param(main.Tool.LINE, "train"); main.set_tool(main.Tool.LINE)
+		main._click(gs2 + Vector2i(2, 0)); main._click(gs2 + Vector2i(28, 2))
+		var nl2 := g.lines.size()
+		main._finish_line()
+		check(g.lines.size() == nl2 + 1, "train line created by clicking any platform of each station")
+		check(main.train_dlg != null, "train purchase dialog opens after the line is made")
+		if g.lines.size() == nl2 + 1:
+			check(g.add_train(nl2, Train.loco_models(g.year)[0], 1, Train.WAGONS[0], 3), "train bought")
+			var trn: Train = g.lines[nl2].buses[0]
+			check(trn.tile.y == gs2.y + 1, "train starts on the connected platform")
+			g.stops[a1].waiting = 80; g.stops[b1].waiting = 80
+			var reached_b := false; var back_a := false
+			for i in 5000:
+				g.step(0.1)
+				if trn.tile.x >= gs2.x + 26: reached_b = true
+				if reached_b and trn.tile.x <= gs2.x + 5: back_a = true; break
+			check(not trn.lost and reached_b and back_a, "train runs to the far station and back")
 	print("UI RESULT %s (%d)" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit()

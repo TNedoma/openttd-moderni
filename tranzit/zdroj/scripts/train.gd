@@ -129,7 +129,7 @@ func braking() -> float:
 	return clampf(0.9 - 0.35 * load_fraction(), 0.5, 0.9) * TIME_SCALE
 
 func length_m() -> float:
-	return float(loco.len) * n_locos + float(wagon.len) * wagons.size() + 0.8 * (n_locos + wagons.size())
+	return Vehicles.length(str(loco.mesh)) * n_locos + Vehicles.length(str(wagon.mesh)) * wagons.size() + 0.8 * (n_locos + wagons.size())
 
 ## Fuel (litres, kg of coal or kWh) used per metre travelled at the current mass.
 func fuel_per_m() -> float:
@@ -500,7 +500,7 @@ func _place_cars() -> void:
 	_update_wagon_looks()
 	var d := 0.0
 	for i in cars.size():
-		var L: float = float(loco.len) if i < n_locos else float(wagon.len)
+		var L: float = Vehicles.length(str(loco.mesh)) if i < n_locos else Vehicles.length(str(wagon.mesh))
 		var a: Array = _trail_point(d + L * 0.5)
 		var front: Array = _trail_point(d)
 		var dir: Vector3 = front[0] - a[0]

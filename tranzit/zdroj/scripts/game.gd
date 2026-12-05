@@ -46,11 +46,11 @@ const BUS_MODELS := [
 	{"name": "Patrový dálkový autobus", "kind": "bus", "from": 2005, "to": 9999, "cap": 80, "speed": 100.0, "price": 950000, "run": 46000, "mesh": "icbus2@bus_patrovy", "fuel": [500, 0.33]},
 	{"name": "Koňka", "kind": "tram", "from": 1800, "to": 1925, "cap": 30, "speed": 12.0, "price": 40000, "run": 9000, "mesh": "tram_horse@tram_1900_konka", "fuel": [0, 0]},
 	{"name": "Elektrická tramvaj", "kind": "tram", "from": 1897, "to": 1965, "cap": 45, "speed": 35.0, "price": 160000, "run": 16000, "mesh": "tram_old@tram_1910", "fuel": [0, 0]},
-	{"name": "Podzemní dráha 1900", "kind": "metro", "from": 1900, "to": 1955, "cap": 240, "speed": 45.0, "price": 2600000, "run": 110000, "mesh": "tram_old@metro_vuz", "fuel": [0, 0], "scale": 1.5},
-	{"name": "Metro Ečs", "kind": "metro", "from": 1950, "to": 1995, "cap": 520, "speed": 80.0, "price": 6500000, "run": 180000, "mesh": "tram_old@metro_vuz", "fuel": [0, 0], "scale": 1.8},
-	{"name": "Metro 81-71", "kind": "metro", "from": 1978, "to": 2025, "cap": 760, "speed": 80.0, "price": 9500000, "run": 210000, "mesh": "tram_modern@metro_vuz", "fuel": [0, 0], "scale": 1.8},
-	{"name": "Metro M1", "kind": "metro", "from": 2000, "to": 9999, "cap": 1000, "speed": 90.0, "price": 16000000, "run": 240000, "mesh": "tram_modern@metro_vuz", "fuel": [0, 0], "scale": 1.9},
-	{"name": "Automatické metro bez řidiče", "kind": "metro", "from": 2032, "to": 9999, "cap": 1100, "speed": 100.0, "price": 21000000, "run": 170000, "mesh": "tram_modern@metro_vuz", "fuel": [0, 0], "scale": 1.9},
+	{"name": "Podzemní dráha 1900", "kind": "metro", "from": 1900, "to": 1955, "cap": 240, "speed": 45.0, "price": 2600000, "run": 110000, "mesh": "metro@metro_vuz", "fuel": [0, 0]},
+	{"name": "Metro Ečs", "kind": "metro", "from": 1950, "to": 1995, "cap": 520, "speed": 80.0, "price": 6500000, "run": 180000, "mesh": "metro@metro_vuz", "fuel": [0, 0]},
+	{"name": "Metro 81-71", "kind": "metro", "from": 1978, "to": 2025, "cap": 760, "speed": 80.0, "price": 9500000, "run": 210000, "mesh": "metro@metro_vuz", "fuel": [0, 0]},
+	{"name": "Metro M1", "kind": "metro", "from": 2000, "to": 9999, "cap": 1000, "speed": 90.0, "price": 16000000, "run": 240000, "mesh": "metro@metro_vuz", "fuel": [0, 0]},
+	{"name": "Automatické metro bez řidiče", "kind": "metro", "from": 2032, "to": 9999, "cap": 1100, "speed": 100.0, "price": 21000000, "run": 170000, "mesh": "metro@metro_vuz", "fuel": [0, 0]},
 	{"name": "Tatra T3", "kind": "tram", "from": 1962, "to": 2020, "cap": 110, "speed": 55.0, "price": 420000, "run": 26000, "mesh": "tram_old@tram_t3", "fuel": [0, 0]},
 	{"name": "Škoda 15T", "kind": "tram", "from": 2009, "to": 9999, "cap": 220, "speed": 60.0, "price": 1400000, "run": 38000, "mesh": "tram_modern@tram_2015", "fuel": [0, 0]},
 	{"name": "Parník", "kind": "ship", "from": 1800, "to": 1960, "cap": 120, "speed": 18.0, "price": 1200000, "run": 90000, "mesh": "ship_ferry@lod_parnik", "scale": 0.35, "fuel": [0, 0]},
@@ -2158,9 +2158,7 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 			message.emit({"train": "Vlaková linka vede přes nádraží a průjezdné body.", "bus": "Autobusová linka potřebuje autobusové zastávky.", "truck": "Nákladní linka potřebuje nákladní rampy.", "tram": "Tramvajová linka potřebuje zastávky na tramvajové trati.", "metro": "Linka metra vede přes stanice metra.", "ship": "Lodní linka vede přes přístavy a bóje.", "air": "Letecká linka vede přes letiště a heliporty."}[kind] + " (%s)" % stops[stop_ids[i]].name)
 			return -1
 		if kind == "train":
-			var goals := {}
-			for gt in stops[stop_ids[(i + 1) % stop_ids.size()]].tiles: goals[gt] = true
-			if world.find_rail_path(a, goals).is_empty():
+			if station_start(stop_ids[i], stop_ids[(i + 1) % stop_ids.size()]).x < 0:
 				message.emit("Nádraží %s a %s nejsou propojená kolejí (pozor na ostré oblouky)." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 				return -1
 		elif kind == "air":
@@ -2290,13 +2288,26 @@ func _drop_train(tr: Train) -> void:
 	tr.queue_free()
 
 ## Buy a train for a line: nl locomotives and nw wagons. It starts at the first station.
+## A tile of station a from which a train can reach station b by rail (any platform), or (-1, -1).
+## With free_only the tile must not be held by another train.
+func station_start(a: int, b: int, electric := false, free_only := false) -> Vector2i:
+	var goals := {}
+	for gt in stops[b].get("tiles", [stops[b].tile]): goals[gt] = true
+	for t in stops[a].get("tiles", [stops[a].tile]):
+		if free_only and rail_res.has(t): continue
+		var p: Array = world.find_rail_path(t, goals, {}, -1, true) if electric else world.find_rail_path(t, goals)
+		if not p.is_empty(): return t
+	return Vector2i(-1, -1)
+
 func add_train(li: int, lm: Dictionary, nl: int, wm: Dictionary, nw: int) -> bool:
 	if not Rules.can_buy(self, "train"): return false
 	var line: Dictionary = lines[li]
 	var st: Dictionary = stops[line.stops[0]]
-	var spot := Vector2i(-1, -1)
-	for t in st.tiles:
-		if not rail_res.has(t): spot = t; break
+	# the train starts on a platform that really leads to the next station
+	var spot := station_start(line.stops[0], line.stops[1 % line.stops.size()], false, true)
+	if spot.x < 0:
+		for t in st.tiles:
+			if not rail_res.has(t): spot = t; break
 	if spot.x < 0:
 		message.emit("Na nádraží %s není volná kolej pro nový vlak." % st.name)
 		return false
@@ -2304,7 +2315,7 @@ func add_train(li: int, lm: Dictionary, nl: int, wm: Dictionary, nw: int) -> boo
 		for i in line.stops.size():
 			var g2 := {}
 			for gt in stops[line.stops[(i + 1) % line.stops.size()]].tiles: g2[gt] = true
-			if world.find_rail_path(stops[line.stops[i]].tiles[0], g2, {}, -1, true).is_empty():
+			if station_start(line.stops[i], line.stops[(i + 1) % line.stops.size()], true).x < 0:
 				message.emit("Elektrická lokomotiva potřebuje elektrizovanou trať mezi %s a %s." % [stops[line.stops[i]].name, stops[line.stops[(i + 1) % line.stops.size()]].name])
 				return false
 	var cost := int((int(lm.price) * nl + int(wm.price) * nw) * cost_index())

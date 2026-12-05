@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.24)
+TRANZIT – 3D dopravní hra (verze 0.25)
 ====================================================
 
 SPUŠTĚNÍ
@@ -320,6 +320,16 @@ NOVÉ VE VERZI 0.24
 - Seznam stanic: čekající cestující a náklad, hodnocení, počet linek. Klik přesune pohled.
 - Vrtulníky mají znovu trup i ocas.
 - Oprava: velké město už nepohltí vzdálené vesnice. Sloučí se jen ty, ke kterým opravdu doroste.
+
+NOVÉ VE VERZI 0.25
+- Oprava: nová linka založená z depa (vlak, tramvaj, nákladní auto, loď) se zakládala jako
+  špatný druh linky a nešla dokončit. Teď depo vždy přepne na správný druh.
+- Oprava: vlaková linka mezi nádražími s více kolejemi. Stačí, když je propojená kterákoli
+  kolej. Vlak vyjede z té, která opravdu vede k dalšímu nádraží.
+- Vozidla mají skutečné rozměry. Autobus a nákladní auto jsou široké 2,55 m, tramvaj 2,5 m,
+  železniční vůz 3 m, osobní auto 1,8 m. Délky odpovídají skutečným typům. Dřív byla
+  vozidla o třetinu širší a vyšší, než mají být.
+- Z modelů zmizely poletující úlomky (kola podvozku letadel a podobně).
 
 CO ZATÍM CHYBÍ (další verze)
 cestující s cílem cesty, mapa toků nákladu, další pohledová okna, hra po síti.

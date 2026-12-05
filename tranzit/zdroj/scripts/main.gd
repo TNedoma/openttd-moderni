@@ -739,6 +739,7 @@ func _set_param(tv: int, prm) -> void:
 		Tool.STOP: stop_mode = str(prm)
 		Tool.RAIL: rail_el_mode = str(prm) == "el"
 		Tool.AIRPORT: ap_kind = int(prm)
+		Tool.LINE: line_kind = str(prm)
 
 func _update_grid() -> void:
 	Mats.set_terrain_flag("grid", 1.0 if grid_always or (tool != Tool.INFO and tool != Tool.LINE) else 0.0)
