@@ -146,6 +146,95 @@ func _station_site(g: Game, c: Vector2i, n: int) -> Array:
 				if ok: return run
 	return []
 
+func _flat_run(g: Game, n: int, avoid_center: Vector2i) -> Array:
+	for r in range(10, 60):
+		for dz in range(-r, r + 1, 3):
+			for dx in range(-r, r + 1, 3):
+				if maxi(absi(dx), absi(dz)) != r: continue
+				var ok := true; var run: Array = []
+				for zz in range(-2, 3):
+					for i in n:
+						var t := avoid_center + Vector2i(dx + i, dz + zz)
+						if not g.world.is_free(t.x, t.y) or g.world.is_water(t.x, t.y) or g.world.spans.has(t) or g.world.stop[g.world.idx(t.x, t.y)] >= 0: ok = false
+						elif zz == 0: run.append(t)
+				if ok: return run
+	return []
+
+func _test_links(g: Game) -> void:
+	var w := g.world
+	g.money += 200000000
+	var run := _flat_run(g, 13, g.towns[1].center).slice(2, 11)
+	if run.is_empty():
+		print("TEST SKIP no flat land for a bridge"); return
+	# a road under a rail bridge
+	var mid: Vector2i = run[4]
+	g.build_road(mid + Vector2i(0, -2), mid + Vector2i(0, 2))
+	g.level_land(run[0], run[0]); g.level_land(run[8], run[8])
+	for k in 6:
+		g.terraform(run[0] + Vector2i(-3, -1), run[0] + Vector2i(1, 2), 1)
+		g.terraform(run[8] + Vector2i(0, -1), run[8] + Vector2i(4, 2), 1)
+	var a: Vector2i = run[1]; var b: Vector2i = run[7]
+	var li := g.build_link(a, b, "bridge", "rail", 1)
+	g.build_rail(run[0] + Vector2i(-2, 0), a); g.build_rail(b, run[8] + Vector2i(2, 0))
+	if li < 0: print("bridge refused: ", w.link_error)
+	check(li >= 0, "rail bridge built over a road (%s)" % ("" if li < 0 else "deck %.1f m, ends %.1f / %.1f m" % [w.links[li].deck, w.links[li].ha, w.links[li].hb]))
+	if li >= 0:
+		var goals := {run[8] + Vector2i(2, 0): true}
+		var p := w.find_rail_path(run[0] + Vector2i(-2, 0), goals)
+		check(p.has(a) and p.has(b) and not p.has(mid), "train route crosses the bridge (%d tiles)" % p.size())
+		check(w.find_path(mid + Vector2i(0, -2), mid + Vector2i(0, 2)).size() == 5, "road under the bridge still works")
+		var tr := Train.new(); tr.game = g; tr.loco = Train.LOCOS[1]; tr.wagon = Train.WAGONS[0]; tr.n_locos = 1
+		var pts := tr._center_points(p)
+		var top := -100.0
+		for q in pts: top = maxf(top, q.y)
+		check(top > w.tile_h(mid.x, mid.y) + 6.0, "train runs on the deck (%.1f m above ground %.1f m)" % [top, w.tile_h(mid.x, mid.y)])
+		tr.free()
+	# tunnel through a hill
+	var run2 := _flat_run(g, 9, g.towns[g.towns.size() - 1].center)
+	if run2.is_empty():
+		print("TEST SKIP no land for a tunnel"); return
+	for k in 11:
+		g.terraform(run2[1] + Vector2i(0, -2), run2[8] + Vector2i(0, 3), 1)
+	var ta: Vector2i = run2[0]; var tb: Vector2i = run2[8]
+	var tl := g.build_link(ta, tb, "tunnel", "road")
+	g.build_road(ta + Vector2i(-2, 0), ta); g.build_road(tb, tb + Vector2i(2, 0))
+	if tl < 0: print("tunnel refused: ", w.link_error)
+	check(tl >= 0 and w.find_path(ta + Vector2i(-2, 0), tb + Vector2i(2, 0)).has(tb), "road tunnel built and routed")
+	var nl := w.links.size()
+	g.bulldoze(ta)
+	check(tl < 0 or w.links[tl].is_empty(), "tunnel demolished from its portal")
+	if tl >= 0: g.build_link(ta, tb, "tunnel", "road")
+
+func _test_landscape(g: Game) -> void:
+	var w := g.world
+	var spot := _station_site(g, g.towns[0].center + Vector2i(8, 8), 4)
+	if spot.is_empty():
+		print("TEST SKIP no free land for landscape tools"); return
+	var a: Vector2i = spot[1]
+	var c := Vector2i(a.x + 1, a.y + 1)
+	var h0 := w.corner(c.x, c.y); var m0 := g.money
+	check(g.terraform(c, c, 1) and is_equal_approx(w.corner(c.x, c.y), h0 + 1.0) and g.money < m0, "raise land: corner %.1f -> %.1f m" % [h0, w.corner(c.x, c.y)])
+	g.terraform(c, c, -1); g.terraform(c, c, -1)
+	check(is_equal_approx(w.corner(c.x, c.y), h0 - 1.0), "lower land")
+	g.level_land(spot[0], spot[3])
+	var flat := true
+	for t in spot:
+		if w.tile_max(t.x, t.y) - w.tile_min(t.x, t.y) > 0.01: flat = false
+	check(flat, "level land over %d tiles" % spot.size())
+	# structures protect the ground
+	var rt: Vector2i = spot[0] + Vector2i(0, 3)
+	g.build_road(rt, rt + Vector2i(1, 0))
+	check(not w.corner_movable(Vector2i(rt.x + 1, rt.y)), "ground under a road cannot be moved")
+	g.plant_trees(spot[0], spot[3])
+	check(w.tree_ovr[w.idx(a.x, a.y)] == 3, "trees planted")
+	check(g.buy_land(spot[2]) and w.owned.has(spot[2]) and not w.can_build_lot(spot[2].x, spot[2].y) or w.owned.has(spot[2]), "land bought")
+	check(g.place_object(spot[3], "vysilac") and not w.is_free(spot[3].x, spot[3].y), "transmitter built")
+	g.place_sign(spot[0], "Test")
+	check(g.signs.get(spot[0], "") == "Test", "sign placed")
+	var n := g.bulldoze_area(spot[0], spot[3])
+	check(n >= 3 and not w.objects.has(spot[3]) and not w.owned.has(spot[2]) and w.tree_ovr[w.idx(a.x, a.y)] == World.TREES_CLEARED, "dynamite over an area cleared %d tiles" % n)
+	g.place_object(spot[3], "majak"); g.place_sign(spot[1], "Zůstane")
+
 ## Rail route from tile a (heading da) to tile b arriving with heading db; turns of at most 45 degrees.
 func _rail_route(g: Game, a: Vector2i, da: int, b: Vector2i, db: int) -> Array:
 	var w := g.world
@@ -415,6 +504,8 @@ func run(main) -> void:
 		done = true
 	check(done, "truck line between industries works")
 	_test_trains(g)
+	_test_landscape(g)
+	_test_links(g)
 	# a station on bare land brings its own track
 	var site := _station_site(g, g.towns[g.towns.size() - 1].center, 3)
 	if not site.is_empty():
@@ -438,7 +529,7 @@ func run(main) -> void:
 		var g2 := Game.new(); g2.headless = true
 		main.add_child(g2)
 		SaveGame.restore(g2, sd)
-		var same: bool = g2.money == g.money and g2.year == g.year and g2.towns.size() == g.towns.size() and g2.total_pop() == g.total_pop() and g2.buses.size() == g.buses.size() and g2.industries.size() == g.industries.size() and g2.world.road == g.world.road and g2.lines.size() == g.lines.size() and g2.trains.size() == g.trains.size() and is_equal_approx(g2.rating, g.rating) and g2.loan == g.loan
+		var same: bool = g2.money == g.money and g2.year == g.year and g2.towns.size() == g.towns.size() and g2.total_pop() == g.total_pop() and g2.buses.size() == g.buses.size() and g2.industries.size() == g.industries.size() and g2.world.road == g.world.road and g2.lines.size() == g.lines.size() and g2.trains.size() == g.trains.size() and is_equal_approx(g2.rating, g.rating) and g2.loan == g.loan and g2.world.objects.size() == g.world.objects.size() and g2.signs.size() == g.signs.size() and g2.world.tree_ovr == g.world.tree_ovr and g2.world.links.size() == g.world.links.size() and g2.world.jumps.size() == g.world.jumps.size()
 		check(same, "loaded game matches: %d towns, %d inhabitants, %d vehicles, %d lines" % [g2.towns.size(), g2.total_pop(), g2.buses.size(), g2.lines.size()])
 		var d0 := g2.delivered_total + g2.delivered_cargo
 		for i in 3000: g2.step(0.05)

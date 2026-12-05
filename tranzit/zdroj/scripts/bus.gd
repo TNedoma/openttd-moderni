@@ -105,18 +105,21 @@ func _right(d: Vector2i) -> Vector3:
 func _lane_points(p: Array) -> PackedVector3Array:
 	var w := game.world
 	var out := PackedVector3Array()
+	var fy := PackedFloat32Array()
 	var TS := World.TS
 	for i in p.size():
 		var t: Vector2i = p[i]
 		var c := Vector3((t.x + 0.5) * TS, 0, (t.y + 0.5) * TS)
 		var din: Vector2i
 		if i > 0:
-			din = t - p[i - 1]
+			din = Train._unit(t - p[i - 1])
 		elif prev_tile.x > -900 and maxi(absi(t.x - prev_tile.x), absi(t.y - prev_tile.y)) == 1:
 			din = t - prev_tile
 		else:
-			din = (p[1] - t) if p.size() > 1 else Vector2i(1, 0)
-		var dout: Vector2i = (p[i + 1] - t) if i + 1 < p.size() else din
+			din = Train._unit(p[1] - t) if p.size() > 1 else Vector2i(1, 0)
+		var dout: Vector2i = Train._unit(p[i + 1] - t) if i + 1 < p.size() else din
+		var jin: bool = i > 0 and maxi(absi(t.x - p[i - 1].x), absi(t.y - p[i - 1].y)) > 1
+		var jout: bool = i + 1 < p.size() and maxi(absi(p[i + 1].x - t.x), absi(p[i + 1].y - t.y)) > 1
 		var rin := _right(din); var rout := _right(dout)
 		var entry := c - Vector3(din.x, 0, din.y) * TS * 0.5 + rin * LANE
 		var exitp := c + Vector3(dout.x, 0, dout.y) * TS * 0.5 + rout * LANE
@@ -124,18 +127,26 @@ func _lane_points(p: Array) -> PackedVector3Array:
 			entry = c + rout * LANE
 		if i + 1 == p.size():
 			exitp = c + rin * LANE
+		if jin:
+			var li: int = int(w.jumps[t][2])
+			out.append(entry); fy.append(w.link_edge_y(li, t))
+			out.append(c + rin * LANE); fy.append(w.link_edge_y(li, t) if w.links[li].kind == "tunnel" else NAN)
+			out.append(exitp); fy.append(NAN)
+			continue
 		var dotr := rin.dot(rout)
 		var ctrl := c
 		if dotr > -0.9:
 			ctrl = c + (rin + rout) * LANE / (1.0 + dotr)
 		var n := 1 if din == dout else 6
 		if i == 0:
-			out.append(entry)
+			out.append(entry); fy.append(NAN)
 		for k in range(1, n + 1):
 			var s := float(k) / n
-			out.append(entry.lerp(ctrl, s).lerp(ctrl.lerp(exitp, s), s))
+			out.append(entry.lerp(ctrl, s).lerp(ctrl.lerp(exitp, s), s)); fy.append(NAN)
+		if jout:
+			fy[fy.size() - 1] = w.link_edge_y(int(w.jumps[t][2]), t)
 	for i in out.size():
-		out[i].y = w.height_at(out[i].x, out[i].z) + 0.06
+		out[i].y = (fy[i] if not is_nan(fy[i]) else w.height_at(out[i].x, out[i].z)) + 0.06
 	return out
 
 func advance(dt: float) -> void:
@@ -187,7 +198,7 @@ func advance(dt: float) -> void:
 		look.y = pos.y + dir.normalized().y
 		position = pos
 		# mesh length is along +x
-		rotation.y = atan2(-dir.z, dir.x)
+		rotation = Vector3(0, atan2(-dir.z, dir.x), atan2(dir.y, Vector2(dir.x, dir.z).length()))
 	_update_tile_from_path(false)
 
 func _update_tile_from_path(at_end: bool) -> void:

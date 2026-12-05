@@ -180,12 +180,16 @@ static func trees_chunk(w: World, cx: int, cz: int) -> Array:
 			var elev := w.tile_h(x, z)
 			var steep := w.tile_max(x, z) - w.tile_min(x, z)
 			var count := 0
+			var ovr: int = w.tree_ovr[w.idx(x, z)]
+			if ovr == World.TREES_CLEARED: continue
+			if ovr > 0: fid = -1
 			if fid >= 0:
 				# field edges get an occasional lone tree or hedge bush
 				if w.field_id(x + 1, z) != fid and h % 5 == 0: count = 1
 			elif dens > 0.62: count = 2 + (h % 3)
 			elif dens > 0.5: count = 1 + (h % 2)
 			elif h % 17 == 0: count = 1
+			if ovr > 0: count = ovr
 			if elev < World.SEA + 1.2: count = 0
 			for k in count:
 				var hh := hash(Vector3i(x, z, k))

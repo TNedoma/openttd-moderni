@@ -262,6 +262,357 @@ func _rebuild_chunk(k: Vector2i) -> void:
 	veg.visible = not hide_trees
 	add_child(veg); tree_nodes[k] = veg
 
+# ------------------------------------------------------------------ landscape tools (OpenTTD block E)
+
+const TERRA_COST := 3500          # per corner and metre
+const TREE_COST := 1800           # planting, per tile
+const CLEAR_TREES := 900          # clearing trees, per tile
+const LAND_COST := 40000          # buying a tile
+const SIGN_COST := 0
+const OBJECTS := {
+	"vysilac": {"name": "Vysílač", "price": 900000},
+	"majak": {"name": "Maják", "price": 600000},
+	"sidlo": {"name": "Sídlo firmy", "price": 1500000},
+}
+var signs := {}                   # tile -> text
+var sign_nodes := {}
+var object_nodes := {}
+
+func _rebuild_lod_at(t: Vector2i) -> void:
+	if headless: return
+	var span := SUPER * World.CH
+	var k := Vector2i(t.x / span, t.y / span)
+	if lod_nodes.has(k):
+		lod_nodes[k].mesh = Meshes.terrain_lod(world, k.x * span, k.y * span, span, 4)
+
+## Raise (dir 1) or lower (dir -1) every corner in the rectangle a..b (corner coordinates) by one metre.
+func terraform(a: Vector2i, b: Vector2i, dir: int) -> bool:
+	var cs: Array = []
+	for z in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			var c := Vector2i(x, z)
+			if world.corner_movable(c): cs.append(c)
+	if cs.is_empty():
+		message.emit("Tady terén upravit nejde: stojí tu stavba nebo je to okraj mapy.")
+		sfx.emit("error")
+		return false
+	if not spend(int(cs.size() * TERRA_COST * cost_index()), "infra"):
+		return false
+	for c in cs:
+		world.set_corner(c.x, c.y, world.corner(c.x, c.y) + dir)
+	refresh_chunks()
+	_rebuild_lod_at(cs[0]); _rebuild_lod_at(cs[cs.size() - 1])
+	return true
+
+func terraform_cost(a: Vector2i, b: Vector2i) -> int:
+	var n := 0
+	for z in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			if world.corner_movable(Vector2i(x, z)): n += 1
+	return int(n * TERRA_COST * cost_index())
+
+## Level the tiles a..b (tile coordinates) to the height of the first corner. Corners next to buildings stay.
+func level_land(a: Vector2i, b: Vector2i, dry := false) -> int:
+	var h: float = round(world.corner(a.x, a.y))
+	var cost := 0.0
+	var todo: Array = []
+	for z in range(mini(a.y, b.y), maxi(a.y, b.y) + 2):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 2):
+			var c := Vector2i(x, z)
+			var dh := absf(world.corner(x, z) - h)
+			if dh < 0.05 or not world.corner_movable(c): continue
+			cost += dh * TERRA_COST
+			todo.append(c)
+	var total := int(cost * cost_index())
+	if dry or todo.is_empty(): return total
+	if not spend(total, "infra"): return -1
+	for c in todo:
+		world.set_corner(c.x, c.y, h)
+	refresh_chunks()
+	_rebuild_lod_at(a); _rebuild_lod_at(b)
+	return total
+
+func _rect(a: Vector2i, b: Vector2i) -> Array:
+	var out: Array = []
+	for z in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			if world.inside(x, z): out.append(Vector2i(x, z))
+	return out
+
+func plant_trees(a: Vector2i, b: Vector2i) -> int:
+	var tiles: Array = []
+	for t in _rect(a, b):
+		if world.is_free(t.x, t.y) and not world.is_water(t.x, t.y) and world.stop[world.idx(t.x, t.y)] < 0 and world.tree_ovr[world.idx(t.x, t.y)] < 6:
+			tiles.append(t)
+	if tiles.is_empty():
+		message.emit("Sem stromy zasadit nejde.")
+		return 0
+	if not spend(int(tiles.size() * TREE_COST * cost_index()), "other"): return 0
+	for t in tiles:
+		var i := world.idx(t.x, t.y)
+		var o: int = world.tree_ovr[i]
+		world.tree_ovr[i] = 3 if o == 0 or o == World.TREES_CLEARED else mini(o + 1, 6)
+		world.mark_dirty(t.x, t.y)
+	refresh_chunks()
+	return tiles.size()
+
+func buy_land(t: Vector2i) -> bool:
+	if not world.inside(t.x, t.y) or world.owned.has(t) or not world.is_free(t.x, t.y) or world.stop[world.idx(t.x, t.y)] >= 0 or world.is_water(t.x, t.y):
+		message.emit("Koupit jde jen volný pozemek, který ještě nevlastníš.")
+		return false
+	if not spend(int(LAND_COST * cost_index()), "infra"): return false
+	world.owned[t] = true
+	world.tree_ovr[world.idx(t.x, t.y)] = World.TREES_CLEARED
+	world.mark_dirty(t.x, t.y)
+	refresh_chunks()
+	_make_object_node(t)
+	return true
+
+func place_sign(t: Vector2i, text: String) -> void:
+	if text.strip_edges() == "":
+		remove_sign(t); return
+	signs[t] = text.strip_edges()
+	_make_sign_node(t)
+
+func remove_sign(t: Vector2i) -> bool:
+	if not signs.has(t): return false
+	signs.erase(t)
+	if sign_nodes.has(t): sign_nodes[t].queue_free(); sign_nodes.erase(t)
+	return true
+
+func _make_sign_node(t: Vector2i) -> void:
+	if headless: return
+	if sign_nodes.has(t): sign_nodes[t].queue_free()
+	var lbl := Label3D.new()
+	lbl.text = signs[t]
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.fixed_size = true; lbl.pixel_size = 0.0007; lbl.font_size = 30; lbl.outline_size = 10
+	lbl.modulate = Color(1.0, 0.95, 0.6); lbl.no_depth_test = true
+	var c := world.center(t.x, t.y)
+	lbl.position = Vector3(c.x, world.tile_h(t.x, t.y) + 6.0, c.z)
+	obj_root.add_child(lbl)
+	sign_nodes[t] = lbl
+
+func place_object(t: Vector2i, kind: String) -> bool:
+	if not world.is_free(t.x, t.y) or world.stop[world.idx(t.x, t.y)] >= 0 or world.is_water(t.x, t.y) or world.tile_max(t.x, t.y) - world.tile_min(t.x, t.y) > 2.0:
+		message.emit("%s potřebuje volné a rovné políčko." % OBJECTS[kind].name)
+		return false
+	if kind == "sidlo":
+		for o in world.objects:
+			if world.objects[o] == "sidlo":
+				message.emit("Sídlo firmy už stojí. Nejdřív ho zbourej."); return false
+	if not spend(int(OBJECTS[kind].price * cost_index()), "infra"): return false
+	world.objects[t] = kind
+	world.owned.erase(t)
+	world.tree_ovr[world.idx(t.x, t.y)] = World.TREES_CLEARED
+	world.flatten(t.x, t.y)
+	refresh_chunks()
+	_make_object_node(t)
+	return true
+
+func _make_object_node(t: Vector2i) -> void:
+	if headless: return
+	if object_nodes.has(t): object_nodes[t].queue_free(); object_nodes.erase(t)
+	var kind: String = world.objects.get(t, "pozemek" if world.owned.has(t) else "")
+	if kind == "": return
+	var c := world.center(t.x, t.y)
+	var y := world.tile_h(t.x, t.y)
+	var b := MeshBuilder.new()
+	match kind:
+		"pozemek":
+			# corner posts with a little flag, as the bought-land marker in OpenTTD
+			for k in 4:
+				var p := Vector3(c.x + (-4.0 if k % 2 == 0 else 4.0), 0, c.z + (-4.0 if k < 2 else 4.0))
+				p.y = world.height_at(p.x, p.z)
+				b.box("wood", "wood", p.x - 0.12, p.x + 0.12, p.y, p.y + 1.4, p.z - 0.12, p.z + 0.12)
+			b.box("flag", "flag", c.x - 4.0, c.x - 2.8, y + 1.0, y + 1.4, c.z - 4.05, c.z - 3.95)
+		"vysilac":
+			for k in 8:
+				var r0 := 2.2 * (1.0 - k / 8.0) + 0.25; var r1 := 2.2 * (1.0 - (k + 1) / 8.0) + 0.25
+				var col := "mast_red" if k % 2 == 0 else "mast_white"
+				b.box(col, col, c.x - r0, c.x + r0, y + k * 6.0, y + (k + 1) * 6.0, c.z - r1, c.z + r1)
+			b.box("concrete", "concrete", c.x - 4, c.x + 4, y, y + 2.5, c.z - 4, c.z + 4)
+		"majak":
+			for k in 6:
+				var col2 := "mast_red" if k % 2 == 0 else "mast_white"
+				var rr := 2.4 - k * 0.2
+				b.box(col2, col2, c.x - rr, c.x + rr, y + k * 3.5, y + (k + 1) * 3.5, c.z - rr, c.z + rr)
+			b.box("glass_lamp", "roof_dark", c.x - 1.6, c.x + 1.6, y + 21.0, y + 24.0, c.z - 1.6, c.z + 1.6)
+		"sidlo":
+			b.box("facade:0.75,0.78,0.82:office", "roof_flat", c.x - 4.2, c.x + 4.2, y, y + 22.0, c.z - 4.2, c.z + 4.2, 3.0, 3.0, y)
+			b.box("flag", "flag", c.x - 0.6, c.x + 0.6, y + 22.0, y + 26.0, c.z - 0.6, c.z + 0.6)
+	var mi := MeshInstance3D.new(); mi.mesh = b.commit()
+	obj_root.add_child(mi)
+	object_nodes[t] = mi
+
+func remove_object(t: Vector2i) -> bool:
+	if world.objects.has(t):
+		world.objects.erase(t)
+	elif world.owned.has(t):
+		world.owned.erase(t)
+	else:
+		return false
+	if object_nodes.has(t): object_nodes[t].queue_free(); object_nodes.erase(t)
+	return true
+
+## Demolish everything in the rectangle a..b, like dynamite dragged in OpenTTD.
+func bulldoze_area(a: Vector2i, b: Vector2i) -> int:
+	var n := 0
+	for t in _rect(a, b):
+		var m0 := money
+		bulldoze(t, true)
+		if money != m0: n += 1
+	if n == 0: message.emit("Nebylo co zbourat.")
+	return n
+
+# ------------------------------------------------------------------ bridges and tunnels
+
+var link_nodes := {}
+
+func bridge_types(n: int) -> Array:
+	var out: Array = []
+	for i in World.BRIDGE_TYPES.size():
+		var bt: Dictionary = World.BRIDGE_TYPES[i]
+		if year >= int(bt.from) and year <= int(bt.to) and n - 1 <= int(bt.max): out.append(i)
+	return out
+
+func link_cost(l: Dictionary) -> int:
+	var per: int = World.TUNNEL_PRICE if l.kind == "tunnel" else int(World.BRIDGE_TYPES[int(l.type)].price)
+	if l.way == "road": per = int(per * 0.8)
+	return int((int(l.n) - 1) * per * cost_index())
+
+func build_link(a: Vector2i, b: Vector2i, kind: String, way: String, type := 0) -> int:
+	var l := world.plan_link(a, b, kind, way)
+	if l.is_empty():
+		message.emit(world.link_error); sfx.emit("error"); return -1
+	l.type = type
+	if kind == "bridge" and int(l.n) - 1 > int(World.BRIDGE_TYPES[type].max):
+		message.emit("%s je nejvýš %d políček dlouhý." % [World.BRIDGE_TYPES[type].name, World.BRIDGE_TYPES[type].max]); return -1
+	if not spend(link_cost(l), "infra"): return -1
+	# the ends get their straight piece of track or road
+	for e in [a, b]:
+		if way == "rail": world.rail[world.idx(e.x, e.y)] |= (World.BITS8[l.k] | World.BITS8[World.OPP8[l.k]])
+		else: world.road[world.idx(e.x, e.y)] |= (World.BITS8[l.k] | World.BITS8[World.OPP8[l.k]])
+	# but the outer arm only joins existing way behind the end
+	for e in [a, b]:
+		var outk: int = World.OPP8[l.k] if e == a else l.k
+		var nb: Vector2i = e + World.DIRS8[outk]
+		var arr: PackedByteArray = world.rail if way == "rail" else world.road
+		if not world.inside(nb.x, nb.y) or arr[world.idx(nb.x, nb.y)] == 0:
+			arr[world.idx(e.x, e.y)] &= ~World.BITS8[outk]
+		else:
+			arr[world.idx(nb.x, nb.y)] |= World.BITS8[World.OPP8[outk]]
+		if way == "rail": world.rail = arr
+		else: world.road = arr
+	var li := world.add_link(l)
+	player_tiles += int(l.n) + 1
+	assets.append([link_cost(l), year, 30])
+	sfx.emit("build")
+	refresh_chunks()
+	_make_link_node(li)
+	return li
+
+func remove_link_at(t: Vector2i) -> bool:
+	if not world.jumps.has(t): return false
+	var li: int = int(world.jumps[t][2])
+	if rail_res.has(Vector2i(-1000 - li, 0)) or rail_res.has(world.links[li].a) or rail_res.has(world.links[li].b):
+		message.emit("Po mostě nebo tunelem právě jede vlak."); return false
+	for bus in buses:
+		if bus.uses_tile(world.links[li].a) or bus.uses_tile(world.links[li].b):
+			message.emit("Po mostě nebo tunelem právě jede vozidlo."); return false
+	if not spend(int(link_cost(world.links[li]) * 0.1), "other"): return false
+	world.remove_link(li)
+	if link_nodes.has(li): link_nodes[li].queue_free(); link_nodes.erase(li)
+	refresh_chunks()
+	return true
+
+func _make_link_node(li: int) -> void:
+	if headless: return
+	if link_nodes.has(li): link_nodes[li].queue_free(); link_nodes.erase(li)
+	var l: Dictionary = world.links[li]
+	if l.is_empty(): return
+	var TS := World.TS
+	var d: Vector2i = World.DIRS8[l.k]
+	var f := Vector3(d.x, 0, d.y)
+	var r := Vector3(-f.z, 0, f.x)
+	var ca := world.center(l.a.x, l.a.y); var cb := world.center(l.b.x, l.b.y)
+	var b := MeshBuilder.new()
+	var hw := 3.0 if l.way == "rail" else 4.6
+	if l.kind == "tunnel":
+		for e in [[l.a, 1.0, float(l.ha)], [l.b, -1.0, float(l.hb)]]:
+			var c: Vector3 = world.center(e[0].x, e[0].y) + f * float(e[1]) * TS * 0.5
+			var y: float = e[2]
+			var o: Vector3 = f * float(e[1])
+			# portal: two walls, a lintel and a dark mouth
+			for sgn in [-1.0, 1.0]:
+				var p0: Vector3 = c + r * sgn * (hw + 0.8)
+				b.quad("portal", p0 - r * 0.8 + Vector3(0, y - 1, 0), p0 + r * 0.8 + Vector3(0, y - 1, 0), p0 + r * 0.8 + Vector3(0, y + 8.5, 0), p0 - r * 0.8 + Vector3(0, y + 8.5, 0))
+			var top := c + Vector3(0, y + 7.0, 0)
+			b.quad("portal", top - r * (hw + 1.6) - o * 0.2, top + r * (hw + 1.6) - o * 0.2, top + r * (hw + 1.6) + Vector3(0, 2.2, 0) - o * 0.2, top - r * (hw + 1.6) + Vector3(0, 2.2, 0) - o * 0.2)
+			b.quad("tunnel_dark", c - r * hw + Vector3(0, y - 0.5, 0) + o * 0.3, c + r * hw + Vector3(0, y - 0.5, 0) + o * 0.3, c + r * hw + Vector3(0, y + 7.0, 0) + o * 0.3, c - r * hw + Vector3(0, y + 7.0, 0) + o * 0.3)
+	else:
+		var deck := float(l.deck)
+		var ea := ca + f * TS * 0.5; var eb := cb - f * TS * 0.5
+		var ty: int = int(l.type)
+		var deck_mat := "bridge_wood" if ty == 0 else ("asphalt" if l.way == "road" else "bridge_concrete")
+		# ramps from the end tile centres up to the deck, and the deck itself
+		var segs := [[ca, world.tile_h(l.a.x, l.a.y), ea, deck], [ea, deck, eb, deck], [eb, deck, cb, world.tile_h(l.b.x, l.b.y)]]
+		for sg in segs:
+			var p0: Vector3 = sg[0]; var p1: Vector3 = sg[2]
+			p0.y = float(sg[1]) + 0.05; p1.y = float(sg[3]) + 0.05
+			b.quad(deck_mat, p0 - r * hw, p1 - r * hw, p1 + r * hw, p0 + r * hw)
+			b.quad("bridge_side", p0 - r * hw, p0 - r * hw - Vector3(0, 1.2, 0), p1 - r * hw - Vector3(0, 1.2, 0), p1 - r * hw)
+			b.quad("bridge_side", p1 + r * hw, p1 + r * hw - Vector3(0, 1.2, 0), p0 + r * hw - Vector3(0, 1.2, 0), p0 + r * hw)
+			if l.way == "rail":
+				for rs in [-0.72, 0.72]:
+					b.quad("rail_steel", p0 + r * (rs - 0.08) + Vector3(0, 0.25, 0), p1 + r * (rs - 0.08) + Vector3(0, 0.25, 0), p1 + r * (rs + 0.08) + Vector3(0, 0.25, 0), p0 + r * (rs + 0.08) + Vector3(0, 0.25, 0))
+			# railings
+			for rs2 in [-hw, hw]:
+				b.quad("bridge_rail", p0 + r * rs2 + Vector3(0, 1.1, 0), p1 + r * rs2 + Vector3(0, 1.1, 0), p1 + r * rs2 + Vector3(0, 1.25, 0), p0 + r * rs2 + Vector3(0, 1.25, 0))
+		var L := ea.distance_to(eb)
+		var step: float = [TS, TS * 1.5, TS * 2.5, TS * 2.0][ty]
+		var nsup := maxi(1, int(L / step))
+		for i in range(1, nsup):
+			var p := ea.lerp(eb, float(i) / nsup)
+			var g := maxf(world.height_at(p.x, p.z), World.SEA - 3.0)
+			var pw: float = [0.5, 0.7, 1.4, 1.2][ty]
+			var pm := "bridge_wood" if ty == 0 else ("bridge_steel" if ty == 1 else "bridge_concrete")
+			if ty == 3 and i != 1 and i != nsup - 1: continue
+			var top2 := deck + (14.0 if ty == 3 else -1.2)
+			for sgn2 in ([-1.0, 1.0] if ty != 2 else [0.0]):
+				var q: Vector3 = p + r * sgn2 * (hw - 0.4)
+				b.box(pm, pm, q.x - pw, q.x + pw, g - 1.0, top2, q.z - pw, q.z + pw)
+		if ty == 1:
+			# steel truss: top chords and posts
+			for rs3 in [-hw, hw]:
+				var n2 := maxi(2, int(L / 5.0))
+				for i in n2 + 1:
+					var q2: Vector3 = ea.lerp(eb, float(i) / n2) + r * rs3
+					b.box("bridge_steel", "bridge_steel", q2.x - 0.18, q2.x + 0.18, deck, deck + 5.0, q2.z - 0.18, q2.z + 0.18)
+				var t0: Vector3 = ea + r * rs3; var t1: Vector3 = eb + r * rs3
+				b.quad("bridge_steel", t0 + Vector3(0, 4.8, 0), t1 + Vector3(0, 4.8, 0), t1 + Vector3(0, 5.3, 0), t0 + Vector3(0, 5.3, 0))
+				b.quad("bridge_steel", t0 + Vector3(0, 5.3, 0), t1 + Vector3(0, 5.3, 0), t1 + Vector3(0, 4.8, 0), t0 + Vector3(0, 4.8, 0))
+		if ty == 3:
+			# suspension cables from tower tops down to the deck
+			var t1p := ea.lerp(eb, 1.0 / nsup); var t2p := ea.lerp(eb, float(nsup - 1) / nsup)
+			for rs4 in [-hw + 0.4, hw - 0.4]:
+				var pts := [ea, t1p, t2p, eb]
+				var hs := [deck + 1.0, deck + 14.0, deck + 14.0, deck + 1.0]
+				for i in 3:
+					var A: Vector3 = pts[i] + r * rs4; var B: Vector3 = pts[i + 1] + r * rs4
+					var m := 8
+					for k in m:
+						var s0 := float(k) / m; var s1 := float(k + 1) / m
+						var y0: float = lerpf(hs[i], hs[i + 1], s0) - (4.0 * s0 * (1.0 - s0) * 9.0 if i == 1 else 0.0)
+						var y1: float = lerpf(hs[i], hs[i + 1], s1) - (4.0 * s1 * (1.0 - s1) * 9.0 if i == 1 else 0.0)
+						var P0 := A.lerp(B, s0); var P1 := A.lerp(B, s1)
+						P0.y = y0; P1.y = y1
+						b.quad("bridge_steel", P0, P1, P1 + Vector3(0, 0.25, 0), P0 + Vector3(0, 0.25, 0))
+						b.quad("bridge_steel", P0 + Vector3(0, 0.25, 0), P1 + Vector3(0, 0.25, 0), P1, P0)
+	var mi := MeshInstance3D.new(); mi.mesh = b.commit()
+	obj_root.add_child(mi)
+	link_nodes[li] = mi
+
 # ------------------------------------------------------------------ towns
 
 const NAME_A := ["Nová", "Horní", "Dolní", "Velká", "Malá", "Stará", "Česká", "Zelená", ""]
@@ -370,7 +721,7 @@ func _grow_town(ti: int) -> void:
 				if _try_upgrade(ti, lot, dist):
 					return
 				continue
-			if world.can_build_lot(lot.x, lot.y) and not _on_grid(t, lot):
+			if world.can_build_lot(lot.x, lot.y) and not _on_grid(t, lot) and not world.owned.has(lot):
 				_add_building(ti, lot, (k + 2) % 4, _pick_kind(t, dist))
 				return
 		else:
@@ -378,7 +729,7 @@ func _grow_town(ti: int) -> void:
 			var k := rng.randi() % 4
 			var d: Vector2i = World.DIRS[k]
 			var n := r + d
-			if not world.inside(n.x, n.y) or world.road[world.idx(n.x, n.y)] != 0:
+			if not world.inside(n.x, n.y) or world.road[world.idx(n.x, n.y)] != 0 or world.owned.has(n):
 				continue
 			if not _on_grid(t, n) or (n - c).length() > radius + 2:
 				continue
@@ -750,14 +1101,23 @@ func _make_depot_node(di: int) -> void:
 	obj_root.add_child(mi)
 	dp.node = mi
 
-func bulldoze(t: Vector2i) -> void:
+func bulldoze(t: Vector2i, quiet := false) -> void:
 	if not world.inside(t.x, t.y):
 		return
 	var i := world.idx(t.x, t.y)
+	if signs.has(t):
+		remove_sign(t)
+		if quiet == false: return
+	if world.objects.has(t):
+		if spend(int(80000 * cost_index()), "other"): remove_object(t)
+		return
 	if world.stop[i] >= 0:
 		remove_stop(world.stop[i]); message.emit("Zastávka zbourána."); return
 	if world.signals.has(t):
 		if spend(int(DEMOLISH_ROAD * 0.5), "other"): remove_signal(t); message.emit("Návěstidlo odstraněno.")
+		return
+	if world.jumps.has(t):
+		if remove_link_at(t): message.emit("Most nebo tunel zbořen.")
 		return
 	if world.rail[i] != 0:
 		if rail_res.has(t):
@@ -776,6 +1136,16 @@ func bulldoze(t: Vector2i) -> void:
 		if spend(25000, "other"):
 			remove_building(world.building[i]); refresh_chunks()
 		return
+	if world.depot[i] >= 0 or world.industry[i] >= 0:
+		return
+	if world.owned.has(t):
+		remove_object(t); message.emit("Pozemek prodán.") if not quiet else null
+		return
+	# bare land: clear the trees
+	if world.tree_ovr[i] != World.TREES_CLEARED and not world.is_water(t.x, t.y):
+		if spend(int(CLEAR_TREES * cost_index()), "other"):
+			world.tree_ovr[i] = World.TREES_CLEARED
+			world.mark_dirty(t.x, t.y); refresh_chunks()
 
 # ------------------------------------------------------------------ lines and buses
 

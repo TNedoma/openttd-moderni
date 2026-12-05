@@ -1,7 +1,11 @@
 extends Node3D
 ## Tranzit: scene setup, tools, input and UI.
 
-enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT, SIGNAL }
+enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT, SIGNAL, RAISE, LOWER, LEVEL, TREES, BUYLAND, SIGN, OBJECT, BRIDGE, TUNNEL }
+var link_way := "rail"
+var bridge_dlg: PanelContainer
+var obj_kind := "vysilac"
+var sign_dlg: PanelContainer
 const HELP := -1
 var sig_type := 1
 var help_panel: PanelContainer
@@ -207,7 +211,15 @@ func _shot() -> void:
 			get_viewport().get_texture().get_image().save_png("/tmp/tz_pv%d.png" % i)
 		get_tree().quit()
 		return
-	if bot.rail_spot != Vector3.ZERO:
+	if "--links" in args:
+		bot._test_links(game)
+		views = []
+		for l in game.world.links:
+			if l.is_empty(): continue
+			var mc := game.world.center(l.a.x, l.a.y).lerp(game.world.center(l.b.x, l.b.y), 0.5)
+			mc.y = game.world.height_at(mc.x, mc.z)
+			views.append([mc, 120.0, 30.0, -60.0 if l.kind == "bridge" else 120.0])
+	elif bot.rail_spot != Vector3.ZERO:
 		views.append([bot.rail_spot, 60.0, 18.0, 25.0])
 	if not game.buses.is_empty():
 		views.append([game.buses[0].position, 40.0, 20.0, -40.0])
@@ -289,8 +301,9 @@ var cur_cat := ""
 ## Categories of the top toolbar: [id, icon, tooltip, tools]; a tool is [Tool, icon, tooltip, line kind]
 var CATS := [
 	["select", "select", "Výběr a informace (Esc)", []],
-	["road", "road", "Silniční doprava (Shift+F8)", [[Tool.ROAD, "road", "Silnice – táhni myší, i šikmo (3)", ""], [Tool.STOP, "stop", "Zastávka / nákladní rampa (6)", ""], [Tool.DEPOT, "depot", "Depo (5)", ""], [Tool.LINE, "bus", "Nová autobusová linka", "bus"], [Tool.LINE, "truck", "Nová nákladní linka", "truck"]]],
-	["rail", "train", "Železnice (Shift+F7)", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (A)", ""], [Tool.STATION, "stop", "Nádraží i s kolejí – táhni v řadě (9)", ""], [Tool.RDEPOT, "depot", "Vlakové depo – klikni na kolej (doplňování paliva) (7)", ""], [Tool.SIGNAL, "signal_block", "Blokové návěstidlo (S)", "", 0], [Tool.SIGNAL, "signal_path", "Cestové návěstidlo", "", 1], [Tool.SIGNAL, "signal_oneway", "Jednosměrné cestové návěstidlo", "", 2], [HELP, "help", "Co znamenají jednotlivá návěstidla", ""], [Tool.LINE, "train", "Nová vlaková linka – klikej na nádraží", "train"]]],
+	["road", "road", "Silniční doprava (Shift+F8)", [[Tool.ROAD, "road", "Silnice – táhni myší, i šikmo (3)", ""], [Tool.STOP, "stop", "Zastávka / nákladní rampa (6)", ""], [Tool.DEPOT, "depot", "Depo (5)", ""], [Tool.BRIDGE, "bridge", "Silniční most (B) – táhni přes údolí, řeku nebo cestu", ""], [Tool.TUNNEL, "tunnel", "Silniční tunel (T) – táhni skrz kopec", ""], [Tool.LINE, "bus", "Nová autobusová linka", "bus"], [Tool.LINE, "truck", "Nová nákladní linka", "truck"]]],
+	["rail", "train", "Železnice (Shift+F7)", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (A)", ""], [Tool.STATION, "stop", "Nádraží i s kolejí – táhni v řadě (9)", ""], [Tool.RDEPOT, "depot", "Vlakové depo – klikni na kolej (doplňování paliva) (7)", ""], [Tool.SIGNAL, "signal_block", "Blokové návěstidlo (S)", "", 0], [Tool.SIGNAL, "signal_path", "Cestové návěstidlo", "", 1], [Tool.SIGNAL, "signal_oneway", "Jednosměrné cestové návěstidlo", "", 2], [HELP, "help", "Co znamenají jednotlivá návěstidla", ""], [Tool.BRIDGE, "bridge", "Železniční most (B) – táhni přes údolí, řeku nebo cestu", ""], [Tool.TUNNEL, "tunnel", "Železniční tunel (T) – táhni skrz kopec", ""], [Tool.LINE, "train", "Nová vlaková linka – klikej na nádraží", "train"]]],
+	["land", "terrain", "Úpravy krajiny (L)", [[Tool.LOWER, "lower", "Snížit terén (Q) – klikni na roh nebo táhni plochu", ""], [Tool.RAISE, "raise", "Zvýšit terén (W) – klikni na roh nebo táhni plochu", ""], [Tool.LEVEL, "level", "Srovnat terén (E) – táhni plochu, výška podle prvního rohu", ""], [Tool.BULLDOZE, "bulldoze", "Dynamit (D) – klikni nebo táhni plochu", ""], [Tool.BUYLAND, "buyland", "Koupit pozemek (U) – město tu nebude stavět", ""], [Tool.TREES, "trees", "Sázet stromy (I) – klikni nebo táhni plochu", ""], [Tool.SIGN, "sign", "Cedule s textem (O)", ""], [Tool.OBJECT, "transmitter", "Vysílač (P)", "", "vysilac"], [Tool.OBJECT, "lighthouse", "Maják", "", "majak"], [Tool.OBJECT, "hq", "Sídlo firmy", "", "sidlo"]]],
 	["tram", "tram", "Tramvaje (připravuje se)", []],
 	["metro", "metro", "Metro (připravuje se)", []],
 	["ship", "ship", "Lodě (připravuje se)", []],
@@ -446,13 +459,15 @@ func _show_sub(cid: String) -> void:
 			for t in c[3]:
 				var b := _icon_button(t[1], t[2], 42)
 				var tv: int = t[0]; var lk: String = t[3]
-				var sgt: int = int(t[4]) if t.size() > 4 else -1
+				var sgt: int = int(t[4]) if t.size() > 4 and typeof(t[4]) == TYPE_INT else -1
+				var ok_kind: String = str(t[4]) if t.size() > 4 and typeof(t[4]) == TYPE_STRING else ""
 				b.toggle_mode = false
 				b.pressed.connect(func():
 					if tv == HELP:
 						_signal_help(); return
 					if lk != "": line_kind = lk
 					if sgt >= 0: sig_type = sgt
+					if ok_kind != "": obj_kind = ok_kind
 					set_tool(tv))
 				sub_bar.add_child(b)
 
@@ -536,6 +551,7 @@ func toast(t: String) -> void:
 
 func set_tool(t: int) -> void:
 	tool = t
+	if cur_cat == "rail" or cur_cat == "road": link_way = cur_cat
 	drag_start = Vector2i(-1, -1)
 	if t != Tool.LINE:
 		line_draft.clear()
@@ -545,10 +561,19 @@ func set_tool(t: int) -> void:
 		Tool.STOP: "Zastávka: klikni na rovný úsek silnice (%s). Obsluhuje domy i průmysl do 4 políček." % Game.fmt_money(int(Game.STOP_COST * game.cost_index())),
 		Tool.DEPOT: "Depo: klikni na volný pozemek vedle silnice (%s)." % Game.fmt_money(int(Game.DEPOT_COST * game.cost_index())),
 		Tool.LINE: "%s: klikej na zastávky v pořadí, Enter linku vytvoří." % {"bus": "Autobusová linka", "truck": "Nákladní linka", "train": "Vlaková linka (klikej na nádraží)"}[line_kind],
-		Tool.BULLDOZE: "Bourání: klikni na silnici, koleje, zastávku nebo budovu.",
+		Tool.BULLDOZE: "Dynamit: klikni nebo táhni plochu. Zbourá stavby, vykácí stromy, smaže cedule.",
 		Tool.RAIL: "Koleje: táhni levým tlačítkem (%s za políčko). Vlaky zvládnou oblouky nejvýš 45°." % Game.fmt_money(int(Game.RAIL_COST * game.cost_index())),
 		Tool.STATION: "Nádraží: táhni po rovné koleji (%s za políčko). Souběžná kolej vedle nádraží se k němu připojí." % Game.fmt_money(int(Game.STATION_COST * game.cost_index())),
 		Tool.RDEPOT: "Vlakové depo: klikni na kolej (%s). Parní a dieselové vlaky tu doplňují palivo." % Game.fmt_money(int(Game.RAIL_DEPOT_COST * game.cost_index())),
+		Tool.RAISE: "Zvýšit terén o 1 m: klikni na roh políčka nebo táhni plochu (%s za roh)." % Game.fmt_money(int(Game.TERRA_COST * game.cost_index())),
+		Tool.LOWER: "Snížit terén o 1 m: klikni na roh políčka nebo táhni plochu (%s za roh). Pod hladinou vznikne voda." % Game.fmt_money(int(Game.TERRA_COST * game.cost_index())),
+		Tool.LEVEL: "Srovnat terén: táhni plochu, srovná se na výšku rohu, kde začneš.",
+		Tool.TREES: "Sázet stromy: klikni nebo táhni plochu (%s za políčko). Opakovaně = hustší les." % Game.fmt_money(int(Game.TREE_COST * game.cost_index())),
+		Tool.BUYLAND: "Koupit pozemek (%s): město na něm nebude stavět. Prodáš ho bouráním." % Game.fmt_money(int(Game.LAND_COST * game.cost_index())),
+		Tool.SIGN: "Cedule: klikni na místo a napiš text. Prázdný text ceduli smaže.",
+		Tool.OBJECT: "%s: klikni na volné rovné políčko (%s)." % [Game.OBJECTS[obj_kind].name, Game.fmt_money(int(Game.OBJECTS[obj_kind].price * game.cost_index()))],
+		Tool.BRIDGE: "Most: táhni od jednoho konce ke druhému, rovně (sever–jih nebo východ–západ). Pak vybereš typ mostu.",
+		Tool.TUNNEL: "Tunel: táhni od jednoho portálu k druhému skrz kopec (%s za políčko). Nad tunelem musí být aspoň 4 m země." % Game.fmt_money(int(World.TUNNEL_PRICE * game.cost_index())),
 		Tool.SIGNAL: "%s: klikni na rovnou kolej, nebo táhni po trati (každé 4. políčko, %s za kus). Další klik mění směr. Nápověda: ikona ?" % [Game.SIGNAL_NAMES[sig_type], Game.fmt_money(int(Game.SIGNAL_COST * game.cost_index()))],
 	}
 	lbl_hint.text = hints[t]
@@ -678,7 +703,15 @@ func _refresh_lines() -> void:
 
 # ------------------------------------------------------------------ input
 
+var hover_corner := Vector2i(-1, -1)
+
 func _pick_tile(mp: Vector2) -> Vector2i:
+	var p := _pick_point(mp)
+	if p.x < -1e8: return Vector2i(-1, -1)
+	hover_corner = Vector2i(int(round(p.x / World.TS)), int(round(p.z / World.TS)))
+	return Vector2i(int(floor(p.x / World.TS)), int(floor(p.z / World.TS)))
+
+func _pick_point(mp: Vector2) -> Vector3:
 	var cam := rig.cam
 	var o := cam.project_ray_origin(mp)
 	var d := cam.project_ray_normal(mp)
@@ -695,10 +728,9 @@ func _pick_tile(mp: Vector2) -> Vector2i:
 				var q := o + d * mid
 				if q.y <= maxf(game.world.height_at(q.x, q.z), World.SEA): hi = mid
 				else: lo = mid
-			var hit := o + d * hi
-			return Vector2i(int(floor(hit.x / World.TS)), int(floor(hit.z / World.TS)))
+			return o + d * hi
 		t += 2.0
-	return Vector2i(-1, -1)
+	return Vector3(-1e9, 0, 0)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if game == null or menu != null:
@@ -706,17 +738,32 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		_key(e)
 	if e is InputEventMouseMotion:
+		var oc := hover_corner
 		var nh := _pick_tile(e.position)
-		if nh != hover:
+		if nh != hover or oc != hover_corner:
 			hover = nh
 			_update_ghost()
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var t := _pick_tile(e.position)
 		if e.pressed:
 			_click(t)
-		elif (tool == Tool.ROAD or tool == Tool.RAIL or tool == Tool.STATION or tool == Tool.SIGNAL) and drag_start.x >= 0:
+		elif tool in [Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL, Tool.LEVEL, Tool.TREES, Tool.BULLDOZE, Tool.RAISE, Tool.LOWER, Tool.BRIDGE, Tool.TUNNEL] and drag_start.x >= 0:
 			if t.x >= 0:
-				if tool == Tool.SIGNAL:
+				if tool == Tool.TUNNEL:
+					if game.build_link(drag_start, t, "tunnel", link_way) >= 0: toast("Tunel postaven.")
+				elif tool == Tool.BRIDGE:
+					_bridge_dialog(drag_start, t)
+				elif tool == Tool.RAISE or tool == Tool.LOWER:
+					game.terraform(drag_start, hover_corner, 1 if tool == Tool.RAISE else -1)
+				elif tool == Tool.LEVEL:
+					var c0 := game.level_land(drag_start, t)
+					if c0 == 0: toast("Terén už je rovný.")
+				elif tool == Tool.TREES:
+					game.plant_trees(drag_start, t)
+				elif tool == Tool.BULLDOZE:
+					if drag_start == t: game.bulldoze(t)
+					else: game.bulldoze_area(drag_start, t)
+				elif tool == Tool.SIGNAL:
 					if t == drag_start:
 						game.build_signal(t, sig_type)
 					else:
@@ -755,6 +802,8 @@ func _key(e: InputEventKey) -> void:
 		KEY_ESCAPE:
 			if help_panel != null:
 				help_panel.queue_free(); help_panel = null
+			elif bridge_dlg != null:
+				bridge_dlg.queue_free(); bridge_dlg = null
 			elif tool != Tool.INFO or info_panel.visible or fin_panel.visible or lines_panel.visible or view_panel.visible:
 				set_tool(Tool.INFO); info_panel.visible = false; fin_panel.visible = false; lines_panel.visible = false; view_panel.visible = false
 			else:
@@ -767,7 +816,11 @@ func _key(e: InputEventKey) -> void:
 		KEY_F2, KEY_F3: _open_menu(true)
 		KEY_F8: _toggle_fin()
 		KEY_A: _show_sub("rail"); set_tool(Tool.RAIL)
-		KEY_D: _show_sub(""); set_tool(Tool.BULLDOZE)
+		KEY_D: set_tool(Tool.BULLDOZE)
+		KEY_Q: set_tool(Tool.LOWER)
+		KEY_W: set_tool(Tool.RAISE)
+		KEY_E: set_tool(Tool.LEVEL)
+		KEY_L: _pick_cat("land")
 		KEY_X: _toggle_view("bld")
 		KEY_C, KEY_Z:
 			if hover.x >= 0:
@@ -784,12 +837,65 @@ func _key(e: InputEventKey) -> void:
 					KEY_7: set_tool(Tool.RDEPOT)
 					KEY_9: set_tool(Tool.STATION)
 					KEY_S: set_tool(Tool.SIGNAL)
+					KEY_B: set_tool(Tool.BRIDGE)
+					KEY_T: set_tool(Tool.TUNNEL)
+			elif cur_cat == "land":
+				match k:
+					KEY_U: set_tool(Tool.BUYLAND)
+					KEY_I: set_tool(Tool.TREES)
+					KEY_O: set_tool(Tool.SIGN)
+					KEY_P: set_tool(Tool.OBJECT)
+			elif cur_cat == "road" and (k == KEY_B or k == KEY_T):
+				set_tool(Tool.BRIDGE if k == KEY_B else Tool.TUNNEL)
 			elif cur_cat == "road":
 				match k:
 					KEY_1, KEY_2, KEY_3, KEY_G: set_tool(Tool.ROAD)
 					KEY_4, KEY_R: set_tool(Tool.BULLDOZE)
 					KEY_5: set_tool(Tool.DEPOT)
 					KEY_6, KEY_7: set_tool(Tool.STOP)
+
+## Choose the bridge type, as in OpenTTD: only types long enough for the span and available this year.
+func _bridge_dialog(a: Vector2i, b: Vector2i) -> void:
+	var l := game.world.plan_link(a, b, "bridge", link_way)
+	if l.is_empty():
+		toast(game.world.link_error); Sound.play("error"); return
+	var types := game.bridge_types(int(l.n))
+	if types.is_empty():
+		toast("Tak dlouhý most se v roce %d ještě stavět neumí." % game.year); return
+	if bridge_dlg != null: bridge_dlg.queue_free()
+	bridge_dlg = PanelContainer.new(); bridge_dlg.add_theme_stylebox_override("panel", _panel_style(0.97))
+	bridge_dlg.anchor_left = 0.5; bridge_dlg.anchor_right = 0.5; bridge_dlg.offset_left = -260; bridge_dlg.offset_right = 260; bridge_dlg.offset_top = 170
+	lines_panel.get_parent().add_child(bridge_dlg)
+	var vb := VBoxContainer.new(); bridge_dlg.add_child(vb)
+	var lb := Label.new(); lb.text = "Vyber most (%d políček, výška mostovky %d m nad koncem)" % [int(l.n) - 1, int(float(l.deck) - minf(float(l.ha), float(l.hb)))]; vb.add_child(lb)
+	for ti in types:
+		var bt: Dictionary = World.BRIDGE_TYPES[ti]
+		l.type = ti
+		var btn := Button.new()
+		btn.text = "%s – nejvýš %d km/h, %s" % [bt.name, int(bt.speed), Game.fmt_money(game.link_cost(l))]
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var tiv: int = ti
+		btn.pressed.connect(func():
+			if game.build_link(a, b, "bridge", link_way, tiv) >= 0: toast("%s postaven." % bt.name)
+			bridge_dlg.queue_free(); bridge_dlg = null)
+		vb.add_child(btn)
+	var cancel := Button.new(); cancel.text = "Zrušit"; cancel.pressed.connect(func(): bridge_dlg.queue_free(); bridge_dlg = null)
+	vb.add_child(cancel)
+
+func _sign_dialog(t: Vector2i) -> void:
+	if sign_dlg != null: sign_dlg.queue_free()
+	sign_dlg = PanelContainer.new(); sign_dlg.add_theme_stylebox_override("panel", _panel_style(0.97))
+	sign_dlg.anchor_left = 0.5; sign_dlg.anchor_right = 0.5; sign_dlg.offset_left = -220; sign_dlg.offset_right = 220; sign_dlg.offset_top = 200
+	lines_panel.get_parent().add_child(sign_dlg)
+	var vb := VBoxContainer.new(); sign_dlg.add_child(vb)
+	var lb := Label.new(); lb.text = "Text cedule (prázdný ceduli smaže)"; vb.add_child(lb)
+	var ed := LineEdit.new(); ed.text = game.signs.get(t, ""); ed.max_length = 60; vb.add_child(ed)
+	var done := func(_x = null):
+		game.place_sign(t, ed.text)
+		sign_dlg.queue_free(); sign_dlg = null
+	ed.text_submitted.connect(done)
+	var ok := Button.new(); ok.text = "Hotovo"; ok.pressed.connect(done); vb.add_child(ok)
+	ed.grab_focus.call_deferred()
 
 func _toggle_view(key: String) -> void:
 	if view_checks.has(key):
@@ -805,8 +911,16 @@ func _click(t: Vector2i) -> void:
 	if not game.world.inside(t.x, t.y):
 		return
 	match tool:
-		Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL:
+		Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL, Tool.LEVEL, Tool.TREES, Tool.BULLDOZE, Tool.BRIDGE, Tool.TUNNEL:
 			drag_start = t
+		Tool.RAISE, Tool.LOWER:
+			drag_start = hover_corner
+		Tool.BUYLAND:
+			if game.buy_land(t): toast("Pozemek koupen.")
+		Tool.SIGN:
+			_sign_dialog(t)
+		Tool.OBJECT:
+			if game.place_object(t, obj_kind): toast("%s postaven." % Game.OBJECTS[obj_kind].name)
 		Tool.RDEPOT:
 			if game.build_rail_depot(t) >= 0:
 				toast("Vlakové depo postaveno. Vlaky sem jezdí pro palivo.")
@@ -816,8 +930,6 @@ func _click(t: Vector2i) -> void:
 		Tool.DEPOT:
 			if game.build_depot(t) >= 0:
 				toast("Depo postaveno. Teď vytvoř linku a přidej autobusy.")
-		Tool.BULLDOZE:
-			game.bulldoze(t)
 		Tool.LINE:
 			var si := game.world.stop[game.world.idx(t.x, t.y)]
 			if si < 0:
@@ -941,7 +1053,54 @@ func _update_ghost() -> void:
 			pv6.rail_depot(hover); pv6.finish()
 		Tool.BULLDOZE:
 			var pv7 := Preview.new(ghost_mesh, w, true)
-			pv7.demolish(hover); pv7.finish()
+			for t in (game._rect(drag_start, hover) if dragging else [hover]): pv7.demolish(t)
+			pv7.finish()
+		Tool.BRIDGE, Tool.TUNNEL:
+			if not dragging:
+				var pv10 := Preview.new(ghost_mesh, w, false); pv10.footprint([hover]); pv10.finish(); return
+			var kind := "bridge" if tool == Tool.BRIDGE else "tunnel"
+			var l := w.plan_link(drag_start, hover, kind, link_way)
+			var pv11 := Preview.new(ghost_mesh, w, l.is_empty())
+			if l.is_empty():
+				var line: Array = []
+				if drag_start.x == hover.x or drag_start.y == hover.y:
+					var pp := drag_start
+					while true:
+						line.append(pp)
+						if pp == hover or line.size() > 80: break
+						pp += Vector2i(signi(hover.x - pp.x), signi(hover.y - pp.y))
+				pv11.footprint(line if not line.is_empty() else [hover])
+				lbl_hint.text = w.link_error
+			else:
+				pv11.span(l)
+				if kind == "tunnel":
+					lbl_hint.text = "Tunel: %d políček, %s" % [int(l.n) - 1, Game.fmt_money(game.link_cost(l))]
+				else:
+					lbl_hint.text = "Most: %d políček, mostovka %d m nad terénem. Pusť tlačítko a vyber typ." % [int(l.n) - 1, int(float(l.deck) - minf(float(l.ha), float(l.hb)))]
+			pv11.finish()
+		Tool.RAISE, Tool.LOWER:
+			var a: Vector2i = drag_start if dragging else hover_corner
+			var pv8 := Preview.new(ghost_mesh, w, false)
+			for z in range(mini(a.y, hover_corner.y), maxi(a.y, hover_corner.y) + 1):
+				for x in range(mini(a.x, hover_corner.x), maxi(a.x, hover_corner.x) + 1):
+					pv8.bad = not w.corner_movable(Vector2i(x, z))
+					pv8.corner(Vector2i(x, z), tool == Tool.RAISE)
+			pv8.finish()
+			lbl_hint.text = "%s terénu: roh ve výšce %d m, cena %s" % ["Zvýšení" if tool == Tool.RAISE else "Snížení", int(round(w.corner(hover_corner.x, hover_corner.y))), Game.fmt_money(game.terraform_cost(a, hover_corner))]
+		Tool.LEVEL, Tool.TREES, Tool.BUYLAND, Tool.SIGN, Tool.OBJECT:
+			var tl: Array = game._rect(drag_start, hover) if dragging and (tool == Tool.LEVEL or tool == Tool.TREES) else [hover]
+			var pv9 := Preview.new(ghost_mesh, w, false)
+			if tool == Tool.TREES:
+				for t in tl: pv9.tree(t)
+			elif tool == Tool.OBJECT:
+				pv9.bad = not w.is_free(hover.x, hover.y); pv9.tile_box(hover, 12.0, Color(0.8, 0.8, 0.85), 8.0)
+			else:
+				pv9.footprint(tl)
+			pv9.finish()
+			if tool == Tool.LEVEL and dragging:
+				lbl_hint.text = "Srovnat na %d m: %d políček, cena %s" % [int(round(w.corner(drag_start.x, drag_start.y))), tl.size(), Game.fmt_money(game.level_land(drag_start, hover, true))]
+			elif tool == Tool.TREES:
+				lbl_hint.text = "Stromy: %d políček, %s" % [tl.size(), Game.fmt_money(int(tl.size() * Game.TREE_COST * game.cost_index()))]
 
 func _process(delta: float) -> void:
 	if game == null:

@@ -79,6 +79,7 @@ func _strip(sm: Array, half: float, off: float, lift: float, col: Color) -> void
 
 ## Light footprint under the preview so it stands out like the tile highlight in OpenTTD.
 func footprint(path: Array) -> void:
+	if path.is_empty(): return
 	var TS := World.TS
 	for t in path:
 		var x0: float = t.x * TS + 0.3; var z0: float = t.y * TS + 0.3; var x1 := x0 + TS - 0.6; var z1 := z0 + TS - 0.6
@@ -163,3 +164,37 @@ func demolish(t: Vector2i) -> void:
 	bad = true
 	tile_box(t, 1.2, Color(0.9, 0.2, 0.1), 9.6)
 	bad = old
+
+func corner(c: Vector2i, up: bool) -> void:
+	var p := Vector3(c.x * World.TS, 0, c.y * World.TS)
+	p.y = _h(p.x, p.z)
+	box(p, Vector3(1, 0, 0), 1.4, 1.4, 1.6, Color(0.2, 0.85, 0.4) if up else Color(0.95, 0.55, 0.15))
+	box(p + Vector3(0, 1.6 if up else -0.2, 0), Vector3(1, 0, 0), 0.6, 0.6, 2.4 if up else 0.2, Color(1, 1, 1))
+
+func tree(t: Vector2i) -> void:
+	var c := w.center(t.x, t.y)
+	for k in 3:
+		var p := c + Vector3(-2.5 + k * 2.5, 0, -2.0 + (k % 2) * 4.0)
+		p.y = _h(p.x, p.z)
+		box(p, Vector3(1, 0, 0), 0.5, 0.5, 2.0, Color(0.5, 0.35, 0.2))
+		box(p + Vector3(0, 2.0, 0), Vector3(1, 0, 0), 2.6, 2.6, 4.0, Color(0.25, 0.65, 0.3))
+
+## Bridge deck or tunnel line between the two ends.
+func span(l: Dictionary) -> void:
+	var d: Vector2i = World.DIRS8[l.k]
+	var f := Vector3(d.x, 0, d.y)
+	var ca := w.center(l.a.x, l.a.y); var cb := w.center(l.b.x, l.b.y)
+	footprint([l.a, l.b])
+	if l.kind == "tunnel":
+		for e in [[ca + f * World.TS * 0.5, float(l.ha)], [cb - f * World.TS * 0.5, float(l.hb)]]:
+			var p: Vector3 = e[0]; p.y = e[1]
+			box(p, f, 1.0, 8.0, 8.0, Color(0.6, 0.58, 0.55))
+		return
+	var ea := ca + f * World.TS * 0.5; var eb := cb - f * World.TS * 0.5
+	var L := ea.distance_to(eb)
+	var mid := ea.lerp(eb, 0.5); mid.y = float(l.deck) - 0.8
+	box(mid, f, L, 6.0, 1.0, Color(0.75, 0.78, 0.82))
+	for e in [[ca, float(w.tile_h(l.a.x, l.a.y)), ea], [cb, float(w.tile_h(l.b.x, l.b.y)), eb]]:
+		var c: Vector3 = e[0]; var ed: Vector3 = e[2]
+		var m: Vector3 = c.lerp(ed, 0.5); m.y = minf(e[1], float(l.deck)) 
+		box(m, f, World.TS * 0.5, 6.0, maxf(float(l.deck) - float(e[1]), 0.3), Color(0.75, 0.78, 0.82))

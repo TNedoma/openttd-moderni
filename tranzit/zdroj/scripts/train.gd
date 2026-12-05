@@ -213,6 +213,9 @@ func _extend() -> bool:
 		var h = game.rail_res.get(t)
 		if h != null and h != self:
 			return false
+		if game.world.jumps.has(t) and maxi(absi(t.x - path_tiles[j - 1].x), absi(t.y - path_tiles[j - 1].y)) > 1:
+			var hs = game.rail_res.get(Vector2i(-1000 - int(game.world.jumps[t][2]), 0))
+			if hs != null and hs != self: return false
 		if w.signal_stops(t, _heading_at(j)) and j < n - 1:
 			if int(w.signals[t][0]) == World.SIG_BLOCK:
 				# a block signal: the whole block behind it must be empty
@@ -230,6 +233,9 @@ func _hold() -> void:
 	var ahead: Array = []
 	var idx := path_tiles.find(tile)
 	if idx >= 0 and not path_tiles.is_empty(): ahead = path_tiles.slice(idx, maxi(idx, res_end) + 1)
+	for i in range(1, ahead.size()):
+		if game.world.jumps.has(ahead[i]) and maxi(absi(ahead[i].x - ahead[i - 1].x), absi(ahead[i].y - ahead[i - 1].y)) > 1:
+			ahead.append(Vector2i(-1000 - int(game.world.jumps[ahead[i]][2]), 0))
 	_occupy(_car_tiles() + ahead + held_extra)
 
 func _reverse() -> void:
@@ -241,28 +247,53 @@ func _reverse() -> void:
 		tile = Vector2i(int(position.x / World.TS), int(position.z / World.TS))
 	heading = World.OPP8[heading]
 
+var pt_lim := PackedFloat32Array()   # speed limit in m/s on the segment ending at each point (0 = none)
+
+static func _unit(d: Vector2i) -> Vector2i:
+	return Vector2i(signi(d.x), signi(d.y))
+
 func _center_points(p: Array) -> PackedVector3Array:
+	var w := game.world
 	var out := PackedVector3Array()
+	var fy := PackedFloat32Array()        # fixed height or NAN
+	var lim := PackedFloat32Array()
 	var ends := PackedInt32Array()
 	var TS := World.TS
 	for i in p.size():
 		var t: Vector2i = p[i]
 		var c := Vector3((t.x + 0.5) * TS, 0, (t.y + 0.5) * TS)
-		var din: Vector2i = (t - p[i - 1]) if i > 0 else ((p[1] - t) if p.size() > 1 else Vector2i(1, 0))
-		var dout: Vector2i = (p[i + 1] - t) if i + 1 < p.size() else din
+		var din: Vector2i = _unit(t - p[i - 1]) if i > 0 else (_unit(p[1] - t) if p.size() > 1 else Vector2i(1, 0))
+		var dout: Vector2i = _unit(p[i + 1] - t) if i + 1 < p.size() else din
+		var jin: bool = i > 0 and maxi(absi(t.x - p[i - 1].x), absi(t.y - p[i - 1].y)) > 1
+		var jout: bool = i + 1 < p.size() and maxi(absi(p[i + 1].x - t.x), absi(p[i + 1].y - t.y)) > 1
 		var a := c - Vector3(din.x, 0, din.y) * TS * 0.5
 		var b := c + Vector3(dout.x, 0, dout.y) * TS * 0.5
 		if i == 0: a = c
 		if i + 1 == p.size(): b = c
+		if jin:
+			# arriving over a bridge or through a tunnel: the far edge first, then down the ramp
+			var li: int = int(w.jumps[t][2])
+			var sp := w.link_speed(li) / 3.6
+			out.append(a); fy.append(w.link_edge_y(li, t)); lim.append(sp)
+			out.append(c); fy.append(w.link_edge_y(li, t) if w.links[li].kind == "tunnel" else NAN); lim.append(sp)
+			out.append(b); fy.append(NAN); lim.append(0.0)
+			ends.append(out.size() - 1)
+			continue
 		var n := 1 if din == dout else 5
-		if i == 0: out.append(a)
+		if i == 0: out.append(a); fy.append(NAN); lim.append(0.0)
 		for k in range(1, n + 1):
 			var s := float(k) / n
 			out.append(a.lerp(c, s).lerp(c.lerp(b, s), s) if n > 1 else a.lerp(b, s))
+			fy.append(NAN); lim.append(0.0)
+		if jout:
+			var lo: int = int(w.jumps[t][2])
+			fy[fy.size() - 1] = w.link_edge_y(lo, t)
+			lim[lim.size() - 1] = w.link_speed(lo) / 3.6
 		ends.append(out.size() - 1)
 	tile_end = ends
+	pt_lim = lim
 	for i in out.size():
-		out[i].y = game.world.height_at(out[i].x, out[i].z) + 0.55
+		out[i].y = (fy[i] if not is_nan(fy[i]) else w.height_at(out[i].x, out[i].z)) + 0.55
 	return out
 
 func _occupy(tiles: Array) -> void:
@@ -294,6 +325,8 @@ func _car_tiles() -> Array:
 	while d <= L + 5.0:
 		var p: Vector3 = _trail_point(d)[0]
 		var t := Vector2i(int(p.x / World.TS), int(p.z / World.TS))
+		if game.world.spans.has(t) and absf(p.y - 0.55 - game.world.height_at(p.x, p.z)) > 2.0:
+			t = Vector2i(-1000 - int(game.world.spans[t]), 0)
 		if not out.has(t): out.append(t)
 		d += 5.0
 	return out
@@ -345,7 +378,10 @@ func advance(dt: float) -> void:
 	if seg < pts.size() - 1:
 		var sv: Vector3 = pts[seg + 1] - pts[seg]
 		grade = sv.y / maxf(Vector2(sv.x, sv.z).length(), 0.1)
-	var v_allowed := minf(vmax(), sqrt(2.0 * b * maxf(rem - 0.5, 0.0)) + 0.6)
+	var vlim := vmax()
+	if seg + 1 < pt_lim.size() and pt_lim[seg + 1] > 0.0: vlim = minf(vlim, pt_lim[seg + 1])
+	elif seg + 2 < pt_lim.size() and pt_lim[seg + 2] > 0.0: vlim = minf(vlim, maxf(pt_lim[seg + 2], 8.0))
+	var v_allowed := minf(vlim, sqrt(2.0 * b * maxf(rem - 0.5, 0.0)) + 0.6)
 	if speed > v_allowed:
 		speed = maxf(v_allowed, speed - b * dt)
 	else:
@@ -376,8 +412,10 @@ func advance(dt: float) -> void:
 		if trail.size() > int(length_m() / 1.5) + 12: trail.pop_back()
 	position = np
 	var nt := Vector2i(int(np.x / World.TS), int(np.z / World.TS))
+	if nt != tile and not path_tiles.has(nt) and game.world.spans.has(nt):
+		nt = tile          # on a bridge or in a tunnel: still counts as the tile it came from
 	if nt != tile:
-		var k := World.DIRS8.find(nt - tile)
+		var k := World.DIRS8.find(_unit(nt - tile))
 		if k >= 0: heading = k
 		tile = nt
 		_hold()
@@ -400,7 +438,7 @@ func _place_cars() -> void:
 		var dir: Vector3 = front[0] - a[0]
 		cars[i].global_position = a[0]
 		if dir.length() > 0.05:
-			cars[i].global_rotation = Vector3(0, atan2(-dir.z, dir.x), 0)
+			cars[i].global_rotation = Vector3(0, atan2(-dir.z, dir.x), atan2(dir.y, Vector2(dir.x, dir.z).length()))
 		d += L + 0.8
 
 func _refuel(mult: float) -> void:

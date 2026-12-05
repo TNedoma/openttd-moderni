@@ -126,6 +126,36 @@ static func _make(name: String) -> Material:
 			return _std(Color(0.62, 0.64, 0.67), 0.4, 0.6)
 		"stop_roof":
 			return _std(Color(0.15, 0.4, 0.75), 0.5, 0.2)
+		"portal":
+			return _std(Color(0.6, 0.58, 0.54), 0.9)
+		"tunnel_dark":
+			return _std(Color(0.03, 0.03, 0.035), 1.0)
+		"bridge_wood":
+			return _std(Color(0.47, 0.33, 0.2), 0.9)
+		"bridge_concrete":
+			return _std(Color(0.68, 0.67, 0.64), 0.85)
+		"bridge_side":
+			return _std(Color(0.55, 0.55, 0.53), 0.85)
+		"bridge_steel":
+			return _std(Color(0.25, 0.42, 0.55), 0.5, 0.5)
+		"bridge_rail":
+			return _std(Color(0.8, 0.8, 0.82), 0.5, 0.4)
+		"rail_steel":
+			return _std(Color(0.7, 0.72, 0.75), 0.35, 0.8)
+		"wood":
+			return _std(Color(0.55, 0.4, 0.25), 0.9)
+		"flag":
+			return _std(Color(0.9, 0.15, 0.12), 0.7)
+		"mast_red":
+			return _std(Color(0.85, 0.15, 0.1), 0.6, 0.2)
+		"mast_white":
+			return _std(Color(0.93, 0.93, 0.93), 0.6, 0.2)
+		"concrete":
+			return _std(Color(0.62, 0.62, 0.6), 0.9)
+		"glass_lamp":
+			var gl := _std(Color(1.0, 0.9, 0.5), 0.3)
+			gl.emission_enabled = true; gl.emission = Color(1.0, 0.85, 0.4); gl.emission_energy_multiplier = 2.0
+			return gl
 		"signal_pole":
 			return _std(Color(0.18, 0.19, 0.2), 0.6, 0.3)
 		"signal_plate":

@@ -32,6 +32,25 @@ var buildings: Array = []               # Dictionary per building
 ## Rail signals: tile -> [type, dirs]. type 0 block, 1 path, 2 one-way path.
 ## dirs is a mask of BITS8: the signal applies to trains travelling in those headings.
 var signals := {}
+## Per tile: 0 = trees as the landscape grows them, 255 = cleared, 1..6 = trees planted by the player.
+var tree_ovr := PackedByteArray()
+var owned := {}                         # tile -> true, land bought by the player (towns do not build there)
+var objects := {}                       # tile -> object kind (transmitter, lighthouse, headquarters)
+const TREES_CLEARED := 255
+## Bridges and tunnels. A link joins two end tiles along a straight cardinal line.
+## {kind: "bridge"/"tunnel", way: "rail"/"road", a, b, k (heading a->b), type, ha, hb, deck}
+var links: Array = []
+var jumps := {}                         # end tile -> [heading, other end, link index]
+var spans := {}                         # tile under a bridge or above a tunnel -> link index
+const BRIDGE_TYPES := [
+	{"name": "Dřevěný most", "max": 5, "speed": 50.0, "price": 60000, "from": 1800, "to": 1965},
+	{"name": "Ocelový příhradový most", "max": 15, "speed": 110.0, "price": 170000, "from": 1870, "to": 9999},
+	{"name": "Betonový most", "max": 25, "speed": 200.0, "price": 300000, "from": 1925, "to": 9999},
+	{"name": "Visutý most", "max": 60, "speed": 250.0, "price": 650000, "from": 1950, "to": 9999},
+]
+const TUNNEL_PRICE := 260000            # per tile
+const CLEAR_WAY := 7.0                  # clearance over roads, rails and water
+const CLEAR_LAND := 1.5
 const SIG_BLOCK := 0
 const SIG_PATH := 1
 const SIG_ONEWAY := 2
@@ -61,6 +80,7 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 	stop.resize(NX * NZ); stop.fill(-1)
 	depot.resize(NX * NZ); depot.fill(-1)
 	industry.resize(NX * NZ); industry.fill(-1)
+	tree_ovr.resize(NX * NZ)
 	forest.seed = seed_value + 99; forest.frequency = 0.045
 	farm.seed = seed_value + 5; farm.frequency = 0.02
 	plots.seed = seed_value + 31; plots.noise_type = FastNoiseLite.TYPE_CELLULAR
@@ -152,7 +172,7 @@ func is_free(x: int, z: int) -> bool:
 	if not inside(x, z):
 		return false
 	var i := idx(x, z)
-	return road[i] == 0 and rail[i] == 0 and building[i] < 0 and depot[i] < 0 and industry[i] < 0
+	return road[i] == 0 and rail[i] == 0 and building[i] < 0 and depot[i] < 0 and industry[i] < 0 and not objects.has(Vector2i(x, z))
 
 func can_have_road(x: int, z: int) -> bool:
 	if not inside(x, z) or is_water(x, z):
@@ -163,15 +183,29 @@ func can_have_road(x: int, z: int) -> bool:
 	var rl := rail[i]
 	if rl != 0 and rl != (DIR_N | DIR_S) and rl != (DIR_E | DIR_W):
 		return false
-	return tile_max(x, z) - tile_min(x, z) < 4.5
+	return tile_max(x, z) - tile_min(x, z) < 4.5 or jumps.has(Vector2i(x, z))
 
 func can_build_lot(x: int, z: int) -> bool:
-	return is_free(x, z) and not corner_used(x, z) and not is_water(x, z) and tile_max(x, z) - tile_min(x, z) < 5.0
+	return is_free(x, z) and not spans.has(Vector2i(x, z)) and not corner_used(x, z) and not is_water(x, z) and tile_max(x, z) - tile_min(x, z) < 5.0
 
 func flatten(x: int, z: int) -> void:
 	var h := maxf(tile_h(x, z), SEA + 0.6)
 	for c in [Vector2i(x, z), Vector2i(x + 1, z), Vector2i(x, z + 1), Vector2i(x + 1, z + 1)]:
 		set_corner(c.x, c.y, h)
+
+## Is anything built on tile t that a change of the ground would break?
+func has_structure(t: Vector2i) -> bool:
+	if not inside(t.x, t.y): return false
+	var i := idx(t.x, t.y)
+	return road[i] != 0 or rail[i] != 0 or building[i] >= 0 or depot[i] >= 0 or industry[i] >= 0 or stop[i] >= 0 or objects.has(t) or spans.has(t)
+
+## Can corner c (corner coordinates) be moved? All four tiles around it must be bare.
+func corner_movable(c: Vector2i) -> bool:
+	if c.x <= 0 or c.y <= 0 or c.x >= NX or c.y >= NZ: return false
+	for dz in [-1, 0]:
+		for dx in [-1, 0]:
+			if has_structure(c + Vector2i(dx, dz)): return false
+	return true
 
 ## A diagonal link between a and b squeezes past the two tiles sharing its corner.
 func diagonal_clear(a: Vector2i, b: Vector2i) -> bool:
@@ -244,6 +278,7 @@ func build_road_path(path: Array) -> int:
 func remove_road(x: int, z: int) -> bool:
 	if not inside(x, z) or road[idx(x, z)] == 0 or stop[idx(x, z)] >= 0:
 		return false
+	if jumps.has(Vector2i(x, z)): remove_link(int(jumps[Vector2i(x, z)][2]))
 	for k in 8:
 		var n: Vector2i = Vector2i(x, z) + DIRS8[k]
 		if inside(n.x, n.y):
@@ -258,8 +293,113 @@ func road_neighbors(p: Vector2i) -> Array:
 	var m := road[idx(p.x, p.y)]
 	for k in 8:
 		if m & BITS8[k]:
-			out.append(p + DIRS8[k])
+			out.append(step_to(p, k))
 	return out
+
+## Next tile when leaving tile p with heading k: across a bridge or tunnel the other end.
+func step_to(p: Vector2i, k: int) -> Vector2i:
+	if jumps.has(p) and int(jumps[p][0]) == k:
+		return jumps[p][1]
+	return p + DIRS8[k]
+
+## Check a bridge or tunnel from a to b. Returns {} with link_error set, or the link without type.
+var link_error := ""
+func plan_link(a: Vector2i, b: Vector2i, kind: String, way: String) -> Dictionary:
+	link_error = ""
+	if a == b or (a.x != b.x and a.y != b.y):
+		link_error = "Most i tunel vedou rovně ve směru sever–jih nebo východ–západ."; return {}
+	var k := DIRS8.find(Vector2i(signi(b.x - a.x), signi(b.y - a.y)))
+	var n := maxi(absi(b.x - a.x), absi(b.y - a.y))
+	if n < 2:
+		link_error = "Mezi konci musí být aspoň jedno políčko."; return {}
+	for e in [a, b]:
+		if not inside(e.x, e.y) or is_water(e.x, e.y) or jumps.has(e) or stop[idx(e.x, e.y)] >= 0:
+			link_error = "Konec nemůže být ve vodě, na nádraží ani na jiném mostě."; return {}
+		var m: int = rail[idx(e.x, e.y)] if way == "rail" else road[idx(e.x, e.y)]
+		var axis: int = BITS8[k] | BITS8[OPP8[k]]
+		if m != 0 and (m & ~axis) != 0:
+			link_error = "Konec mostu nebo tunelu musí být na rovném úseku."; return {}
+		if m == 0:
+			# bridge heads and tunnel portals may sit on a slope
+			var ie := idx(e.x, e.y)
+			if building[ie] >= 0 or depot[ie] >= 0 or industry[ie] >= 0 or objects.has(e) or spans.has(e):
+				link_error = "Na konci překáží stavba."; return {}
+		if (rail[idx(e.x, e.y)] != 0 and way == "road") or (road[idx(e.x, e.y)] != 0 and way == "rail"):
+			link_error = "Konec nemůže být na přejezdu."; return {}
+	var ha := tile_h(a.x, a.y); var hb := tile_h(b.x, b.y)
+	var mids: Array = []
+	for i in range(1, n):
+		var t: Vector2i = a + DIRS8[k] * i
+		if spans.has(t) or jumps.has(t):
+			link_error = "Most nebo tunel nemůže křížit jiný most nebo tunel."; return {}
+		mids.append(t)
+	var deck := maxf(ha, hb)
+	if kind == "bridge":
+		for t in mids:
+			var i2 := idx(t.x, t.y)
+			if building[i2] >= 0 or industry[i2] >= 0 or depot[i2] >= 0 or objects.has(t):
+				link_error = "Pod mostem stojí budova."; return {}
+			var need := CLEAR_WAY if (road[i2] != 0 or rail[i2] != 0 or stop[i2] >= 0 or is_water(t.x, t.y)) else CLEAR_LAND
+			deck = maxf(deck, maxf(tile_max(t.x, t.y), SEA) + need)
+		if deck - minf(ha, hb) > 8.0:
+			link_error = "Most by musel být o %d m výš než konec. Stav ho ze svahu nebo zvedni terén u konců." % int(deck - minf(ha, hb))
+			return {}
+	else:
+		for i in mids.size():
+			var t2: Vector2i = mids[i]
+			var y := lerpf(ha, hb, float(i + 1) / n)
+			if tile_min(t2.x, t2.y) - y < 4.0 or is_water(t2.x, t2.y):
+				link_error = "Nad tunelem musí být aspoň 4 m země. Tunel patří do kopce."; return {}
+	return {"kind": kind, "way": way, "a": a, "b": b, "k": k, "type": 0, "ha": ha, "hb": hb, "deck": deck, "n": n}
+
+func add_link(l: Dictionary) -> int:
+	var li := links.size()
+	links.append(l)
+	_index_link(li)
+	var m: int = BITS8[l.k]; var mo: int = BITS8[OPP8[l.k]]
+	var arr := rail if l.way == "rail" else road
+	arr[idx(l.a.x, l.a.y)] |= m
+	arr[idx(l.b.x, l.b.y)] |= mo
+	tree_ovr[idx(l.a.x, l.a.y)] = TREES_CLEARED; tree_ovr[idx(l.b.x, l.b.y)] = TREES_CLEARED
+	if l.way == "rail": rail = arr
+	else: road = arr
+	mark_dirty(l.a.x, l.a.y); mark_dirty(l.b.x, l.b.y)
+	return li
+
+func _index_link(li: int) -> void:
+	var l: Dictionary = links[li]
+	if l.is_empty(): return
+	jumps[l.a] = [l.k, l.b, li]
+	jumps[l.b] = [OPP8[l.k], l.a, li]
+	for i in range(1, int(l.n)):
+		spans[l.a + DIRS8[l.k] * i] = li
+
+func reindex_links() -> void:
+	jumps.clear(); spans.clear()
+	for li in links.size(): _index_link(li)
+
+func remove_link(li: int) -> void:
+	var l: Dictionary = links[li]
+	if l.is_empty(): return
+	var arr := rail if l.way == "rail" else road
+	arr[idx(l.a.x, l.a.y)] &= ~BITS8[l.k]
+	arr[idx(l.b.x, l.b.y)] &= ~BITS8[OPP8[l.k]]
+	if l.way == "rail": rail = arr
+	else: road = arr
+	links[li] = {}
+	reindex_links()
+	mark_dirty(l.a.x, l.a.y); mark_dirty(l.b.x, l.b.y)
+
+## Height of the way at the edge of end tile e where it enters the bridge or tunnel.
+func link_edge_y(li: int, e: Vector2i) -> float:
+	var l: Dictionary = links[li]
+	if l.kind == "bridge": return float(l.deck)
+	return float(l.ha) if e == l.a else float(l.hb)
+
+func link_speed(li: int) -> float:
+	var l: Dictionary = links[li]
+	if l.kind == "tunnel": return 999.0
+	return float(BRIDGE_TYPES[int(l.type)].speed)
 
 ## A* over the road network (binary heap). Returns tile list from a to b inclusive, or [] if unreachable.
 func find_path(a: Vector2i, b: Vector2i) -> Array:
@@ -285,7 +425,7 @@ func find_path(a: Vector2i, b: Vector2i) -> Array:
 		for nb in road_neighbors(cur):
 			if not inside(nb.x, nb.y) or closed.has(nb):
 				continue
-			var ng: float = g[cur] + (1.0 if nb.x == cur.x or nb.y == cur.y else 1.41)
+			var ng: float = g[cur] + (1.0 if nb.x == cur.x or nb.y == cur.y else 1.41) * maxf(1.0, float(maxi(absi(nb.x - cur.x), absi(nb.y - cur.y))))
 			if ng < g.get(nb, INF):
 				came[nb] = cur; g[nb] = ng
 				var hx: int = absi(nb.x - b.x); var hz: int = absi(nb.y - b.y)
@@ -327,7 +467,7 @@ func can_have_rail(x: int, z: int) -> bool:
 	var r := road[i]
 	if r != 0 and r != (DIR_N | DIR_S) and r != (DIR_E | DIR_W):
 		return false
-	return tile_max(x, z) - tile_min(x, z) < 3.0
+	return tile_max(x, z) - tile_min(x, z) < 3.0 or jumps.has(Vector2i(x, z))
 
 ## Would adding arm k to mask m make a corner sharper than 45 degrees with nothing to continue from?
 ## A new arm is fine on an empty tile or when it continues an existing arm in a gentle curve.
@@ -392,6 +532,7 @@ func build_rail_path(path: Array) -> int:
 func remove_rail(x: int, z: int) -> bool:
 	if not inside(x, z) or rail[idx(x, z)] == 0:
 		return false
+	if jumps.has(Vector2i(x, z)): remove_link(int(jumps[Vector2i(x, z)][2]))
 	for k in 8:
 		var n: Vector2i = Vector2i(x, z) + DIRS8[k]
 		if inside(n.x, n.y):
@@ -429,7 +570,7 @@ func signal_block(t: Vector2i, limit := 400) -> Array:
 		var m := rail[idx(c.x, c.y)]
 		for k in 8:
 			if m & BITS8[k]:
-				var n: Vector2i = c + DIRS8[k]
+				var n: Vector2i = step_to(c, k)
 				if inside(n.x, n.y) and not seen.has(n) and rail[idx(n.x, n.y)] != 0:
 					seen[n] = true; todo.append(n)
 	return out
@@ -481,7 +622,7 @@ func find_rail_path(a: Vector2i, goals: Dictionary, avoid: Dictionary = {}, head
 				var d0: Vector2i = DIRS8[int(cur[1])]; var d1: Vector2i = DIRS8[k2]
 				if Vector2(d0.x, d0.y).normalized().dot(Vector2(d1.x, d1.y).normalized()) < 0.6:
 					continue
-			var nt: Vector2i = ct + DIRS8[k2]
+			var nt: Vector2i = step_to(ct, k2)
 			if not inside(nt.x, nt.y) or avoid.has(nt):
 				continue
 			if signals.has(nt) and int(signals[nt][0]) == SIG_ONEWAY and (int(signals[nt][1]) & BITS8[k2]) == 0:
@@ -489,7 +630,7 @@ func find_rail_path(a: Vector2i, goals: Dictionary, avoid: Dictionary = {}, head
 			var nk := [nt, k2]
 			if closed.has(nk):
 				continue
-			var ng: float = g[cur] + (1.0 if k2 < 4 else 1.41)
+			var ng: float = g[cur] + (1.0 if k2 < 4 else 1.41) * maxf(1.0, float(maxi(absi(nt.x - ct.x), absi(nt.y - ct.y))))
 			if ng < g.get(nk, INF):
 				came[nk] = cur; g[nk] = ng
 				_heap_push(heap, [ng + maxi(absi(nt.x - goal_any.x), absi(nt.y - goal_any.y)) * 0.5, nk])
