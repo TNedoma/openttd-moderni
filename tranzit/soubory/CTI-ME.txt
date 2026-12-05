@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.27)
+TRANZIT – 3D dopravní hra (verze 0.28)
 ====================================================
 
 SPUŠTĚNÍ
@@ -349,8 +349,16 @@ NOVÉ VE VERZI 0.27
 - Vrtulníky mají správný trup, ocas a ocasní rotor. Letadla mají skutečné délky
   (A380 72,7 m, Concorde 61,7 m, L-410 14,4 m).
 
+NOVÉ VE VERZI 0.28
+- Cestující mají cíl cesty. Při nástupu si vyberou některou další zastávku linky, častěji tu,
+  kde bydlí víc lidí, a vystoupí až tam. Vozidlo se už na každé zastávce nevyprázdní
+  a delší cesty vynášejí víc. Platí pro autobusy, tramvaje, metro, vlaky, lodě i letadla
+  na linkách se třemi a více zastávkami. Jde vypnout v Nastavení hry.
+- Oprava: vlak už nezůstane stát v depu, když má jako další cíl průjezdný bod, který leží
+  za ním. Takový bod přeskočí a jede na další nádraží.
+
 CO ZATÍM CHYBÍ (další verze)
-Cestující s cílem cesty (cargodist), hra po síti, plovoucí stavební lišty.
+Přestupy cestujících mezi linkami podle cíle, hra po síti, plovoucí stavební lišty.
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.

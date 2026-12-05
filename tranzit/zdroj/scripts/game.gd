@@ -2733,6 +2733,38 @@ func transfer_cargo(si: int, c: String, amount: int, from: Vector2i, day: int) -
 	earn(income)
 	return income
 
+## Passengers have a destination (like cargo distribution in OpenTTD): when they board they choose one of
+## the other stops of the line, more often the ones where more people live, and they get off only there.
+## Returns rider groups [count, from tile, day, destination stop].
+func board(l: Dictionary, from_si: int, count: int) -> Array:
+	var day := abs_day()
+	var from_tile: Vector2i = stops[from_si].tile
+	if count <= 0: return []
+	if not rule("destinations") or l.stops.size() <= 2: return [[count, from_tile, day, -1]]
+	var dests: Array = []; var weights: Array = []; var total := 0.0
+	for sj in l.stops:
+		var o: Dictionary = stops[sj]
+		if sj == from_si or dests.has(sj) or not o.alive or o.get("waypoint", false) or o.get("buoy", false) or group_of(sj) == group_of(from_si): continue
+		var wt := maxf(float(o.catchment), 40.0)
+		dests.append(sj); weights.append(wt); total += wt
+	if dests.is_empty(): return [[count, from_tile, day, -1]]
+	var out: Array = []
+	var left := count
+	for i in dests.size():
+		var n: int = left if i == dests.size() - 1 else mini(left, int(round(count * weights[i] / total)))
+		if n > 0:
+			out.append([n, from_tile, day, dests[i]]); left -= n
+	return out
+
+## Riders who have arrived get off and pay; the others stay on board. Returns [income, riders staying].
+func alight(si: int, riders: Array, l: Dictionary) -> Array:
+	var off: Array = []; var stay: Array = []
+	for r in riders:
+		var d: int = int(r[3]) if r.size() > 3 else -1
+		if d < 0 or d == si or d >= stops.size() or not stops[d].alive or not l.stops.has(d) or group_of(d) == group_of(si): off.append(r)
+		else: stay.append(r)
+	return [deliver(si, off) if not off.is_empty() else 0, stay]
+
 func deliver(si: int, riders: Array) -> int:
 	var s: Dictionary = stops[si]
 	var income := 0

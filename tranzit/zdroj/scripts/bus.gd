@@ -344,8 +344,8 @@ func _arrive() -> void:
 						profit_year += inc2
 						load = []
 				elif not is_truck:
-					profit_year += game.deliver(si, riders)
-					riders.clear()
+					var al: Array = game.alight(si, riders, l)
+					profit_year += int(al[0]); riders = al[1]
 		var can_load := not (ord & (Game.ORD_NO_LOAD | Game.ORD_TRANSFER))
 		if can_load and is_truck:
 			if load.is_empty():
@@ -367,7 +367,7 @@ func _arrive() -> void:
 			var take := mini(int(model.cap) - load_count(), int(s.waiting))
 			if take > 0:
 				s.waiting -= take
-				riders.append([take, s.tile, game.abs_day()])
+				riders.append_array(game.board(l, si, take))
 		TownHall.served(game, s, float(model.speed), bought)
 		dwell = 1.5
 		if k == 0: dwell += Fleet.departure_wait(game, l)

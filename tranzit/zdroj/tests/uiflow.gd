@@ -181,5 +181,26 @@ func run(main) -> void:
 		Windows.station(main, s3); Windows.cargo_rates(main); main.veh_group = ""; Windows.vehicles(main)
 		for i in 600: g.step(0.1)
 		check(not g.lines[el].buses.is_empty() and not g.lines[el].buses[0].lost, "vehicles keep running after the order list changed")
+	# passengers with destinations on a line with three stops
+	if el >= 0 and g.lines[el].stops.size() >= 2:
+		var l3: Dictionary = g.lines[el]
+		for q in spots:
+			if l3.stops.size() >= 3: break
+			var sq: int = w.stop[w.idx(q.x, q.y)]
+			if sq < 0: sq = g.build_stop(q, "bus")
+			if sq >= 0 and not l3.stops.has(sq): g.line_add_stop(el, sq)
+		if l3.stops.size() >= 3:
+			var grp: Array = g.board(l3, l3.stops[0], 60)
+			var tot := 0; var dset := {}
+			for r in grp:
+				tot += int(r[0]); dset[int(r[3])] = true
+			check(tot == 60 and not dset.has(l3.stops[0]) and not dset.has(-1), "boarding passengers choose destinations on the line (%d groups)" % grp.size())
+			var res: Array = g.alight(l3.stops[1], grp, l3)
+			var stay := 0
+			for r in res[1]: stay += int(r[0])
+			check(stay < 60 and stay >= 0 and (grp.size() < 2 or stay > 0), "only passengers for this stop get off (%d stay on board)" % stay)
+			g.rules["destinations"] = false
+			check(g.board(l3, l3.stops[0], 10)[0][3] == -1, "destinations can be switched off in the settings")
+			g.rules.erase("destinations")
 	print("UI RESULT %s (%d)" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit()

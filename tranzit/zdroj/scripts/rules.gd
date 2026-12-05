@@ -10,6 +10,7 @@ const DEFS := [
 	["run_cost", "Provozní náklady vozidel", ["nízké", "střední", "vysoké"], 1, "Ekonomika"],
 	["max_loan", "Nejvyšší úvěr", ["poloviční", "běžný", "dvojnásobný", "bez úvěru"], 1, "Ekonomika"],
 	["subsidy", "Násobek dotací", ["1,5×", "2×", "3×", "4×"], 1, "Ekonomika"],
+	["destinations", "Cestující mají cíl cesty (vystoupí až tam, kam jedou)", "bool", true, "Ekonomika"],
 	["economy", "Průmysl se mění (růst, pokles, zánik, nové podniky)", "bool", true, "Ekonomika"],
 	["bankrupt", "Firma může zkrachovat", "bool", true, "Ekonomika"],
 	["never_expire", "Vozidla se nepřestanou vyrábět", "bool", false, "Vozidla"],

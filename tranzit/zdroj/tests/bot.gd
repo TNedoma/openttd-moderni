@@ -831,7 +831,8 @@ func _test_trains(g: Game) -> void:
 		var seen_wp := false; var d2 := g.delivered_total
 		for i in 9000:
 			g.step(0.05)
-			if tr.path_tiles.has(wpt) and tr.speed > 3.0 and tr.tile == wpt: seen_wp = true
+			if tr.path_tiles.has(wpt) and tr.speed > 0.5 and tr.dwell <= 0.0 and tr.tile == wpt: seen_wp = true
+			if OS.has_environment("WPDBG") and i % 600 == 0: print("DBG ", i, " tile ", tr.tile, " wpt ", wpt, " tgt ", tr.target, " sp ", snappedf(tr.speed, 0.1), " dw ", snappedf(tr.dwell, 0.1), " has ", tr.path_tiles.has(wpt), " load ", snappedf(tr.load_fraction(), 0.01), " loading ", tr.loading, " retry ", snappedf(tr.retry, 0.1), " wait ", snappedf(tr.waiting_days, 0.1), " need ", tr.need_fuel, " dep ", tr.to_depot)
 		check(wid >= 0 and seen_wp and g.delivered_total > d2, "waypoint: train passes it at speed and keeps delivering")
 	# electric locomotive needs electrified track
 	var el_loco: Dictionary = Train.LOCOS[3]

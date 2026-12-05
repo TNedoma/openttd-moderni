@@ -159,17 +159,17 @@ func _land() -> void:
 	game.charge(int(float(model.price) * 0.0015 * game.cost_index()), "running")
 	# passengers and mail
 	if load_count() > 0:
-		profit_year += game.deliver(si, riders)
-		riders.clear()
+		var al: Array = game.alight(si, riders, game.lines[line_index])
+		profit_year += int(al[0]); riders = al[1]
 	if not mail.is_empty():
 		var inc := game.deliver_cargo(si, mail)
 		if inc >= 0:
 			profit_year += inc; mail = []
 	game.gather_station(si)
-	var take := mini(int(model.cap), int(s.waiting))
+	var take := mini(int(model.cap) - load_count(), int(s.waiting))
 	if take > 0:
 		s.waiting -= take
-		riders.append([take, s.tile, game.abs_day()])
+		riders.append_array(game.board(game.lines[line_index], si, take))
 	var mcap := int(model.get("mail", 0))
 	var have := int(s.cargo.get("mail", 0))
 	if mcap > 0 and have > 0 and mail.is_empty():

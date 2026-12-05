@@ -184,7 +184,11 @@ func _route(avoid: Dictionary, h: int) -> Array:
 			if not game.rail_res.has(gt) or game.rail_res[gt] == self: goals[gt] = true
 		if goals.is_empty(): return []
 		var p := game.world.find_rail_path(cur, goals, avoid, hd, el)
-		if p.is_empty(): return []
+		if p.is_empty():
+			# a waypoint that cannot be reached from here (it lies behind the train, for example after a depot visit) is skipped
+			if s.get("waypoint", false) and full.is_empty():
+				t = (t + 1) % n; continue
+			return []
 		if full.is_empty(): full = p
 		else: full += p.slice(1)
 		if not s.get("waypoint", false):
@@ -543,8 +547,11 @@ func _arrive() -> void:
 					moved += int(w.load[1]); w.load = []
 			elif not (ord & Game.ORD_NO_UNLOAD):
 				if n > 0:
-					profit_year += game.deliver(si, w.pass); moved += n
-					w.pass = []; n = 0
+					var al: Array = game.alight(si, w.pass, l)
+					profit_year += int(al[0]); w.pass = al[1]
+					var left := 0
+					for rr in w.pass: left += int(rr[0])
+					moved += n - left; n = left
 				if not w.load.is_empty():
 					var inc := game.deliver_cargo(si, w.load)
 					if inc >= 0:
@@ -555,7 +562,7 @@ func _arrive() -> void:
 			var take := mini(int(wagon.cap) - n, int(s.waiting))
 			if take > 0:
 				s.waiting -= take; moved += take
-				w.pass.append([take, s.tile, game.abs_day()])
+				w.pass.append_array(game.board(l, si, take))
 		elif w.load.is_empty():
 			for c in wagon.cargo:
 				var have := int(s.cargo.get(c, 0))
