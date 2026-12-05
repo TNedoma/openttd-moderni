@@ -1,0 +1,53 @@
+class_name Settings
+extends RefCounted
+## Graphics settings saved in user://nastaveni.cfg.
+
+const PATH := "user://nastaveni.cfg"
+const QUALITY_NAMES := ["Nízká", "Střední", "Vysoká", "Ultra"]
+static var quality := 2
+static var fullscreen := true
+static var vsync := true
+static var render_scale := 100      # percent
+static var traffic := true
+static var loaded := false
+
+static func load_settings() -> void:
+	if loaded:
+		return
+	loaded = true
+	var cf := ConfigFile.new()
+	if cf.load(PATH) != OK:
+		return
+	quality = clampi(int(cf.get_value("grafika", "kvalita", quality)), 0, 3)
+	fullscreen = bool(cf.get_value("grafika", "cela_obrazovka", fullscreen))
+	vsync = bool(cf.get_value("grafika", "vsync", vsync))
+	render_scale = clampi(int(cf.get_value("grafika", "meritko", render_scale)), 50, 100)
+	traffic = bool(cf.get_value("grafika", "provoz_aut", traffic))
+
+static func save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("grafika", "kvalita", quality)
+	cf.set_value("grafika", "cela_obrazovka", fullscreen)
+	cf.set_value("grafika", "vsync", vsync)
+	cf.set_value("grafika", "meritko", render_scale)
+	cf.set_value("grafika", "provoz_aut", traffic)
+	cf.save(PATH)
+
+## Apply to the window, viewport, environment and sun (the last two may be null).
+static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D) -> void:
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("editor"):
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_MAXIMIZED
+		if DisplayServer.window_get_mode() != want and not OS.get_cmdline_user_args().has("--shot") and not OS.get_cmdline_user_args().has("--gallery"):
+			DisplayServer.window_set_mode(want)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][quality]
+	vp.scaling_3d_scale = render_scale / 100.0
+	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 16384][quality], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][quality])
+	if env != null:
+		env.ssao_enabled = quality >= 1
+		env.glow_enabled = quality >= 1
+		env.ssil_enabled = quality >= 3
+	if sun != null:
+		sun.directional_shadow_max_distance = [350.0, 550.0, 800.0, 1200.0][quality]
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS

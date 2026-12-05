@@ -1,0 +1,151 @@
+class_name Menu
+extends CanvasLayer
+## Main menu, new game dialog, settings and the in-game pause menu.
+
+signal start_game(params: Dictionary)
+signal resume
+signal to_main_menu
+signal settings_changed
+
+var root: Control
+var page: Control
+var in_game := false
+var _seed_edit: LineEdit
+var _year: SpinBox
+var _towns: SpinBox
+var _diff: OptionButton
+
+func _init(ingame := false) -> void:
+	in_game = ingame
+	layer = 10
+
+func _ready() -> void:
+	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var th := Theme.new(); th.default_font_size = 20
+	root.theme = th
+	add_child(root)
+	var bg := ColorRect.new(); bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.05, 0.08, 0.12, 0.72 if in_game else 1.0)
+	root.add_child(bg)
+	if not in_game:
+		var grad := TextureRect.new(); grad.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var g := Gradient.new(); g.set_color(0, Color(0.1, 0.22, 0.38)); g.set_color(1, Color(0.04, 0.07, 0.11))
+		var gt := GradientTexture2D.new(); gt.gradient = g; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0, 1)
+		grad.texture = gt; grad.stretch_mode = TextureRect.STRETCH_SCALE
+		root.add_child(grad)
+	show_main()
+
+func _panel() -> VBoxContainer:
+	if page != null:
+		page.queue_free()
+	var center := CenterContainer.new(); center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	page = center
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.09, 0.12, 0.16, 0.95)
+	sb.set_corner_radius_all(12); sb.set_content_margin_all(28)
+	pc.add_theme_stylebox_override("panel", sb)
+	center.add_child(pc)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12)
+	vb.custom_minimum_size = Vector2(460, 0)
+	pc.add_child(vb)
+	return vb
+
+func _title(vb: VBoxContainer, text: String, size := 44) -> void:
+	var l := Label.new(); l.text = text; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	vb.add_child(l)
+
+func _button(vb: Container, text: String, cb: Callable) -> Button:
+	var b := Button.new(); b.text = text; b.custom_minimum_size = Vector2(0, 48)
+	b.pressed.connect(cb)
+	vb.add_child(b)
+	return b
+
+func _row(vb: VBoxContainer, label: String, ctrl: Control) -> void:
+	var hb := HBoxContainer.new()
+	var l := Label.new(); l.text = label; l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(l); ctrl.custom_minimum_size = Vector2(210, 0); hb.add_child(ctrl)
+	vb.add_child(hb)
+
+func show_main() -> void:
+	var vb := _panel()
+	if in_game:
+		_title(vb, "Hra pozastavena", 32)
+		_button(vb, "Pokračovat", func(): resume.emit())
+		_button(vb, "Nastavení", show_settings)
+		_button(vb, "Vyhledat aktualizaci", func(): Updater.check(get_parent(), true))
+		_button(vb, "Hlavní menu", func(): to_main_menu.emit())
+		_button(vb, "Ukončit hru", func(): get_tree().quit())
+		return
+	_title(vb, "TRANZIT")
+	var sub := Label.new(); sub.text = "3D dopravní hra   ·   verze %s" % Updater.version()
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; sub.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8))
+	vb.add_child(sub)
+	vb.add_child(HSeparator.new())
+	_button(vb, "Nová hra", show_new_game)
+	_button(vb, "Nastavení", show_settings)
+	_button(vb, "Vyhledat aktualizaci", func(): Updater.check(get_parent(), true))
+	_button(vb, "Ukončit", func(): get_tree().quit())
+
+func show_new_game() -> void:
+	var vb := _panel()
+	_title(vb, "Nová hra", 32)
+	_seed_edit = LineEdit.new(); _seed_edit.text = str(randi() % 100000)
+	_row(vb, "Číslo mapy (seed)", _seed_edit)
+	_year = SpinBox.new(); _year.min_value = 1930; _year.max_value = 2050; _year.value = 1990
+	_row(vb, "Počáteční rok", _year)
+	_towns = SpinBox.new(); _towns.min_value = 3; _towns.max_value = 12; _towns.value = 8
+	_row(vb, "Počet měst", _towns)
+	_diff = OptionButton.new()
+	for d in ["Lehká (10 mil. Kč)", "Normální (3 mil. Kč)", "Těžká (1 mil. Kč)"]:
+		_diff.add_item(d)
+	_diff.selected = 1
+	_row(vb, "Obtížnost", _diff)
+	var note := Label.new(); note.text = "Vytvoření mapy trvá pár sekund."
+	note.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8)); note.add_theme_font_size_override("font_size", 15)
+	vb.add_child(note)
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 12); vb.add_child(hb)
+	var back := _button(hb, "Zpět", show_main); back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var go := _button(hb, "Spustit hru", _on_start); go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+func _on_start() -> void:
+	var sv := int(_seed_edit.text) if _seed_edit.text.is_valid_int() else int(hash(_seed_edit.text) % 100000)
+	var params := {"seed": sv, "year": int(_year.value), "towns": int(_towns.value), "money": [10000000, 3000000, 1000000][_diff.selected]}
+	var vb := _panel()
+	_title(vb, "Vytvářím mapu...", 28)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	start_game.emit(params)
+
+func show_settings() -> void:
+	var vb := _panel()
+	_title(vb, "Nastavení grafiky", 32)
+	var q := OptionButton.new()
+	for n in Settings.QUALITY_NAMES: q.add_item(n)
+	q.selected = Settings.quality
+	q.item_selected.connect(func(i): Settings.quality = i; _changed())
+	_row(vb, "Kvalita (stíny, vyhlazování)", q)
+	var fs := CheckButton.new(); fs.button_pressed = Settings.fullscreen
+	fs.toggled.connect(func(v): Settings.fullscreen = v; _changed())
+	_row(vb, "Celá obrazovka", fs)
+	var vs := CheckButton.new(); vs.button_pressed = Settings.vsync
+	vs.toggled.connect(func(v): Settings.vsync = v; _changed())
+	_row(vb, "Svislá synchronizace (VSync)", vs)
+	var rs := OptionButton.new()
+	var scales := [50, 67, 75, 85, 100]
+	for sc in scales: rs.add_item("%d %%" % sc)
+	rs.selected = maxi(0, scales.find(Settings.render_scale))
+	rs.item_selected.connect(func(i): Settings.render_scale = scales[i]; _changed())
+	_row(vb, "Rozlišení vykreslování", rs)
+	var tr := CheckButton.new(); tr.button_pressed = Settings.traffic
+	tr.toggled.connect(func(v): Settings.traffic = v; _changed())
+	_row(vb, "Auta ve městech (od příští hry)", tr)
+	var hint := Label.new(); hint.text = "Když se hra seká, sniž kvalitu nebo rozlišení vykreslování."
+	hint.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8)); hint.add_theme_font_size_override("font_size", 15)
+	vb.add_child(hint)
+	_button(vb, "Zpět", show_main)
+
+func _changed() -> void:
+	Settings.save_settings()
+	settings_changed.emit()

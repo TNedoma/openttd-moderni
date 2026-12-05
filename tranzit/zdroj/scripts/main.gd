@@ -25,17 +25,77 @@ var toast_time := 0.0
 var tool_buttons := {}
 var args: PackedStringArray
 
+var env: Environment
+var sun: DirectionalLight3D
+var menu: Menu
+
 func _ready() -> void:
 	args = OS.get_cmdline_user_args()
+	Settings.load_settings()
 	_setup_environment()
+	Settings.apply(get_viewport(), env, sun)
+	var auto := "--test" in args or "--gallery" in args or "--shot" in args
+	if auto:
+		var seed_value := 7
+		for a in args:
+			if a.begins_with("--seed="):
+				seed_value = int(a.substr(7))
+		_start_game({"seed": seed_value, "year": 1990, "towns": 8, "money": 3000000})
+	else:
+		_open_menu(false)
+		if "--menushot" in args:
+			_menushot()
+		else:
+			Updater.check(self)
+	var ut := Timer.new()
+	ut.wait_time = 3600.0; ut.autostart = not auto
+	ut.timeout.connect(func(): Updater.check(self))
+	add_child(ut)
+
+func _menushot() -> void:
+	var names := ["main", "settings", "newgame"]
+	for i in 3:
+		if i == 1: menu.show_settings()
+		if i == 2: menu.show_new_game()
+		await get_tree().create_timer(1.0).timeout
+		get_viewport().get_texture().get_image().save_png("/tmp/menu_%s.png" % names[i])
+	menu._on_start()
+	await get_tree().create_timer(6.0).timeout
+	_open_menu(true)
+	await get_tree().create_timer(2.0).timeout
+	get_viewport().get_texture().get_image().save_png("/tmp/menu_pause.png")
+	menu.resume.emit()
+	await get_tree().create_timer(1.0).timeout
+	print("MENU resumed speed=", game.speed, " menu=", menu)
+	get_tree().quit()
+
+func _open_menu(ingame: bool) -> void:
+	if menu != null:
+		return
+	menu = Menu.new(ingame)
+	add_child(menu)
+	menu.settings_changed.connect(func(): Settings.apply(get_viewport(), env, sun))
+	menu.start_game.connect(func(p): _close_menu(); _start_game(p))
+	menu.resume.connect(func(): _close_menu(); game.speed = _speed_before)
+	menu.to_main_menu.connect(func(): get_tree().reload_current_scene())
+	if ingame:
+		_speed_before = game.speed
+		game.speed = 0.0
+
+var _speed_before := 1.0
+
+func _close_menu() -> void:
+	if menu != null:
+		menu.queue_free()
+		menu = null
+
+func _start_game(p: Dictionary) -> void:
 	game = Game.new()
 	game.headless = DisplayServer.get_name() == "headless"
+	game.traffic = Settings.traffic
+	game.money = int(p.money)
 	add_child(game)
-	var seed_value := 7
-	for a in args:
-		if a.begins_with("--seed="):
-			seed_value = int(a.substr(7))
-	game.setup(seed_value, 1990, 8)
+	game.setup(int(p.seed), int(p.year), int(p.towns))
 	rig = CameraRig.new(); rig.game = game
 	add_child(rig)
 	var c: Vector2i = game.towns[0].center if not game.towns.is_empty() else Vector2i(World.N / 2, World.N / 2)
@@ -58,12 +118,6 @@ func _ready() -> void:
 		gal.run(self)
 	elif "--shot" in args:
 		_shot()
-	else:
-		Updater.check(self)
-		var ut := Timer.new()
-		ut.wait_time = 3600.0; ut.autostart = true
-		ut.timeout.connect(func(): Updater.check(self))
-		add_child(ut)
 
 func _shot() -> void:
 	# demo network for screenshots
@@ -93,7 +147,7 @@ func _shot() -> void:
 	get_tree().quit()
 
 func _setup_environment() -> void:
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
@@ -123,7 +177,7 @@ func _setup_environment() -> void:
 	env.adjustment_saturation = 1.1
 	var we := WorldEnvironment.new(); we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, -40, 0)
 	sun.light_energy = 1.12
 	sun.light_color = Color(1.0, 0.95, 0.86)
@@ -153,7 +207,7 @@ func _build_ui() -> void:
 	ui.add_child(root)
 	# top bar
 	var top := PanelContainer.new(); top.add_theme_stylebox_override("panel", _panel_style())
-	top.set_anchors_preset(Control.PRESET_CENTER_TOP); top.position = Vector2(-520, 8); top.custom_minimum_size = Vector2(1040, 0)
+	top.set_anchors_preset(Control.PRESET_CENTER_TOP); top.position = Vector2(-560, 8); top.custom_minimum_size = Vector2(1120, 0)
 	root.add_child(top)
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 22); top.add_child(hb)
 	lbl_money = Label.new(); lbl_date = Label.new(); lbl_pop = Label.new()
@@ -169,6 +223,9 @@ func _build_ui() -> void:
 	ub.tooltip_text = "Verze %s. Hra se sama ptá při spuštění a pak každou hodinu." % Updater.version()
 	ub.pressed.connect(func(): toast("Hledám aktualizaci..."); Updater.check(self, true))
 	hb.add_child(ub)
+	var mb := Button.new(); mb.text = "Menu"
+	mb.pressed.connect(func(): _open_menu(true))
+	hb.add_child(mb)
 	# bottom toolbar
 	var bot := PanelContainer.new(); bot.add_theme_stylebox_override("panel", _panel_style())
 	bot.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); bot.position = Vector2(-430, -64)
@@ -211,6 +268,11 @@ func _update_top() -> void:
 	lbl_pop.text = "Obyvatel: %d   Přepraveno: %d" % [game.total_pop(), game.delivered_total]
 
 func toast(t: String) -> void:
+	if lbl_toast == null:
+		var dlg := AcceptDialog.new()
+		dlg.title = "Tranzit"; dlg.dialog_text = t
+		add_child(dlg); dlg.popup_centered()
+		return
 	lbl_toast.text = t; toast_time = 5.0
 
 func set_tool(t: int) -> void:
@@ -221,11 +283,11 @@ func set_tool(t: int) -> void:
 	if t != Tool.LINE:
 		line_draft.clear()
 	var hints := {
-		Tool.INFO: "Klikni na budovu, zastávku nebo autobus. Kamera: WASD, Q/E otáčení, kolečko zoom, pravé tlačítko otáčení, prostřední posun.",
+		Tool.INFO: "Esc = menu. Klikni na budovu nebo zastávku. Kamera: pravé tlačítko posun, prostřední tlačítko otáčení, kolečko zoom, WASD, Q/E.",
 		Tool.ROAD: "Silnice: táhni levým tlačítkem z políčka na políčko (%s za políčko)." % Game.fmt_money(Game.ROAD_COST),
 		Tool.STOP: "Zastávka: klikni na rovný úsek silnice (%s). Obsluhuje okolí 4 políček." % Game.fmt_money(Game.STOP_COST),
 		Tool.DEPOT: "Depo: klikni na volný pozemek vedle silnice (%s)." % Game.fmt_money(Game.DEPOT_COST),
-		Tool.LINE: "Nová linka: klikej na zastávky v pořadí, Enter nebo pravé tlačítko linku vytvoří.",
+		Tool.LINE: "Nová linka: klikej na zastávky v pořadí, klávesa Enter linku vytvoří.",
 		Tool.BULLDOZE: "Bourání: klikni na silnici, koleje, zastávku nebo budovu.",
 		Tool.RAIL: "Koleje: táhni levým tlačítkem (%s za políčko). Vlaky přijdou v další verzi." % Game.fmt_money(Game.RAIL_COST),
 	}
@@ -299,9 +361,15 @@ func _pick_tile(mp: Vector2) -> Vector2i:
 	return Vector2i(-1, -1)
 
 func _unhandled_input(e: InputEvent) -> void:
+	if game == null or menu != null:
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
-			KEY_ESCAPE: set_tool(Tool.INFO); info_panel.visible = false
+			KEY_ESCAPE:
+				if tool != Tool.INFO or info_panel.visible:
+					set_tool(Tool.INFO); info_panel.visible = false
+				else:
+					_open_menu(true)
 			KEY_R: set_tool(Tool.ROAD)
 			KEY_Z: set_tool(Tool.STOP)
 			KEY_T: set_tool(Tool.RAIL)
@@ -326,8 +394,6 @@ func _unhandled_input(e: InputEvent) -> void:
 					game.build_rail(drag_start, t)
 			drag_start = Vector2i(-1, -1)
 			_update_ghost()
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed and tool == Tool.LINE and line_draft.size() >= 2:
-		_finish_line()
 
 func _click(t: Vector2i) -> void:
 	if not game.world.inside(t.x, t.y):
@@ -414,6 +480,8 @@ func _update_ghost() -> void:
 	ghost_mesh.surface_end()
 
 func _process(delta: float) -> void:
+	if game == null:
+		return
 	if toast_time > 0.0:
 		toast_time -= delta
 		if toast_time <= 0.0:

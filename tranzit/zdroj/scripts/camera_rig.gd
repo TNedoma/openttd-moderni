@@ -1,6 +1,6 @@
 class_name CameraRig
 extends Node3D
-## City-builder camera: WASD/arrows pan, Q/E rotate, wheel zoom, right drag rotate, middle drag pan.
+## City-builder camera: WASD/arrows pan, Q/E rotate, wheel zoom, right drag pan, middle drag rotate.
 
 var cam := Camera3D.new()
 var yaw := deg_to_rad(35.0)
@@ -23,9 +23,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
 			dist = minf(1400.0, dist * 1.13); _apply()
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
-			_rot_drag = e.pressed
-		elif e.button_index == MOUSE_BUTTON_MIDDLE:
 			_pan_drag = e.pressed
+		elif e.button_index == MOUSE_BUTTON_MIDDLE:
+			_rot_drag = e.pressed
 	elif e is InputEventMouseMotion:
 		if _rot_drag:
 			yaw -= e.relative.x * 0.005
@@ -36,6 +36,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			_pan(Vector2(-e.relative.x * k, -e.relative.y * k))
 
 func _process(delta: float) -> void:
+	if get_parent().get("menu") != null:
+		return
 	var v := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1

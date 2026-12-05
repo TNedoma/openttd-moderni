@@ -35,6 +35,7 @@ var delivered_total := 0
 var income_month := 0
 var rng := RandomNumberGenerator.new()
 var headless := false
+var traffic := true
 
 var terrain_nodes := {}
 var road_nodes := {}
@@ -56,7 +57,7 @@ func setup(seed_value: int, start_year: int, n_towns: int) -> void:
 			if i < 150 + t * 50:
 				_grow_town(t)
 	refresh_chunks(true)
-	if not headless:
+	if not headless and traffic:
 		spawn_traffic()
 
 func spawn_traffic() -> void:
