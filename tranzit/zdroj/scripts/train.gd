@@ -540,7 +540,7 @@ func _arrive() -> void:
 			if more > 0:
 				s.cargo[w.load[0]] = int(s.cargo[w.load[0]]) - more
 				w.load[1] = int(w.load[1]) + more; moved += more
-	s.served_days = 0
+	TownHall.served(game, s, minf(float(loco.vmax), float(wagon.vmax)), bought)
 	# loading takes the same time in every era: people do not move any faster
 	dwell = 2.0 + moved / 150.0
 	if can_load and ord & Game.ORD_FULL and load_fraction() < 0.999:

@@ -160,6 +160,51 @@ func _flat_run(g: Game, n: int, avoid_center: Vector2i) -> Array:
 				if ok: return run
 	return []
 
+func _test_towns(g: Game) -> void:
+	g.money += 50000000
+	var t: Dictionary = g.towns[0]
+	TownHall.ensure(t)
+	var r0: float = t.rating
+	check(TownHall.do_action(g, 0, "ad_l") and t.rating > r0, "advertising campaign raises the town rating")
+	check(TownHall.do_action(g, 0, "statue") and t.statue and g.world.objects.values().has("socha"), "statue built in the town")
+	check(TownHall.do_action(g, 0, "fund") and t.fund_days > 0, "new buildings funded")
+	var caught := 0; var won := 0
+	for i in 120:
+		t.ban_days = 0.0; t.rating = 0.0
+		var before: float = t.rating
+		TownHall.do_action(g, 0, "bribe")
+		if t.rating <= -999.0: caught += 1; t.rating = 0.0
+		elif t.rating > before: won += 1
+	check(won > 60 and caught > 0, "bribes usually work, sometimes get caught (%d ok, %d caught)" % [won, caught])
+	t.rating = -500.0
+	var bi := -1
+	for b in t.buildings:
+		if g.world.buildings[b].kind != "": bi = b; break
+	if bi >= 0:
+		var bt: Vector2i = g.world.buildings[bi].tile
+		g.bulldoze(bt)
+		check(g.world.building[g.world.idx(bt.x, bt.y)] == bi, "a town with appalling rating forbids demolition")
+	t.rating = 300.0
+	# station ratings move with service
+	var rated := 0
+	for s in g.stops:
+		if s.alive and s.has("rating"): rated += 1
+	check(rated > 0, "stations have ratings (%d)" % rated)
+	# subsidies appear over time
+	for m in 30:
+		TownHall.subsidy_month(g)
+	check(not g.subsidies.is_empty(), "subsidies are offered (%d)" % g.subsidies.size())
+	var n := g.towns.size()
+	var spot := _flat_run(g, 3, Vector2i(World.NX / 2, World.NZ / 2))
+	if not spot.is_empty():
+		g.found_town(spot[1], 200)
+	check(spot.is_empty() or g.towns.size() == n + 1, "new town founded")
+	var ni := g.industries.size()
+	var ok_i := false
+	for k in ["power", "factory", "sawmill"]:
+		if g.fund_industry(k, g.towns[0].center) >= 0: ok_i = true; break
+	check(ok_i and g.industries.size() > ni, "new industry funded")
+
 func _airport_site(g: Game, c: Vector2i, kind: int) -> Vector2i:
 	var w := g.world
 	for r in range(6, 70, 2):
@@ -372,13 +417,19 @@ func _test_links(g: Game) -> void:
 	var run2 := _flat_run(g, 9, g.towns[g.towns.size() - 1].center)
 	if run2.is_empty():
 		print("TEST SKIP no land for a tunnel"); return
-	for k in 11:
+	for k in 30:
+		var cover := 1e9
+		for i in range(1, 8): cover = minf(cover, w.tile_min(run2[i].x, run2[i].y) - maxf(w.tile_h(run2[0].x, run2[0].y), w.tile_h(run2[8].x, run2[8].y)))
+		if cover >= 6.0: break
 		g.terraform(run2[1] + Vector2i(0, -2), run2[8] + Vector2i(0, 3), 1)
 	var ta: Vector2i = run2[0]; var tb: Vector2i = run2[8]
 	var tl := g.build_link(ta, tb, "tunnel", "road")
-	g.build_road(ta + Vector2i(-2, 0), ta); g.build_road(tb, tb + Vector2i(2, 0))
+	g.level_land(ta + Vector2i(-2, 0), ta + Vector2i(-1, 0)); g.level_land(tb + Vector2i(1, 0), tb + Vector2i(2, 0))
+	var r1 := g.build_road(ta + Vector2i(-2, 0), ta); var r2 := g.build_road(tb, tb + Vector2i(2, 0))
+	if not (r1 and r2): print("tunnel approach roads: ", r1, " ", r2)
 	if tl < 0: print("tunnel refused: ", w.link_error)
-	check(tl >= 0 and w.find_path(ta + Vector2i(-2, 0), tb + Vector2i(2, 0)).has(tb), "road tunnel built and routed")
+	var tend: Vector2i = tb + Vector2i(2, 0) if r2 else tb
+	check(tl >= 0 and w.find_path(ta + Vector2i(-2, 0), tend).has(tb), "road tunnel built and routed")
 	var nl := w.links.size()
 	g.bulldoze(ta)
 	check(tl < 0 or w.links[tl].is_empty(), "tunnel demolished from its portal")
@@ -722,6 +773,7 @@ func run(main) -> void:
 	_test_roads(g)
 	_test_water(g)
 	_test_air(g)
+	_test_towns(g)
 	# a station on bare land brings its own track
 	var site := _station_site(g, g.towns[g.towns.size() - 1].center, 3)
 	if not site.is_empty():

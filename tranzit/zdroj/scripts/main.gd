@@ -1,7 +1,8 @@
 extends Node3D
 ## Tranzit: scene setup, tools, input and UI.
 
-enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT, SIGNAL, RAISE, LOWER, LEVEL, TREES, BUYLAND, SIGN, OBJECT, BRIDGE, TUNNEL, CONVROAD, ONEWAY, TRAM, WAYPOINT, ELECTRIFY, CANAL, RIVER, DOCK, SDEPOT, BUOY, AIRPORT }
+enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT, SIGNAL, RAISE, LOWER, LEVEL, TREES, BUYLAND, SIGN, OBJECT, BRIDGE, TUNNEL, CONVROAD, ONEWAY, TRAM, WAYPOINT, ELECTRIFY, CANAL, RIVER, DOCK, SDEPOT, BUOY, AIRPORT, FOUNDTOWN }
+var win: PanelContainer
 var ap_kind := 0
 var ap_rot := 0
 var road_kind := 0
@@ -12,6 +13,9 @@ var bridge_dlg: PanelContainer
 var obj_kind := "vysilac"
 var sign_dlg: PanelContainer
 const HELP := -1
+const HELP_TOWNS := -2
+const HELP_INDS := -3
+const HELP_SUBS := -4
 var sig_type := 1
 var help_panel: PanelContainer
 
@@ -336,6 +340,7 @@ var CATS := [
 	["metro", "metro", "Metro (připravuje se)", []],
 	["ship", "ship", "Vodní doprava (Shift+F9)", [[Tool.CANAL, "canal", "Kanál (1) – táhni, na svahu vznikne plavební komora", ""], [Tool.RIVER, "river", "Řeka (7) – táhni", ""], [Tool.DOCK, "dock", "Přístav (5) – na břeh u vody", ""], [Tool.SDEPOT, "ship_depot", "Lodní depo (4) – na vodu", ""], [Tool.BUOY, "buoy", "Bóje (6) – loď kolem ní propluje, určuje trasu", ""], [Tool.BRIDGE, "aqueduct", "Akvadukt (8) – most pro kanál, táhni mezi dvěma kanály", ""], [Tool.LINE, "ship", "Nová lodní linka – klikej na přístavy a bóje", "ship"]]],
 	["plane", "plane", "Letecká doprava (Shift+F10)", [[Tool.AIRPORT, "airport", "Malé letiště 4×6 (od 1920) – R otočí", "", 0], [Tool.AIRPORT, "airport", "Městské letiště 6×9 (od 1950)", "", 1], [Tool.AIRPORT, "airport", "Metropolitní letiště 8×12 (od 1970)", "", 2], [Tool.AIRPORT, "airport", "Mezinárodní letiště 10×15 (od 1990)", "", 3], [Tool.AIRPORT, "airport", "Mezikontinentální letiště 12×20 (od 2005)", "", 4], [Tool.AIRPORT, "heliport", "Heliport (od 1960)", "", 5], [Tool.AIRPORT, "heli", "Helidepo s hangárem (od 1965)", "", 6], [Tool.AIRPORT, "hq", "Heliport na střeše budovy s aspoň 4 patry (od 1975)", "", 7], [Tool.LINE, "plane", "Nová letecká linka – klikej na letiště", "air"]]],
+	["towns", "city", "Města, průmysl a dotace (F5, F6, F12)", [[HELP_TOWNS, "city", "Seznam měst (F5)", ""], [HELP_INDS, "factory", "Průmysl (F12)", ""], [HELP_SUBS, "subsidy", "Dotace (F6)", ""], [Tool.FOUNDTOWN, "newtown", "Založit nové město", ""]]],
 	["bulldoze", "bulldoze", "Bourání (D)", []],
 	["lines", "lines", "Linky a vozidla (Shift+F1, Shift+F2)", []],
 	["money", "money", "Finance a daně (F8)", []],
@@ -492,6 +497,9 @@ func _show_sub(cid: String) -> void:
 				b.pressed.connect(func():
 					if tv == HELP:
 						_signal_help(); return
+					if tv == HELP_TOWNS: _towns_window(); return
+					if tv == HELP_INDS: _industry_window(); return
+					if tv == HELP_SUBS: _subsidy_window(); return
 					if lk != "": line_kind = lk
 					if prm != null: _set_param(tv, prm)
 					set_tool(tv))
@@ -587,6 +595,7 @@ func set_tool(t: int) -> void:
 		Tool.ROAD: "%s: táhni levým tlačítkem (%s za políčko, nejvýš %d km/h)." % [World.ROAD_TYPES[road_kind].name, Game.fmt_money(int(World.ROAD_TYPES[road_kind].cost * game.cost_index())), int(World.ROAD_TYPES[road_kind].speed)],
 		Tool.STOP: {"bus": "Autobusová zastávka: klikni na rovný úsek silnice.", "bus_bay": "Zálivová autobusová zastávka: klikni na volné políčko vedle silnice.", "truck": "Nákladní rampa: klikni na rovný úsek silnice. Nakládá a vykládá zboží z průmyslu do 4 políček.", "truck_bay": "Zálivová nákladní rampa: klikni na volné políčko vedle silnice.", "tram": "Tramvajová zastávka: klikni na rovný úsek tramvajové trati."}.get(stop_mode, "Zastávka") + " (%s)" % Game.fmt_money(int(Game.STOP_COST * game.cost_index())),
 		Tool.AIRPORT: "%s: klikni na levý horní roh volné plochy (%s). R otočí dráhu. Hlučnost %d – města snesou jen omezený hluk." % [Game.AIRPORTS[ap_kind].name, Game.fmt_money(int(Game.AIRPORTS[ap_kind].price * game.cost_index())), Game.AIRPORTS[ap_kind].noise],
+		Tool.FOUNDTOWN: "Založit město: klikni na volnou zem aspoň 16 políček od jiných měst (%s)." % Game.fmt_money(int(Game.FOUND_TOWN_COST * game.cost_index())),
 		Tool.CANAL: "Kanál: táhni po zemi (%s za políčko). Na svahu vznikne plavební komora (%s). Kanál se napojí na moře, jezero nebo řeku." % [Game.fmt_money(int(Game.CANAL_COST * game.cost_index())), Game.fmt_money(int(Game.LOCK_COST * game.cost_index()))],
 		Tool.RIVER: "Řeka: táhni po rovném nebo mírně svažitém terénu (%s za políčko)." % Game.fmt_money(int(Game.RIVER_COST * game.cost_index())),
 		Tool.DOCK: "Přístav: klikni na volný břeh u vody (%s). Obsluhuje okolí do 4 políček." % Game.fmt_money(int(Game.DOCK_COST * game.cost_index())),
@@ -875,12 +884,16 @@ func _key(e: InputEventKey) -> void:
 			else:
 				_open_menu(true)
 		KEY_DELETE:
+			_close_win()
 			info_panel.visible = false; fin_panel.visible = false; lines_panel.visible = false; view_panel.visible = false
 			if help_panel != null: help_panel.queue_free(); help_panel = null
 			if train_dlg != null: train_dlg.queue_free(); train_dlg = null
 		KEY_F1, KEY_PAUSE: game.speed = 0.0 if game.speed > 0.0 else 1.0
 		KEY_F2, KEY_F3: _open_menu(true)
 		KEY_F8: _toggle_fin()
+		KEY_F5: _towns_window()
+		KEY_F6: _subsidy_window()
+		KEY_F12: _industry_window()
 		KEY_A: _show_sub("rail"); set_tool(Tool.RAIL)
 		KEY_D: set_tool(Tool.BULLDOZE)
 		KEY_Q: set_tool(Tool.LOWER)
@@ -964,6 +977,114 @@ func _bridge_dialog(a: Vector2i, b: Vector2i) -> void:
 	var cancel := Button.new(); cancel.text = "Zrušit"; cancel.pressed.connect(func(): bridge_dlg.queue_free(); bridge_dlg = null)
 	vb.add_child(cancel)
 
+func _close_win() -> void:
+	if win != null: win.queue_free(); win = null
+
+## A centred window with a title, a scrollable body and a close button.
+func _window(title: String, width := 640) -> VBoxContainer:
+	_close_win()
+	win = PanelContainer.new(); win.add_theme_stylebox_override("panel", _panel_style(0.97))
+	win.anchor_left = 0.5; win.anchor_right = 0.5; win.offset_left = -width / 2; win.offset_right = width / 2; win.offset_top = 130
+	lines_panel.get_parent().add_child(win)
+	var outer := VBoxContainer.new(); win.add_child(outer)
+	var hb := HBoxContainer.new(); outer.add_child(hb)
+	var lt := Label.new(); lt.text = title; lt.add_theme_font_size_override("font_size", 22); lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(lt)
+	var x := Button.new(); x.text = "✕"; x.pressed.connect(_close_win); hb.add_child(x)
+	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(width - 30, 420); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(sc)
+	var body := VBoxContainer.new(); body.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(body)
+	return body
+
+func _towns_window() -> void:
+	var body := _window("Města")
+	var order: Array = range(game.towns.size())
+	order.sort_custom(func(a, b): return game.towns[a].pop > game.towns[b].pop)
+	for ti in order:
+		var t: Dictionary = game.towns[ti]
+		TownHall.ensure(t)
+		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text = "%s – %d obyv., hodnocení: %s" % [t.name, t.pop, TownHall.rating_name(t.rating)]
+		var tiv: int = ti
+		b.pressed.connect(func(): _town_window(tiv))
+		body.add_child(b)
+
+func _town_window(ti: int) -> void:
+	var t: Dictionary = game.towns[ti]
+	TownHall.ensure(t)
+	var body := _window(t.name)
+	var info := Label.new()
+	var st := 0
+	for s in game.stops:
+		if s.alive and game.town_of(s.tile) == ti and not s.get("buoy", false): st += 1
+	info.text = "Obyvatel: %d\nVaše hodnocení u samosprávy: %s (%d)\nVaše stanice ve městě: %d\nPřepraveno cestujících tento měsíc: %d%s%s%s%s" % [t.pop, TownHall.rating_name(t.rating), int(t.rating), st, t.served,
+		"\nSocha majitele firmy stojí." if t.statue else "", ("\nOprava silnic: %d dní" % int(t.roadworks_days)) if t.roadworks_days > 0 else "", ("\nVýhradní práva: %d dní" % int(t.exclusive_days)) if t.exclusive_days > 0 else "", ("\nSamospráva nejedná ještě %d dní." % int(t.ban_days)) if t.ban_days > 0 else ""]
+	body.add_child(info)
+	var go := Button.new(); go.text = "Ukázat na mapě"
+	go.pressed.connect(func(): rig.look_at_point(game.world.center(t.center.x, t.center.y)))
+	body.add_child(go)
+	var hl := Label.new(); hl.text = "\nAkce místní samosprávy"; hl.add_theme_font_size_override("font_size", 18); body.add_child(hl)
+	for a in TownHall.ACTIONS:
+		var row := HBoxContainer.new()
+		var bt := Button.new(); bt.custom_minimum_size = Vector2(300, 0); bt.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		bt.text = "%s – %s" % [a[1], Game.fmt_money(TownHall.action_cost(game, t, a[0]))]
+		var why := TownHall.can_do(t, a[0])
+		bt.disabled = why != ""
+		bt.tooltip_text = a[3] if why == "" else why
+		var aid: String = a[0]
+		bt.pressed.connect(func():
+			if TownHall.do_action(game, ti, aid): Sound.play("cash")
+			_town_window(ti))
+		row.add_child(bt)
+		var dl := Label.new(); dl.text = a[3]; dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dl.add_theme_font_size_override("font_size", 13); dl.add_theme_color_override("font_color", Color(0.75, 0.8, 0.86))
+		row.add_child(dl)
+		body.add_child(row)
+
+func _industry_window() -> void:
+	var body := _window("Průmysl", 720)
+	for ind in game.industries:
+		var ty: Dictionary = Industry.TYPES[ind.kind]
+		var outs: Array = []
+		for c in ty.out: outs.append("%s %d t/den" % [Industry.cargo_name(c), ty.out[c]])
+		if ty.has("make"): outs.append("z dodávek: %s" % Industry.cargo_name(ty.make[0]))
+		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text = "%s – %s%s – obsluhuje %d stanic" % [ind.name, ", ".join(outs), (", přijímá " + ", ".join(ty.inp.map(func(c): return Industry.cargo_name(c)))) if not ty.inp.is_empty() else "", ind.nstops]
+		var tt: Vector2i = ind.tile
+		b.pressed.connect(func(): rig.look_at_point(game.world.center(tt.x + 1, tt.y + 1)))
+		body.add_child(b)
+	var hl := Label.new(); hl.text = "\nŘetězce: uhlí → elektrárna; dřevo → pila → zboží; ruda + uhlí → ocelárna → ocel → továrna → zboží;\nropa → rafinerie → zboží; obilí, dobytek, ryby → potravinárna → potraviny; zboží a potraviny → města."
+	hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; body.add_child(hl)
+	var fl := Label.new(); fl.text = "\nFinancovat nový závod (poblíž středu obrazovky). Doly a vrty vyžadují průzkum, který se může nepovést:"
+	fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; body.add_child(fl)
+	var flow := HFlowContainer.new(); body.add_child(flow)
+	for k in Industry.TYPES:
+		var fb := Button.new()
+		var prim: bool = Industry.TYPES[k].inp.is_empty()
+		fb.text = "%s (%s)" % [Industry.TYPES[k].name, Game.fmt_money(int((900000 if prim else 1500000) * game.cost_index()))]
+		var kv: String = k
+		fb.pressed.connect(func():
+			var c := Vector2i(int(rig.target.x / World.TS), int(rig.target.z / World.TS))
+			var ii := game.fund_industry(kv, c)
+			if ii >= 0: rig.look_at_point(game.world.center(game.industries[ii].tile.x + 1, game.industries[ii].tile.y + 1))
+			_industry_window())
+		flow.add_child(fb)
+
+func _subsidy_window() -> void:
+	var body := _window("Dotace")
+	var any := false
+	for sub in game.subsidies:
+		any = true
+		var l := Label.new()
+		if sub.awarded:
+			l.text = "Získáno: %s – dvojnásobné tržby ještě %d dní" % [sub.label, int(sub.until) - game.abs_day()]
+			l.add_theme_color_override("font_color", Color(0.5, 0.95, 0.6))
+		else:
+			l.text = "Nabídka: %s – platí ještě %d dní" % [sub.label, int(sub.offer_until) - game.abs_day()]
+		body.add_child(l)
+	if not any:
+		var e := Label.new(); e.text = "Zatím žádné nabídky. Nové přicházejí během roku, ozve se zpráva."; body.add_child(e)
+
 func _sign_dialog(t: Vector2i) -> void:
 	if sign_dlg != null: sign_dlg.queue_free()
 	sign_dlg = PanelContainer.new(); sign_dlg.add_theme_stylebox_override("panel", _panel_style(0.97))
@@ -995,6 +1116,8 @@ func _click(t: Vector2i) -> void:
 	match tool:
 		Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL, Tool.LEVEL, Tool.TREES, Tool.BULLDOZE, Tool.BRIDGE, Tool.TUNNEL, Tool.CONVROAD, Tool.ONEWAY, Tool.TRAM, Tool.ELECTRIFY:
 			drag_start = t
+		Tool.FOUNDTOWN:
+			if game.found_town(t) >= 0: Sound.play("build")
 		Tool.AIRPORT:
 			if game.build_airport(t, ap_kind, ap_rot) >= 0: toast("%s postaveno." % Game.AIRPORTS[ap_kind].name)
 		Tool.DOCK:
@@ -1066,7 +1189,7 @@ func _show_info(t: Vector2i) -> void:
 		txt += "Dodáno celkem: %d t\nZastávek v dosahu: %d" % [ind.delivered, ind.nstops]
 	elif w.stop[i] >= 0:
 		var s: Dictionary = game.stops[w.stop[i]]
-		txt = "%s\nČeká cestujících: %d\nObyvatel v dosahu: %d\n%s" % [s.name, s.waiting, s.catchment, "Přijímá cestující" if s.accepts else "Málo obyvatel, cestující tu nevystoupí"]
+		txt = "%s\nHodnocení stanice: %d %%\nČeká cestujících: %d\nObyvatel v dosahu: %d\n%s" % [s.name, int(s.get("rating", 50.0)), s.waiting, s.catchment, "Přijímá cestující" if s.accepts else "Málo obyvatel, cestující tu nevystoupí"]
 		for c in s.cargo:
 			if int(s.cargo[c]) > 0: txt += "\nČeká: %s %d t" % [Industry.cargo_name(c), s.cargo[c]]
 		for ii in s.inds: txt += "\nV dosahu: %s" % game.industries[ii].name
@@ -1075,6 +1198,7 @@ func _show_info(t: Vector2i) -> void:
 		var tn: Dictionary = game.towns[b.town]
 		const KN := {"house": "Rodinný dům", "apartment": "Bytový dům", "shop": "Obchody a byty", "office": "Kancelářská věž"}
 		txt = "%s\n%s, %d podl.\nLidí: %d\n\nMěsto %s: %d obyvatel" % [tn.name, KN.get(b.kind, b.kind), b.floors, b.pop, tn.name, tn.pop]
+		_town_window(b.town)
 	else:
 		var ti := game.town_of(t)
 		if ti >= 0:

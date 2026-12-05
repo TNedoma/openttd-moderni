@@ -76,6 +76,7 @@ var buses: Array = []          # Bus nodes
 var cars: Array = []           # ambient traffic
 var trains: Array = []
 var planes: Array = []
+var subsidies: Array = []
 var rail_res := {}             # rail tile -> Train that holds it
 var rating := 60.0             # stock market rating 5..100
 var loan := 0
@@ -387,6 +388,7 @@ func plant_trees(a: Vector2i, b: Vector2i) -> int:
 		message.emit("Sem stromy zasadit nejde.")
 		return 0
 	if not spend(int(tiles.size() * TREE_COST * cost_index()), "other"): return 0
+	TownHall.tree_bonus(self, tiles[0], tiles.size())
 	for t in tiles:
 		var i := world.idx(t.x, t.y)
 		var o: int = world.tree_ovr[i]
@@ -477,6 +479,10 @@ func _make_object_node(t: Vector2i) -> void:
 				var rr := 2.4 - k * 0.2
 				b.box(col2, col2, c.x - rr, c.x + rr, y + k * 3.5, y + (k + 1) * 3.5, c.z - rr, c.z + rr)
 			b.box("glass_lamp", "roof_dark", c.x - 1.6, c.x + 1.6, y + 21.0, y + 24.0, c.z - 1.6, c.z + 1.6)
+		"socha":
+			b.box("concrete", "concrete", c.x - 2.2, c.x + 2.2, y, y + 2.2, c.z - 2.2, c.z + 2.2)
+			b.box("plain:0.55,0.45,0.25", "plain:0.55,0.45,0.25", c.x - 0.7, c.x + 0.7, y + 2.2, y + 6.4, c.z - 0.6, c.z + 0.6)
+			b.box("plain:0.55,0.45,0.25", "plain:0.55,0.45,0.25", c.x - 0.45, c.x + 0.45, y + 6.4, y + 7.3, c.z - 0.45, c.z + 0.45)
 		"sidlo":
 			b.box("facade:0.75,0.78,0.82:office", "roof_flat", c.x - 4.2, c.x + 4.2, y, y + 22.0, c.z - 4.2, c.z + 4.2, 3.0, 3.0, y)
 			b.box("flag", "flag", c.x - 0.6, c.x + 0.6, y + 22.0, y + 26.0, c.z - 0.6, c.z + 0.6)
@@ -959,6 +965,48 @@ func _make_link_node(li: int) -> void:
 	link_nodes[li] = mi
 
 # ------------------------------------------------------------------ towns
+
+const FOUND_TOWN_COST := 2500000
+## Found a new town on free land (OpenTTD: fund a new town).
+func found_town(t: Vector2i, size := 300) -> int:
+	if not world.can_build_lot(t.x, t.y) or world.is_water(t.x, t.y):
+		message.emit("Nové město potřebuje volnou zem."); return -1
+	for tw in towns:
+		if (Vector2(tw.center) - Vector2(t)).length() < 16.0:
+			message.emit("Příliš blízko města %s." % tw.name); return -1
+	if not spend(int(FOUND_TOWN_COST * (size / 300.0) * cost_index()), "other"): return -1
+	var n := towns.size()
+	_found_town(t, _town_name(), size)
+	if towns.size() == n: message.emit("Tady město založit nejde."); return -1
+	refresh_chunks()
+	if not headless: make_town_labels()
+	message.emit("Bylo založeno město %s." % towns[n].name)
+	return n
+
+## Fund a new industry of a kind near tile t; mines and wells need prospecting, which may fail.
+func fund_industry(kind: String, near: Vector2i) -> int:
+	var ty: Dictionary = Industry.TYPES[kind]
+	var primary: bool = ty.inp.is_empty()
+	var cost := int((900000 if primary else 1500000) * cost_index())
+	if not spend(cost, "other"): return -1
+	if primary and kind in ["coal", "ore", "oil"] and rng.randf() < 0.35:
+		message.emit("Průzkum ložiska nic nenašel. Peníze jsou pryč."); return -1
+	for attempt in 3000:
+		var r := 10 + attempt / 60
+		var x := near.x + rng.randi_range(-r, r); var z := near.y + rng.randi_range(-r, r)
+		if x < 4 or z < 4 or x > World.NX - 6 or z > World.NZ - 6: continue
+		if not Industry._site_ok(self, kind, x, z): continue
+		var close := false
+		for ind in industries:
+			if (ind.tile - Vector2i(x, z)).length() < 7.0: close = true
+		if close: continue
+		var ii := Industry.add(self, kind, Vector2i(x, z))
+		refresh_chunks()
+		message.emit("Nový závod: %s." % industries[ii].name)
+		return ii
+	charge(-cost, "other")
+	message.emit("Pro %s se tu nenašlo vhodné místo. Peníze vráceny." % ty.name)
+	return -1
 
 const NAME_A := ["Nová", "Horní", "Dolní", "Velká", "Malá", "Stará", "Česká", "Zelená", ""]
 const NAME_B := ["Lhota", "Ves", "Bystřice", "Hora", "Lhotka", "Rovná", "Dubová", "Lipová", "Habrovany", "Radkov", "Kamenice", "Libina", "Brodek", "Polná", "Svatava", "Rokytná"]
@@ -1678,6 +1726,7 @@ func bulldoze(t: Vector2i, quiet := false) -> void:
 			refresh_chunks()
 		return
 	if world.building[i] >= 0:
+		if not TownHall.demolish_ok(self, t, 35.0): return
 		if spend(25000, "other"):
 			remove_building(world.building[i]); refresh_chunks()
 		return
@@ -1688,6 +1737,7 @@ func bulldoze(t: Vector2i, quiet := false) -> void:
 		return
 	# bare land: clear the trees
 	if world.tree_ovr[i] != World.TREES_CLEARED and not world.is_water(t.x, t.y):
+		if not TownHall.demolish_ok(self, t, 4.0): return
 		if spend(int(CLEAR_TREES * cost_index()), "other"):
 			world.tree_ovr[i] = World.TREES_CLEARED
 			world.mark_dirty(t.x, t.y); refresh_chunks()
@@ -2143,7 +2193,7 @@ func deliver(si: int, riders: Array) -> int:
 		var dist: int = absi(from.x - s.tile.x) + absi(from.y - s.tile.y)
 		var days: float = float(abs_day() - r[2])
 		var fac := clampf(1.6 - days / (dist * 0.5 + 12.0), 0.35, 1.0)
-		income += int(r[0] * dist * 45 * fac)
+		income += int(r[0] * dist * 45 * fac * TownHall.subsidy_factor(self, "pass", from, si, -1))
 		delivered_total += r[0]
 		var ti := town_of(s.tile)
 		if ti >= 0:
@@ -2162,7 +2212,7 @@ func deliver_cargo(si: int, load: Array) -> int:
 	var dist: int = absi(from.x - s.tile.x) + absi(from.y - s.tile.y)
 	var days: float = float(abs_day() - int(load[3]))
 	var fac := clampf(1.6 - days / (dist * 0.5 + 20.0), 0.4, 1.0)
-	var income := int(int(load[1]) * dist * int(Industry.CARGO[load[0]][1]) * fac * fare_index())
+	var income := int(int(load[1]) * dist * int(Industry.CARGO[load[0]][1]) * fac * fare_index() * TownHall.subsidy_factor(self, load[0], from, si, acc))
 	if acc >= 0:
 		var ind: Dictionary = industries[acc]
 		ind.delivered += int(load[1])
@@ -2274,14 +2324,18 @@ func _new_day() -> void:
 		var s: Dictionary = stops[si]
 		if not s.alive:
 			continue
+		TownHall.station_day(self, s)
 		if s.served_days < 60:
-			s.waiting = mini(s.waiting + int(round(s.catchment * 0.03)), 600)
+			s.waiting = mini(s.waiting + int(round(s.catchment * 0.03 * TownHall.supply_factor(s))), 600)
+		if float(s.get("rating", 50.0)) < 40.0 and s.waiting > 20:
+			s.waiting = int(s.waiting * 0.97)
 		s.served_days += 1
 		if s.has("label"):
 			var txt := "%s\n%d čeká" % [s.name, s.waiting]
 			for c in s.cargo:
 				if int(s.cargo[c]) > 0: txt += "\n%s %d t" % [Industry.cargo_name(c), s.cargo[c]]
 			s.label.text = txt
+	TownHall.town_day(self)
 	# town growth
 	for ti in towns.size():
 		var t: Dictionary = towns[ti]
@@ -2328,6 +2382,8 @@ func _new_month() -> void:
 		if rng.randf() < 0.00025 * (1.0 + (year - int(tr.bought)) / 15.0):
 			accident(tr, "Vlak", 12.0)
 	rating = clampf(rating + (0.6 if income_month * fare_index() > running + upkeep else -0.3), 5.0, 100.0)
+	TownHall.town_month(self)
+	TownHall.subsidy_month(self)
 	for t in towns:
 		t.served = int(t.served * 0.5)
 	income_month = 0

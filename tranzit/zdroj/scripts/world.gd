@@ -462,9 +462,12 @@ func remove_tram(x: int, z: int) -> bool:
 	return true
 
 ## Speed limit in km/h for road vehicles on tile t.
+var slow_zones: Array = []              # [centre, radius] of towns with road works
 func road_speed(t: Vector2i, urban: bool) -> float:
 	if not inside(t.x, t.y): return 90.0
 	var v: float = ROAD_TYPES[road_type[idx(t.x, t.y)]].speed
+	for z in slow_zones:
+		if (Vector2(t) - Vector2(z[0])).length() <= float(z[1]): return 15.0
 	if urban and road_type[idx(t.x, t.y)] != 2: v = minf(v, URBAN_SPEED)
 	return v
 

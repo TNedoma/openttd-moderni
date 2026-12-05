@@ -177,7 +177,7 @@ static func produce(g: Game) -> void:
 			for c in ind.stock:          # processed goods waiting to leave
 				outs[c] = outs.get(c, 0) + ind.stock[c]
 			for c in outs:
-				var amt := int(ceil(float(outs[c]) / ind.nstops))
+				var amt := int(ceil(float(outs[c]) / ind.nstops * TownHall.supply_factor(s)))
 				s.cargo[c] = mini(int(s.cargo.get(c, 0)) + amt, 500)
 	for ind in g.industries:
 		if ind.nstops > 0:

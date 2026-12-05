@@ -301,7 +301,7 @@ func _arrive() -> void:
 			if take > 0:
 				s.waiting -= take
 				riders.append([take, s.tile, game.abs_day()])
-		s.served_days = 0
+		TownHall.served(game, s, float(model.speed), bought)
 		dwell = 1.5
 		if can_load and ord & Game.ORD_FULL and load_fraction() < 0.999:
 			loading = true

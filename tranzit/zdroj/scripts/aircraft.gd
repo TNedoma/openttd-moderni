@@ -169,7 +169,7 @@ func _land() -> void:
 		var tm := mini(mcap, have)
 		s.cargo["mail"] = have - tm
 		mail = ["mail", tm, s.tile, game.abs_day()]
-	s.served_days = 0
+	TownHall.served(game, s, float(model.speed), bought)
 	dwell = GATE_DAYS
 	# crash risk grows with overdue maintenance and age
 	var due := float(Settings.air_maint)
