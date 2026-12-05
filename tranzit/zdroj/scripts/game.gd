@@ -12,11 +12,17 @@ const DEMOLISH_ROAD := 1500
 const RAIL_COST := 9000
 const COVER := 4                      # stop catchment radius in tiles
 const BUS_MODELS := [
-	{"name": "Koňský omnibus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": 0},
-	{"name": "Klasik 30", "from": 1930, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": 0},
-	{"name": "Městský 80", "from": 1972, "to": 2018, "cap": 70, "speed": 70.0, "price": 360000, "run": 30000, "mesh": 1},
-	{"name": "Kloubový 18", "from": 1990, "to": 2060, "cap": 120, "speed": 70.0, "price": 620000, "run": 42000, "mesh": 2},
-	{"name": "eBus Aero", "from": 2020, "to": 9999, "cap": 95, "speed": 85.0, "price": 720000, "run": 26000, "mesh": 3},
+	{"name": "Koňský omnibus", "kind": "bus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": "bus0"},
+	{"name": "Klasik 30", "kind": "bus", "from": 1925, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": "bus0"},
+	{"name": "Městský 80", "kind": "bus", "from": 1972, "to": 2018, "cap": 70, "speed": 70.0, "price": 360000, "run": 30000, "mesh": "bus1"},
+	{"name": "Kloubový 18", "kind": "bus", "from": 1990, "to": 2060, "cap": 120, "speed": 70.0, "price": 620000, "run": 42000, "mesh": "bus2"},
+	{"name": "eBus Aero", "kind": "bus", "from": 2020, "to": 9999, "cap": 95, "speed": 85.0, "price": 720000, "run": 26000, "mesh": "bus3"},
+	{"name": "Dálkový autobus", "kind": "bus", "from": 1958, "to": 9999, "cap": 45, "speed": 100.0, "price": 520000, "run": 34000, "mesh": "icbus"},
+	{"name": "Patrový dálkový autobus", "kind": "bus", "from": 2005, "to": 9999, "cap": 80, "speed": 100.0, "price": 950000, "run": 46000, "mesh": "icbus2"},
+	{"name": "Koňský povoz (2 t)", "kind": "truck", "from": 1800, "to": 1930, "cap": 2, "speed": 10.0, "price": 12000, "run": 6000, "mesh": "truck_flat"},
+	{"name": "Dodávka 3,5 t", "kind": "truck", "from": 1922, "to": 9999, "cap": 2, "speed": 80.0, "price": 140000, "run": 14000, "mesh": "van"},
+	{"name": "Nákladní auto 10 t", "kind": "truck", "from": 1932, "to": 9999, "cap": 6, "speed": 75.0, "price": 380000, "run": 26000, "mesh": "truck_box"},
+	{"name": "Tahač s návěsem 40 t", "kind": "truck", "from": 1962, "to": 9999, "cap": 25, "speed": 80.0, "price": 1150000, "run": 52000, "mesh": "semi"},
 ]
 const LINE_COLOURS := ["0.85,0.2,0.15", "0.1,0.45,0.85", "0.1,0.6,0.3", "0.95,0.6,0.05", "0.55,0.25,0.75", "0.05,0.65,0.7", "0.85,0.3,0.6"]
 
@@ -24,6 +30,14 @@ var world: World
 var towns: Array = []          # {name, center, pop, served, grow_timer, buildings}
 var stops: Array = []          # {tile, waiting, name, node, accepts, served_days}
 var depots: Array = []         # {tile, entrance, node}
+var industries: Array = []     # see Industry
+var ledger := {}               # this year's accounts
+var ledger_last := {}
+var loss_carry: Array = []     # losses of up to 5 past years
+var assets: Array = []         # [cost, year, life] for depreciation
+var tax_due := 0
+var start_year := 1990
+var player_tiles := 0
 var lines: Array = []          # {name, colour, stops: [stop ids], buses: []}
 var buses: Array = []          # Bus nodes
 var cars: Array = []           # ambient traffic
@@ -33,9 +47,12 @@ var day_of_year := 0
 var day_timer := 0.0
 var speed := 1.0
 var delivered_total := 0
+var delivered_cargo := 0
 var income_month := 0
 var rng := RandomNumberGenerator.new()
 var headless := false
+var hide_trees := false
+var bld_transparent := false
 var traffic := true
 
 var focus := Vector3.ZERO
@@ -55,6 +72,7 @@ var obj_root := Node3D.new()
 func setup(seed_value: int, start_year: int, n_towns: int, opts: Dictionary = {}) -> void:
 	rng.seed = seed_value
 	year = start_year
+	self.start_year = start_year
 	world = World.new(seed_value, opts)
 	add_child(bld_root); add_child(veh_root); add_child(obj_root)
 	_make_water()
@@ -67,6 +85,8 @@ func setup(seed_value: int, start_year: int, n_towns: int, opts: Dictionary = {}
 	else:
 		for pt in world.preset_towns:
 			_found_town(Vector2i(int(pt.x), int(pt.z)), pt.name, int(pt.pop))
+	Industry.generate(self)
+	_reset_ledger()
 	world.dirty_chunks.clear()
 	if not headless:
 		_build_lod()
@@ -85,6 +105,16 @@ func spawn_traffic() -> void:
 			cars.append(car)
 
 # ------------------------------------------------------------------ visuals
+
+func set_buildings_transparent(on: bool) -> void:
+	bld_transparent = on
+	_apply_transparency(bld_root, 0.72 if on else 0.0)
+
+func _apply_transparency(n: Node, v: float) -> void:
+	if n is GeometryInstance3D:
+		n.transparency = v
+	for c in n.get_children():
+		_apply_transparency(c, v)
 
 func _make_water() -> void:
 	var mi := MeshInstance3D.new()
@@ -187,6 +217,7 @@ func _rebuild_chunk(k: Vector2i) -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mmesh
 		veg.add_child(mmi)
+	veg.visible = not hide_trees
 	add_child(veg); tree_nodes[k] = veg
 
 # ------------------------------------------------------------------ towns
@@ -398,6 +429,8 @@ func _make_building_node(bi: int) -> void:
 	mi.rotation.y = atan2(float(d.x), float(d.y))
 	bld_root.add_child(mi)
 	b.node = mi
+	if bld_transparent:
+		_apply_transparency(mi, 0.72)
 
 func remove_building(bi: int) -> void:
 	var b: Dictionary = world.buildings[bi]
@@ -413,13 +446,76 @@ func remove_building(bi: int) -> void:
 
 # ------------------------------------------------------------------ player construction
 
-func spend(cost: int) -> bool:
+func _reset_ledger() -> void:
+	ledger = {"income": 0, "running": 0, "maintenance": 0, "infra": 0, "vehicles": 0, "other": 0, "tax": 0}
+
+## cat: infra (roads, rails, stops, depots), vehicles, running, maintenance, other, tax
+func spend(cost: int, cat := "infra") -> bool:
 	if money < cost:
 		message.emit("Nedostatek peněz (potřeba %s)." % fmt_money(cost))
 		return false
-	money -= cost
-	money_changed.emit()
+	charge(cost, cat)
 	return true
+
+func charge(cost: int, cat: String) -> void:
+	money -= cost
+	ledger[cat] = int(ledger.get(cat, 0)) + cost
+	if cat == "infra": assets.append([cost, year, 30])
+	elif cat == "vehicles": assets.append([cost, year, 5])
+	money_changed.emit()
+
+func earn(amount: int) -> void:
+	money += amount
+	ledger.income += amount
+	income_month += amount
+	money_changed.emit()
+
+## Prices rise over the years: costs faster than fares.
+func cost_index() -> float:
+	return pow(1.025, year - start_year)
+
+func fare_index() -> float:
+	return pow(1.015, year - start_year)
+
+func depreciation() -> int:
+	var d := 0
+	for a in assets:
+		if year - int(a[1]) < int(a[2]):
+			d += int(a[0]) / int(a[2])
+	return d
+
+## Czech corporate income tax: 21 % of the tax base rounded down to thousands;
+## purchases are written off over time (vehicles 5 years, infrastructure 30 years);
+## a loss can be deducted in the following 5 years.
+func tax_calc(l: Dictionary) -> Dictionary:
+	var dep := depreciation()
+	var profit: int = int(l.income) - int(l.running) - int(l.maintenance) - int(l.other) - dep
+	var used := 0
+	if profit > 0:
+		for lc in loss_carry:
+			var u: int = mini(int(lc[1]), profit - used)
+			used += u
+	var base: int = maxi(0, profit - used)
+	base = (base / 1000) * 1000
+	return {"depreciation": dep, "profit": profit, "loss_used": used, "base": base, "tax": int(base * 0.21)}
+
+func _new_year_accounts() -> void:
+	var tc := tax_calc(ledger)
+	if tc.profit > 0:
+		var left: int = tc.loss_used
+		for lc in loss_carry:
+			var u: int = mini(int(lc[1]), left)
+			lc[1] = int(lc[1]) - u; left -= u
+	else:
+		loss_carry.append([year, -int(tc.profit)])
+	loss_carry = loss_carry.filter(func(lc): return int(lc[1]) > 0 and year - int(lc[0]) < 5)
+	tax_due = tc.tax
+	ledger_last = ledger.duplicate()
+	ledger_last["calc"] = tc
+	ledger_last["year"] = year
+	_reset_ledger()
+	if tax_due > 0:
+		message.emit("Daň z příjmů za rok %d: %s. Splatná 1. dubna." % [year, fmt_money(tax_due)])
 
 func build_road(a: Vector2i, b: Vector2i) -> bool:
 	var path := world.plan_road(a, b)
@@ -430,8 +526,9 @@ func build_road(a: Vector2i, b: Vector2i) -> bool:
 	for p in path:
 		if world.road[world.idx(p.x, p.y)] == 0:
 			newt += 1
-	if not spend(newt * ROAD_COST + 0):
+	if not spend(int(newt * ROAD_COST * cost_index())):
 		return false
+	player_tiles += newt
 	world.build_road_path(path)
 	refresh_chunks()
 	return true
@@ -445,8 +542,9 @@ func build_rail(a: Vector2i, b: Vector2i) -> bool:
 	for p in path:
 		if world.rail[world.idx(p.x, p.y)] == 0:
 			newt += 1
-	if not spend(newt * RAIL_COST):
+	if not spend(int(newt * RAIL_COST * cost_index())):
 		return false
+	player_tiles += newt
 	world.build_rail_path(path)
 	refresh_chunks()
 	return true
@@ -468,10 +566,10 @@ func build_stop(t: Vector2i) -> int:
 	if m != (World.DIR_N | World.DIR_S) and m != (World.DIR_E | World.DIR_W):
 		message.emit("Zastávku postav na rovný úsek silnice (ne na křižovatku nebo konec).")
 		return -1
-	if not spend(STOP_COST):
+	if not spend(int(STOP_COST * cost_index())):
 		return -1
 	var ti := town_of(t)
-	var s := {"tile": t, "waiting": 0, "name": "%s, zastávka %d" % [towns[ti].name if ti >= 0 else "Zastávka", stops.size() + 1], "node": null, "accepts": false, "served_days": 999, "alive": true}
+	var s := {"tile": t, "waiting": 0, "name": "%s, zastávka %d" % [towns[ti].name if ti >= 0 else "Zastávka", stops.size() + 1], "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0}
 	var si := stops.size()
 	stops.append(s)
 	world.stop[world.idx(t.x, t.y)] = si
@@ -511,6 +609,7 @@ func _update_acceptance(si: int) -> void:
 					pop += world.buildings[bi].pop
 	s.catchment = pop
 	s.accepts = pop >= 10
+	s.inds = Industry.near(self, s.tile, COVER)
 
 func remove_stop(si: int) -> void:
 	var s: Dictionary = stops[si]
@@ -533,7 +632,7 @@ func build_depot(t: Vector2i) -> int:
 	if face < 0:
 		message.emit("Depo musí sousedit se silnicí.")
 		return -1
-	if not spend(DEPOT_COST):
+	if not spend(int(DEPOT_COST * cost_index())):
 		return -1
 	world.flatten(t.x, t.y)
 	var di := depots.size()
@@ -555,39 +654,41 @@ func bulldoze(t: Vector2i) -> void:
 	if world.stop[i] >= 0:
 		remove_stop(world.stop[i]); message.emit("Zastávka zbourána."); return
 	if world.rail[i] != 0:
-		if spend(DEMOLISH_ROAD) and world.remove_rail(t.x, t.y):
+		if spend(DEMOLISH_ROAD, "other") and world.remove_rail(t.x, t.y):
 			refresh_chunks()
 		return
 	if world.road[i] != 0:
 		for bus in buses:
 			if bus.uses_tile(t):
 				message.emit("Silnici právě používá autobus."); return
-		if spend(DEMOLISH_ROAD) and world.remove_road(t.x, t.y):
+		if spend(DEMOLISH_ROAD, "other") and world.remove_road(t.x, t.y):
 			refresh_chunks()
 		return
 	if world.building[i] >= 0:
-		if spend(25000):
+		if spend(25000, "other"):
 			remove_building(world.building[i]); refresh_chunks()
 		return
 
 # ------------------------------------------------------------------ lines and buses
 
-func current_models() -> Array:
+func current_models(kind := "bus") -> Array:
 	var out: Array = []
 	for m in BUS_MODELS:
-		if year >= m.from and year <= m.to:
+		if m.kind == kind and year >= m.from and year <= m.to:
 			out.append(m)
 	return out
 
-func best_model() -> Dictionary:
-	var ms := current_models()
+func best_model(kind := "bus") -> Dictionary:
+	var ms := current_models(kind)
+	if ms.is_empty():
+		return {}
 	var best: Dictionary = ms[0]
 	for m in ms:
-		if m.cap > best.cap:
+		if m.cap * m.speed > best.cap * best.speed and (kind == "truck" or m.mesh != "icbus" and m.mesh != "icbus2"):
 			best = m
 	return best
 
-func create_line(stop_ids: Array) -> int:
+func create_line(stop_ids: Array, kind := "bus") -> int:
 	if stop_ids.size() < 2:
 		message.emit("Linka potřebuje aspoň dvě zastávky.")
 		return -1
@@ -598,10 +699,10 @@ func create_line(stop_ids: Array) -> int:
 			message.emit("Zastávky %s a %s nejsou propojené silnicí." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 			return -1
 	var li := lines.size()
-	lines.append({"name": "Linka %d" % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true})
+	lines.append({"name": ("Linka %d" if kind == "bus" else "Nákladní linka %d") % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind})
 	return li
 
-func add_bus(li: int) -> bool:
+func add_bus(li: int, model: Dictionary = {}) -> bool:
 	var line: Dictionary = lines[li]
 	if line.stops.is_empty():
 		return false
@@ -614,8 +715,12 @@ func add_bus(li: int) -> bool:
 	if best < 0:
 		message.emit("Postav autobusové depo připojené k síti linky.")
 		return false
-	var model := best_model()
-	if not spend(model.price):
+	if model.is_empty():
+		model = best_model(line.kind)
+	if model.is_empty():
+		message.emit("V tomto roce není k dispozici žádné vozidlo.")
+		return false
+	if not spend(int(model.price * cost_index()), "vehicles"):
 		return false
 	var bus := Bus.new()
 	bus.setup(self, li, model, depots[best].entrance, line.colour)
@@ -630,8 +735,7 @@ func remove_bus(li: int) -> void:
 		return
 	var bus: Bus = line.buses.pop_back()
 	buses.erase(bus)
-	money += int(bus.model.price * 0.4)
-	money_changed.emit()
+	earn(int(bus.model.price * 0.3))
 	bus.queue_free()
 
 ## A bus arrived at stop si carrying riders [count, from_tile, day]. Returns income.
@@ -650,9 +754,33 @@ func deliver(si: int, riders: Array) -> int:
 		var ti := town_of(s.tile)
 		if ti >= 0:
 			towns[ti].served += r[0]
-	money += income
-	income_month += income
-	money_changed.emit()
+	income = int(income * fare_index())
+	earn(income)
+	return income
+
+## A truck arrived at stop si with [cargo, amount, from_tile, day]. Returns income, or -1 if the stop does not take it.
+func deliver_cargo(si: int, load: Array) -> int:
+	var acc := Industry.accepts(self, si, load[0])
+	if acc == -1:
+		return -1
+	var s: Dictionary = stops[si]
+	var from: Vector2i = load[2]
+	var dist: int = absi(from.x - s.tile.x) + absi(from.y - s.tile.y)
+	var days: float = float(abs_day() - int(load[3]))
+	var fac := clampf(1.6 - days / (dist * 0.5 + 20.0), 0.4, 1.0)
+	var income := int(int(load[1]) * dist * int(Industry.CARGO[load[0]][1]) * fac * fare_index())
+	if acc >= 0:
+		var ind: Dictionary = industries[acc]
+		ind.delivered += int(load[1])
+		var mk: Array = Industry.TYPES[ind.kind].get("make", [])
+		if not mk.is_empty():
+			ind.stock[mk[0]] = int(ind.stock.get(mk[0], 0)) + int(ceil(int(load[1]) * float(mk[1])))
+	else:
+		var ti := town_of(s.tile)
+		if ti >= 0:
+			towns[ti].served += int(load[1]) * 2
+	delivered_cargo += int(load[1])
+	earn(income)
 	return income
 
 func abs_day() -> int:
@@ -683,7 +811,13 @@ func _new_day() -> void:
 	day_of_year += 1
 	if day_of_year % 30 == 0:
 		_new_month()
+	if day_of_year == 90 and tax_due > 0:
+		charge(tax_due, "tax")
+		message.emit("Zaplacena daň z příjmů %s." % fmt_money(tax_due))
+		tax_due = 0
+	Industry.produce(self)
 	if day_of_year >= 365:
+		_new_year_accounts()
 		day_of_year = 0
 		year += 1
 		message.emit("Nový rok %d." % year)
@@ -696,7 +830,10 @@ func _new_day() -> void:
 			s.waiting = mini(s.waiting + int(round(s.catchment * 0.03)), 600)
 		s.served_days += 1
 		if s.has("label"):
-			s.label.text = "%s\n%d čeká" % [s.name, s.waiting]
+			var txt := "%s\n%d čeká" % [s.name, s.waiting]
+			for c in s.cargo:
+				if int(s.cargo[c]) > 0: txt += "\n%s %d t" % [Industry.cargo_name(c), s.cargo[c]]
+			s.label.text = txt
 	# town growth
 	for ti in towns.size():
 		var t: Dictionary = towns[ti]
@@ -710,14 +847,20 @@ func _new_day() -> void:
 					_update_acceptance(si)
 
 func _new_month() -> void:
-	var running := 0
+	var running := 0.0
 	for bus in buses:
-		running += int(bus.model.run / 12)
-	money -= running
+		var age: int = year - int(bus.bought)
+		running += bus.model.run / 12.0 * (1.0 + maxf(0.0, age - 6.0) * 0.07)
+	charge(int(running * cost_index()), "running")
+	# upkeep grows faster than the network: a big company is expensive to run
+	var alive_stops := 0
+	for st in stops:
+		if st.alive: alive_stops += 1
+	var upkeep := (player_tiles * 70.0 * (1.0 + player_tiles / 600.0) + alive_stops * 900.0 + depots.size() * 3500.0 + buses.size() * buses.size() * 40.0) * cost_index()
+	charge(int(upkeep), "maintenance")
 	for t in towns:
 		t.served = int(t.served * 0.5)
 	income_month = 0
-	money_changed.emit()
 
 func date_string() -> String:
 	const MONTHS := ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"]

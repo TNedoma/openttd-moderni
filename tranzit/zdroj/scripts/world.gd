@@ -27,6 +27,7 @@ var rail := PackedByteArray()           # rail connection mask per tile
 var building := PackedInt32Array()      # building index or -1
 var stop := PackedInt32Array()          # stop index or -1
 var depot := PackedInt32Array()         # depot index or -1
+var industry := PackedInt32Array()      # industry index or -1
 var buildings: Array = []               # Dictionary per building
 var dirty_chunks := {}                  # Vector2i -> true
 var rng := RandomNumberGenerator.new()
@@ -51,6 +52,7 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 	building.resize(NX * NZ); building.fill(-1)
 	stop.resize(NX * NZ); stop.fill(-1)
 	depot.resize(NX * NZ); depot.fill(-1)
+	industry.resize(NX * NZ); industry.fill(-1)
 	forest.seed = seed_value + 99; forest.frequency = 0.045
 	farm.seed = seed_value + 5; farm.frequency = 0.02
 	plots.seed = seed_value + 31; plots.noise_type = FastNoiseLite.TYPE_CELLULAR
@@ -140,13 +142,13 @@ func is_free(x: int, z: int) -> bool:
 	if not inside(x, z):
 		return false
 	var i := idx(x, z)
-	return road[i] == 0 and rail[i] == 0 and building[i] < 0 and depot[i] < 0
+	return road[i] == 0 and rail[i] == 0 and building[i] < 0 and depot[i] < 0 and industry[i] < 0
 
 func can_have_road(x: int, z: int) -> bool:
 	if not inside(x, z) or is_water(x, z):
 		return false
 	var i := idx(x, z)
-	if building[i] >= 0 or depot[i] >= 0:
+	if building[i] >= 0 or depot[i] >= 0 or industry[i] >= 0:
 		return false
 	var rl := rail[i]
 	if rl != 0 and rl != (DIR_N | DIR_S) and rl != (DIR_E | DIR_W):
@@ -164,7 +166,7 @@ func flatten(x: int, z: int) -> void:
 ## A diagonal link between a and b squeezes past the two tiles sharing its corner.
 func diagonal_clear(a: Vector2i, b: Vector2i) -> bool:
 	for t in [Vector2i(a.x, b.y), Vector2i(b.x, a.y)]:
-		if inside(t.x, t.y) and (building[idx(t.x, t.y)] >= 0 or depot[idx(t.x, t.y)] >= 0):
+		if inside(t.x, t.y) and (building[idx(t.x, t.y)] >= 0 or depot[idx(t.x, t.y)] >= 0 or industry[idx(t.x, t.y)] >= 0):
 			return false
 	return true
 
@@ -299,7 +301,7 @@ func can_have_rail(x: int, z: int) -> bool:
 	if not inside(x, z) or is_water(x, z):
 		return false
 	var i := idx(x, z)
-	if building[i] >= 0 or depot[i] >= 0 or stop[i] >= 0:
+	if building[i] >= 0 or depot[i] >= 0 or stop[i] >= 0 or industry[i] >= 0:
 		return false
 	# level crossings only over straight roads
 	var r := road[i]

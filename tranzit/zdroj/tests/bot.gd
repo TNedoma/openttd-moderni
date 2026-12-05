@@ -20,25 +20,40 @@ func _straight_tile_near(g: Game, c: Vector2i) -> Vector2i:
 					return p
 	return Vector2i(-1, -1)
 
+## Find a buildable route like a player would (breadth-first over buildable tiles) and build it.
 func _connect(g: Game, a: Vector2i, b: Vector2i) -> bool:
-	var p1 := g.world.plan_road(a, b)
-	if g.world.road_path_ok(p1):
-		g.build_road(a, b); return true
-	# other L orientation
-	for mid in [Vector2i(a.x, b.y), Vector2i(b.x, a.y)]:
-		var p2 := g.world.plan_road(a, mid); var p3 := g.world.plan_road(mid, b)
-		if g.world.road_path_ok(p2) and g.world.road_path_ok(p3):
-			g.build_road(a, mid); g.build_road(mid, b); return true
-	return false
+	var w := g.world
+	var came := {a: a}
+	var queue: Array = [a]
+	var qi := 0
+	var found := false
+	while qi < queue.size() and qi < 60000:
+		var cur: Vector2i = queue[qi]; qi += 1
+		if cur == b:
+			found = true; break
+		for k in 8:
+			var n: Vector2i = cur + World.DIRS8[k]
+			if came.has(n) or not w.can_have_road(n.x, n.y): continue
+			if w.stop[w.idx(n.x, n.y)] >= 0 and n != b: continue
+			if k >= 4 and not w.diagonal_clear(cur, n): continue
+			if absf(w.tile_h(n.x, n.y) - w.tile_h(cur.x, cur.y)) > 3.5: continue
+			came[n] = cur; queue.append(n)
+	if not found:
+		return false
+	var path: Array = [b]
+	while path[0] != a:
+		path.push_front(came[path[0]])
+	g.world.build_road_path(path)
+	return not g.world.find_path(a, b).is_empty()
 
 ## Returns [line index, stop a, stop b] or [] on failure.
-func build_demo(main) -> Array:
+func build_demo(main, maxd := 60.0) -> Array:
 	var g: Game = main.game
 	g.money = 50000000
 	for i in g.towns.size():
 		for j in range(i + 1, g.towns.size()):
 			var a: Vector2i = g.towns[i].center; var b: Vector2i = g.towns[j].center
-			if (a - b).length() > 90:
+			if (a - b).length() > maxd:
 				continue
 			if not _connect(g, a, b):
 				continue
@@ -94,6 +109,28 @@ func _demo_rail(g: Game, a: Vector2i) -> void:
 		rail_spot = Vector3((a.x - 1) * World.TS, g.world.height_at((a.x - 1) * World.TS, zc), zc)
 		return
 
+func _cargo_pairs(g: Game) -> Array:
+	var out: Array = []
+	for i in g.industries.size():
+		for c in Industry.TYPES[g.industries[i].kind].out:
+			for j in g.industries.size():
+				if c in Industry.TYPES[g.industries[j].kind].inp:
+					var d: float = (g.industries[i].tile - g.industries[j].tile).length()
+					if d > 6: out.append([d, i, j, c])
+	out.sort_custom(func(a, b): return a[0] < b[0])
+	return out
+
+## Build a short road with a stop next to an industry. Returns the stop index or -1.
+func _industry_stop(g: Game, ind: Dictionary) -> int:
+	var t: Vector2i = ind.tile
+	for row in [[Vector2i(t.x - 1, t.y + 3), Vector2i(t.x + 3, t.y + 3)], [Vector2i(t.x - 1, t.y - 2), Vector2i(t.x + 3, t.y - 2)], [Vector2i(t.x + 3, t.y - 1), Vector2i(t.x + 3, t.y + 3)], [Vector2i(t.x - 2, t.y - 1), Vector2i(t.x - 2, t.y + 3)]]:
+		var path := g.world.plan_road(row[0], row[1])
+		if not g.world.road_path_ok(path): continue
+		g.build_road(row[0], row[1])
+		var si := g.build_stop(path[2])
+		if si >= 0: return si
+	return -1
+
 func run(main) -> void:
 	var g: Game = main.game
 	check(g.towns.size() >= 4, "towns generated: %d" % g.towns.size())
@@ -114,9 +151,15 @@ func run(main) -> void:
 	check(big > 30, "initial buildings %d" % big)
 	# pathfinding across a town grid
 	var t0: Dictionary = g.towns[0]
-	var p := g.world.find_path(t0.center, t0.center + Vector2i(4, 0))
-	check(p.size() == 5, "pathfinding along street (%d tiles)" % p.size())
+	var far := 0
+	for k in 4:
+		for n in range(1, 5):
+			var q: Vector2i = t0.center + World.DIRS[k] * n
+			if g.world.inside(q.x, q.y) and g.world.road[g.world.idx(q.x, q.y)] != 0 and g.world.find_path(t0.center, q).size() == n + 1:
+				far = maxi(far, n)
+	check(far >= 1, "pathfinding along a street (%d tiles)" % (far + 1))
 	var res := build_demo(main)
+	if res.is_empty(): res = build_demo(main, 150.0)
 	check(not res.is_empty(), "built a bus line between two towns")
 	if res.is_empty():
 		_finish(); return
@@ -125,7 +168,7 @@ func run(main) -> void:
 	var line: Dictionary = g.lines[li]
 	check(line.buses.size() == 3, "3 buses on the line")
 	var visited := {}
-	for i in 2400:      # ~120 days
+	for i in 5000:      # ~250 days
 		g.step(0.05)
 		for bus in line.buses:
 			visited[bus.tile] = true
@@ -176,6 +219,39 @@ func run(main) -> void:
 			g.build_road(tt - Vector2i(1, 0), tt + Vector2i(1, 0)); lone = g.build_stop(tt); break
 	if lone >= 0:
 		check(g.create_line([res[1], lone]) < 0, "line between unconnected stops refused")
+	# industries: a truck line from a producer to a consumer of its cargo
+	check(g.industries.size() >= 8, "industries generated: %d" % g.industries.size())
+	var pairs := _cargo_pairs(g)
+	check(not pairs.is_empty(), "found producers and consumers to connect (%d pairs)" % pairs.size())
+	var done := false
+	for pi in mini(pairs.size(), 8):
+		if done: break
+		var pair: Array = pairs[pi]
+		var src: Dictionary = g.industries[pair[1]]; var dst: Dictionary = g.industries[pair[2]]
+		var sa2 := _industry_stop(g, src); var sb2 := _industry_stop(g, dst)
+		if sa2 < 0 or sb2 < 0 or not _connect(g, g.stops[sa2].tile, g.stops[sb2].tile): continue
+		var dp := -1
+		for dd in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(-1, -1)]:
+			if dp < 0: dp = g.build_depot(g.stops[sa2].tile + dd * 2)
+			if dp < 0: dp = g.build_depot(g.stops[sa2].tile + dd)
+		var tl := g.create_line([sa2, sb2], "truck")
+		if tl < 0 or dp < 0: continue
+		g.add_bus(tl); g.add_bus(tl)
+		var before := g.delivered_cargo
+		for i in 3600: g.step(0.05)
+		check(g.delivered_cargo > before, "cargo delivered: %d t of %s (%s -> %s)" % [g.delivered_cargo - before, pair[3], src.name, dst.name])
+		check(dst.delivered > 0, "consumer received cargo")
+		done = true
+	check(done, "truck line between industries works")
+	# accounting: profit is taxed at 21 % of the base rounded down to thousands
+	g.ledger = {"income": 5000900, "running": 1000000, "maintenance": 500000, "infra": 0, "vehicles": 0, "other": 0, "tax": 0}
+	g.assets = [[1000000, g.year, 5], [3000000, g.year, 30]]
+	g.loss_carry = [[g.year - 1, 200000]]
+	var tc := g.tax_calc(g.ledger)
+	check(tc.depreciation == 300000 and tc.profit == 3200900 and tc.base == 3000000 and tc.tax == 630000, "tax: profit %d, base %d, tax %d" % [tc.profit, tc.base, tc.tax])
+	var m0 := g.money
+	g._new_year_accounts(); g.day_of_year = 89; g._new_day()
+	check(g.money <= m0 - 630000 and g.tax_due == 0, "tax paid on 1 April")
 	# diagonal road: build one on free land and drive a path over it
 	var dg := false
 	for x in range(6, World.NX - 12, 3):

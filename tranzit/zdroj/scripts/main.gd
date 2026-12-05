@@ -65,6 +65,11 @@ func _menushot() -> void:
 		get_viewport().get_texture().get_image().save_png("/tmp/menu_%s.png" % names[i])
 	menu._on_start()
 	await get_tree().create_timer(6.0).timeout
+	_pick_cat("road")
+	for ind in game.industries:
+		if ind.kind == "farm": rig.yaw = 0.6; rig.pitch = 0.6; rig.look_at_point(game.world.center(ind.tile.x + 1, ind.tile.y + 1), 70.0); break
+	await get_tree().create_timer(6.0).timeout
+	get_viewport().get_texture().get_image().save_png("/tmp/menu_game.png")
 	_open_menu(true)
 	await get_tree().create_timer(2.0).timeout
 	get_viewport().get_texture().get_image().save_png("/tmp/menu_pause.png")
@@ -211,6 +216,44 @@ func _panel_style(alpha := 0.82) -> StyleBoxFlat:
 	sb.content_margin_top = 8; sb.content_margin_bottom = 8
 	return sb
 
+var cat_bar: HBoxContainer
+var sub_bar: HBoxContainer
+var sub_panel: PanelContainer
+var fin_panel: PanelContainer
+var fin_label: Label
+var view_panel: PanelContainer
+var line_kind := "bus"
+var cur_cat := ""
+## Categories of the top toolbar: [id, icon, tooltip, tools]; a tool is [Tool, icon, tooltip, line kind]
+var CATS := [
+	["select", "select", "Výběr a informace (Esc)", []],
+	["road", "road", "Silniční doprava", [[Tool.ROAD, "road", "Silnice – táhni myší, i šikmo (R)", ""], [Tool.STOP, "stop", "Zastávka / nákladní rampa (Z)", ""], [Tool.DEPOT, "depot", "Depo (P)", ""], [Tool.LINE, "bus", "Nová autobusová linka (L)", "bus"], [Tool.LINE, "truck", "Nová nákladní linka (N)", "truck"]]],
+	["rail", "train", "Železnice", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (T)", ""]]],
+	["tram", "tram", "Tramvaje (připravuje se)", []],
+	["metro", "metro", "Metro (připravuje se)", []],
+	["ship", "ship", "Lodě (připravuje se)", []],
+	["plane", "plane", "Letadla (připravuje se)", []],
+	["bulldoze", "bulldoze", "Bourání (B)", []],
+	["lines", "lines", "Linky a vozidla (K)", []],
+	["money", "money", "Finance a daně (F)", []],
+	["eye", "eye", "Průhlednost a zobrazení (V)", []],
+	["menu", "menu", "Menu (Esc)", []],
+]
+
+func _pin_right(c: Control, width: float, top: float) -> void:
+	c.anchor_left = 1.0; c.anchor_right = 1.0; c.anchor_top = 0.0; c.anchor_bottom = 0.0
+	c.offset_left = -width - 8.0; c.offset_right = -8.0; c.offset_top = top
+	c.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+
+func _icon_button(icon: String, tip: String, size := 46) -> Button:
+	var b := Button.new()
+	b.icon = Icons.tex(icon); b.expand_icon = true
+	b.custom_minimum_size = Vector2(size, size)
+	b.tooltip_text = tip
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	return b
+
 func _build_ui() -> void:
 	ui = CanvasLayer.new(); add_child(ui)
 	var theme := Theme.new()
@@ -218,67 +261,146 @@ func _build_ui() -> void:
 	var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.theme = theme
 	ui.add_child(root)
-	# top bar
+	# top toolbar with icons
 	var top := PanelContainer.new(); top.add_theme_stylebox_override("panel", _panel_style())
-	top.set_anchors_preset(Control.PRESET_CENTER_TOP); top.position = Vector2(-560, 8); top.custom_minimum_size = Vector2(1120, 0)
+	top.position = Vector2(8, 8)
 	root.add_child(top)
-	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 22); top.add_child(hb)
+	cat_bar = HBoxContainer.new(); cat_bar.add_theme_constant_override("separation", 4); top.add_child(cat_bar)
+	for c in CATS:
+		var b := _icon_button(c[1], c[2])
+		var cid: String = c[0]
+		b.pressed.connect(func(): _pick_cat(cid))
+		cat_bar.add_child(b); tool_buttons[cid] = b
+	# second row: tools of the chosen category
+	sub_panel = PanelContainer.new(); sub_panel.add_theme_stylebox_override("panel", _panel_style())
+	sub_panel.position = Vector2(8, 74); sub_panel.visible = false
+	root.add_child(sub_panel)
+	sub_bar = HBoxContainer.new(); sub_bar.add_theme_constant_override("separation", 4); sub_panel.add_child(sub_bar)
+	# status: money, date, speed
+	var st := PanelContainer.new(); st.add_theme_stylebox_override("panel", _panel_style())
+	_pin_right(st, 470, 8)
+	root.add_child(st)
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 16); st.add_child(hb)
 	lbl_money = Label.new(); lbl_date = Label.new(); lbl_pop = Label.new()
-	for l in [lbl_money, lbl_date, lbl_pop]:
+	lbl_money.add_theme_font_size_override("font_size", 19)
+	for l in [lbl_money, lbl_date]:
 		hb.add_child(l)
 	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hb.add_child(sp)
-	for s in [["❚❚", 0.0], ["▶", 1.0], ["▶▶", 3.0], ["▶▶▶", 8.0]]:
-		var b := Button.new(); b.text = s[0]; b.flat = false
-		var v: float = s[1]
-		b.pressed.connect(func(): game.speed = v)
-		hb.add_child(b)
-	var ub := Button.new(); ub.text = "Vyhledat aktualizaci"
-	ub.tooltip_text = "Verze %s. Hra se sama ptá při spuštění a pak každou hodinu." % Updater.version()
-	ub.pressed.connect(func(): toast("Hledám aktualizaci..."); Updater.check(self, true))
-	hb.add_child(ub)
-	var mb := Button.new(); mb.text = "Menu"
-	mb.pressed.connect(func(): _open_menu(true))
-	hb.add_child(mb)
-	# bottom toolbar
-	var bot := PanelContainer.new(); bot.add_theme_stylebox_override("panel", _panel_style())
-	bot.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); bot.position = Vector2(-430, -64)
-	root.add_child(bot)
-	var tb := HBoxContainer.new(); tb.add_theme_constant_override("separation", 8); bot.add_child(tb)
-	for t in [[Tool.INFO, "Výběr (Esc)"], [Tool.ROAD, "Silnice (R)"], [Tool.RAIL, "Koleje (T)"], [Tool.STOP, "Zastávka (Z)"], [Tool.DEPOT, "Depo (P)"], [Tool.LINE, "Nová linka (L)"], [Tool.BULLDOZE, "Bourat (B)"]]:
-		var b := Button.new(); b.text = t[1]; b.toggle_mode = true
-		var tv: int = t[0]
-		b.pressed.connect(func(): set_tool(tv))
-		tb.add_child(b); tool_buttons[tv] = b
-	var bl := Button.new(); bl.text = "Linky a autobusy (K)"
-	bl.pressed.connect(func(): toggle_lines())
-	tb.add_child(bl)
+	for sdef in [["❚❚", 0.0], ["▶", 1.0], ["▶▶", 3.0], ["▶▶▶", 8.0]]:
+		var sb := Button.new(); sb.text = sdef[0]; sb.focus_mode = Control.FOCUS_NONE
+		var v: float = sdef[1]
+		sb.pressed.connect(func(): game.speed = v)
+		hb.add_child(sb)
+	_pin_right(lbl_pop, 470, 58)
+	lbl_pop.add_theme_color_override("font_outline_color", Color.BLACK); lbl_pop.add_theme_constant_override("outline_size", 6)
+	root.add_child(lbl_pop)
 	# hint
-	lbl_hint = Label.new(); lbl_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); lbl_hint.position = Vector2(-430, -100)
+	lbl_hint = Label.new(); lbl_hint.anchor_top = 1.0; lbl_hint.anchor_bottom = 1.0; lbl_hint.offset_left = 12; lbl_hint.offset_top = -34
 	lbl_hint.add_theme_color_override("font_outline_color", Color.BLACK); lbl_hint.add_theme_constant_override("outline_size", 6)
 	root.add_child(lbl_hint)
 	# toast
-	lbl_toast = Label.new(); lbl_toast.set_anchors_preset(Control.PRESET_CENTER_TOP); lbl_toast.position = Vector2(-300, 70)
-	lbl_toast.custom_minimum_size = Vector2(600, 0); lbl_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_toast = Label.new(); lbl_toast.anchor_left = 0.5; lbl_toast.anchor_right = 0.5; lbl_toast.offset_left = -350; lbl_toast.offset_right = 350; lbl_toast.offset_top = 132; lbl_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_toast.add_theme_color_override("font_color", Color(1, 0.92, 0.6))
 	lbl_toast.add_theme_color_override("font_outline_color", Color.BLACK); lbl_toast.add_theme_constant_override("outline_size", 7)
 	lbl_toast.add_theme_font_size_override("font_size", 18)
 	root.add_child(lbl_toast)
 	# info panel
 	info_panel = PanelContainer.new(); info_panel.add_theme_stylebox_override("panel", _panel_style())
-	info_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT); info_panel.position = Vector2(-330, 70); info_panel.custom_minimum_size = Vector2(310, 0)
+	_pin_right(info_panel, 340, 90)
 	info_label = Label.new(); info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_panel.add_child(info_label); info_panel.visible = false
 	root.add_child(info_panel)
 	# lines panel
-	lines_panel = PanelContainer.new(); lines_panel.add_theme_stylebox_override("panel", _panel_style(0.9))
-	lines_panel.set_anchors_preset(Control.PRESET_TOP_LEFT); lines_panel.position = Vector2(12, 70); lines_panel.custom_minimum_size = Vector2(430, 0)
+	lines_panel = PanelContainer.new(); lines_panel.add_theme_stylebox_override("panel", _panel_style(0.92))
+	lines_panel.position = Vector2(8, 140); lines_panel.custom_minimum_size = Vector2(560, 0)
 	lines_box = VBoxContainer.new(); lines_panel.add_child(lines_box); lines_panel.visible = false
 	root.add_child(lines_panel)
+	# finance panel
+	fin_panel = PanelContainer.new(); fin_panel.add_theme_stylebox_override("panel", _panel_style(0.94))
+	fin_panel.anchor_left = 0.5; fin_panel.anchor_right = 0.5; fin_panel.offset_left = -300; fin_panel.offset_right = 300; fin_panel.offset_top = 150
+	fin_label = Label.new(); fin_panel.add_child(fin_label); fin_panel.visible = false
+	root.add_child(fin_panel)
+	# view panel (transparency)
+	view_panel = PanelContainer.new(); view_panel.add_theme_stylebox_override("panel", _panel_style(0.94))
+	view_panel.position = Vector2(8, 140); view_panel.visible = false
+	var vv := VBoxContainer.new(); view_panel.add_child(vv)
+	var vt := Label.new(); vt.text = "Zobrazení"; vt.add_theme_font_size_override("font_size", 20); vv.add_child(vt)
+	for o in [["Průhledné budovy", "bld"], ["Skrýt stromy", "trees"], ["Skrýt popisky", "labels"], ["Skrýt auta ve městech", "cars"]]:
+		var cb := CheckButton.new(); cb.text = o[0]
+		var key: String = o[1]
+		cb.toggled.connect(func(on): _set_view(key, on))
+		vv.add_child(cb)
+	root.add_child(view_panel)
+
+func _set_view(key: String, on: bool) -> void:
+	match key:
+		"bld": game.set_buildings_transparent(on)
+		"trees": game.hide_trees = on; for k in game.tree_nodes: game.tree_nodes[k].visible = not on
+		"cars": for c in game.cars: c.visible = not on
+		"labels":
+			for s in game.stops:
+				if s.alive and s.has("label"): s.label.visible = not on
+			for ind in game.industries:
+				if ind.has("label"): ind.label.visible = not on
+
+func _pick_cat(cid: String) -> void:
+	for k in tool_buttons:
+		tool_buttons[k].button_pressed = false
+	match cid:
+		"select": set_tool(Tool.INFO); _show_sub("")
+		"bulldoze": _show_sub(""); set_tool(Tool.BULLDOZE)
+		"lines": toggle_lines()
+		"money": _toggle_fin()
+		"eye": view_panel.visible = not view_panel.visible; lines_panel.visible = false
+		"menu": _open_menu(true)
+		_:
+			_show_sub(cid)
+			if cur_cat == "": toast("Tento druh dopravy se připravuje.")
+	if cur_cat != "" and tool_buttons.has(cur_cat): tool_buttons[cur_cat].button_pressed = true
+	elif tool == Tool.BULLDOZE: tool_buttons["bulldoze"].button_pressed = true
+	elif tool == Tool.INFO: tool_buttons["select"].button_pressed = true
+
+func _show_sub(cid: String) -> void:
+	for ch in sub_bar.get_children(): ch.queue_free()
+	cur_cat = ""
+	sub_panel.visible = false
+	for c in CATS:
+		if c[0] == cid and not c[3].is_empty():
+			cur_cat = cid
+			sub_panel.visible = true
+			for t in c[3]:
+				var b := _icon_button(t[1], t[2], 42)
+				var tv: int = t[0]; var lk: String = t[3]
+				b.toggle_mode = false
+				b.pressed.connect(func():
+					if lk != "": line_kind = lk
+					set_tool(tv))
+				sub_bar.add_child(b)
+
+func _toggle_fin() -> void:
+	fin_panel.visible = not fin_panel.visible
+	_refresh_fin()
+
+func _refresh_fin() -> void:
+	if not fin_panel.visible:
+		return
+	var l: Dictionary = game.ledger
+	var tc: Dictionary = game.tax_calc(l)
+	var f := func(v) -> String: return Game.fmt_money(int(v))
+	var t := "FINANCE – rok %d (průběžně)\n\n" % game.year
+	t += "Tržby z přepravy:            %s\nNáklady – provoz vozidel:    %s\nNáklady – údržba a správa:   %s\nNáklady – ostatní:           %s\nOdpisy majetku:              %s\n" % [f.call(l.income), f.call(l.running), f.call(l.maintenance), f.call(l.other), f.call(tc.depreciation)]
+	t += "Hospodářský výsledek:        %s\nUplatněná ztráta z minulých let: %s\nZáklad daně (na tisíce dolů): %s\nDaň z příjmů 21 %%:           %s\n\n" % [f.call(tc.profit), f.call(tc.loss_used), f.call(tc.base), f.call(tc.tax)]
+	t += "Investice letos – infrastruktura: %s, vozidla: %s\n(investice se do nákladů počítají postupně: vozidla 5 let, stavby 30 let)\n" % [f.call(l.infra), f.call(l.vehicles)]
+	if not game.ledger_last.is_empty():
+		var c: Dictionary = game.ledger_last.calc
+		t += "\nRok %d: tržby %s, výsledek %s, daň %s%s\n" % [game.ledger_last.year, f.call(game.ledger_last.income), f.call(c.profit), f.call(c.tax), "  (splatná 1. dubna)" if game.tax_due > 0 else ""]
+	t += "\nCeny rostou: náklady %d %%, jízdné %d %% proti začátku hry." % [int(game.cost_index() * 100), int(game.fare_index() * 100)]
+	fin_label.text = t
 
 func _update_top() -> void:
-	lbl_money.text = "Peníze: " + Game.fmt_money(game.money)
+	lbl_money.text = Game.fmt_money(game.money)
 	lbl_date.text = game.date_string()
-	lbl_pop.text = "Obyvatel: %d   Přepraveno: %d" % [game.total_pop(), game.delivered_total]
+	lbl_pop.text = "Obyvatel: %d   Cestujících: %d   Náklad: %d t" % [game.total_pop(), game.delivered_total, game.delivered_cargo]
 
 func toast(t: String) -> void:
 	if lbl_toast == null:
@@ -290,30 +412,32 @@ func toast(t: String) -> void:
 
 func set_tool(t: int) -> void:
 	tool = t
-	for k in tool_buttons:
-		tool_buttons[k].button_pressed = (k == t)
 	drag_start = Vector2i(-1, -1)
 	if t != Tool.LINE:
 		line_draft.clear()
 	var hints := {
-		Tool.INFO: "Esc = menu. Klikni na budovu nebo zastávku. Kamera: pravé tlačítko posun, prostřední tlačítko otáčení, kolečko zoom, WASD, Q/E.",
-		Tool.ROAD: "Silnice: táhni levým tlačítkem z políčka na políčko (%s za políčko)." % Game.fmt_money(Game.ROAD_COST),
-		Tool.STOP: "Zastávka: klikni na rovný úsek silnice (%s). Obsluhuje okolí 4 políček." % Game.fmt_money(Game.STOP_COST),
-		Tool.DEPOT: "Depo: klikni na volný pozemek vedle silnice (%s)." % Game.fmt_money(Game.DEPOT_COST),
-		Tool.LINE: "Nová linka: klikej na zastávky v pořadí, klávesa Enter linku vytvoří.",
+		Tool.INFO: "Klikni na budovu, zastávku nebo průmysl. Kamera: pravé tlačítko posun, prostřední otáčení, kolečko zoom.",
+		Tool.ROAD: "Silnice: táhni levým tlačítkem (%s za políčko)." % Game.fmt_money(int(Game.ROAD_COST * game.cost_index())),
+		Tool.STOP: "Zastávka: klikni na rovný úsek silnice (%s). Obsluhuje domy i průmysl do 4 políček." % Game.fmt_money(int(Game.STOP_COST * game.cost_index())),
+		Tool.DEPOT: "Depo: klikni na volný pozemek vedle silnice (%s)." % Game.fmt_money(int(Game.DEPOT_COST * game.cost_index())),
+		Tool.LINE: "%s: klikej na zastávky v pořadí, Enter linku vytvoří." % ("Autobusová linka" if line_kind == "bus" else "Nákladní linka"),
 		Tool.BULLDOZE: "Bourání: klikni na silnici, koleje, zastávku nebo budovu.",
-		Tool.RAIL: "Koleje: táhni levým tlačítkem (%s za políčko). Vlaky přijdou v další verzi." % Game.fmt_money(Game.RAIL_COST),
+		Tool.RAIL: "Koleje: táhni levým tlačítkem (%s za políčko). Vlaky přijdou v další verzi." % Game.fmt_money(int(Game.RAIL_COST * game.cost_index())),
 	}
 	lbl_hint.text = hints[t]
+	if tool_buttons.has("select"):
+		tool_buttons["select"].button_pressed = t == Tool.INFO
+		tool_buttons["bulldoze"].button_pressed = t == Tool.BULLDOZE
 
 func toggle_lines() -> void:
 	lines_panel.visible = not lines_panel.visible
+	view_panel.visible = false
 	_refresh_lines()
 
 func _refresh_lines() -> void:
 	for c in lines_box.get_children():
 		c.queue_free()
-	var title := Label.new(); title.text = "Linky"; title.add_theme_font_size_override("font_size", 20)
+	var title := Label.new(); title.text = "Linky a vozidla"; title.add_theme_font_size_override("font_size", 20)
 	lines_box.add_child(title)
 	var any := false
 	for li in game.lines.size():
@@ -322,32 +446,30 @@ func _refresh_lines() -> void:
 			continue
 		any = true
 		var row := HBoxContainer.new()
-		var sw := ColorRect.new(); sw.custom_minimum_size = Vector2(14, 14)
-		var cc: PackedStringArray = l.colour.split(",")
-		sw.color = Color(float(cc[0]), float(cc[1]), float(cc[2]))
+		var sw := TextureRect.new(); sw.texture = Icons.tex("bus" if l.kind == "bus" else "truck", 48); sw.custom_minimum_size = Vector2(26, 26)
+		sw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; sw.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(sw)
 		var lb := Label.new()
 		var profit := 0
 		for b in l.buses:
 			profit += b.profit_year
-		lb.text = "%s: %d zast., %d bus., tržby %s" % [l.name, l.stops.size(), l.buses.size(), Game.fmt_money(profit)]
+		lb.text = "%s: %d zast., %d voz., tržby %s" % [l.name, l.stops.size(), l.buses.size(), Game.fmt_money(profit)]
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(lb)
-		var add := Button.new(); add.text = "+ bus"
-		var rem := Button.new(); rem.text = "− bus"
 		var liv := li
-		add.pressed.connect(func(): game.add_bus(liv); _refresh_lines())
+		var buy := MenuButton.new(); buy.text = "+ vozidlo"; buy.flat = false
+		var models: Array = game.current_models(l.kind)
+		for mi in models.size():
+			buy.get_popup().add_item("%s – %d %s, %d km/h, %s" % [models[mi].name, models[mi].cap, "míst" if l.kind == "bus" else "t", int(models[mi].speed), Game.fmt_money(int(models[mi].price * game.cost_index()))], mi)
+		buy.get_popup().id_pressed.connect(func(id): game.add_bus(liv, models[id]); _refresh_lines())
+		var rem := Button.new(); rem.text = "− vozidlo"
 		rem.pressed.connect(func(): game.remove_bus(liv); _refresh_lines())
-		row.add_child(add); row.add_child(rem)
+		row.add_child(buy); row.add_child(rem)
 		lines_box.add_child(row)
 	if not any:
-		var e := Label.new(); e.text = "Zatím žádné linky. Postav zastávky a depo,\npak nástrojem Nová linka klikej na zastávky."
+		var e := Label.new(); e.text = "Zatím žádné linky. Postav zastávky a depo (ikona silnice),\npak zvol novou autobusovou nebo nákladní linku a klikej na zastávky."
 		lines_box.add_child(e)
-	var m := game.best_model()
-	var info := Label.new()
-	info.text = "Nový autobus: %s, %d míst, %d km/h, %s" % [m.name, m.cap, int(m.speed), Game.fmt_money(m.price)]
-	info.add_theme_color_override("font_color", Color(0.7, 0.8, 0.9))
-	lines_box.add_child(info)
+
 
 # ------------------------------------------------------------------ input
 
@@ -379,15 +501,18 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_ESCAPE:
-				if tool != Tool.INFO or info_panel.visible:
-					set_tool(Tool.INFO); info_panel.visible = false
+				if tool != Tool.INFO or info_panel.visible or fin_panel.visible or lines_panel.visible or view_panel.visible:
+					set_tool(Tool.INFO); info_panel.visible = false; fin_panel.visible = false; lines_panel.visible = false; view_panel.visible = false
 				else:
 					_open_menu(true)
-			KEY_R: set_tool(Tool.ROAD)
-			KEY_Z: set_tool(Tool.STOP)
-			KEY_T: set_tool(Tool.RAIL)
-			KEY_P: set_tool(Tool.DEPOT)
-			KEY_L: set_tool(Tool.LINE)
+			KEY_R: _show_sub("road"); set_tool(Tool.ROAD)
+			KEY_Z: _show_sub("road"); set_tool(Tool.STOP)
+			KEY_T: _show_sub("rail"); set_tool(Tool.RAIL)
+			KEY_N: _show_sub("road"); line_kind = "truck"; set_tool(Tool.LINE)
+			KEY_F: _toggle_fin()
+			KEY_V: view_panel.visible = not view_panel.visible
+			KEY_P: _show_sub("road"); set_tool(Tool.DEPOT)
+			KEY_L: _show_sub("road"); line_kind = "bus"; set_tool(Tool.LINE)
 			KEY_B: set_tool(Tool.BULLDOZE)
 			KEY_K: toggle_lines()
 			KEY_ENTER, KEY_KP_ENTER: _finish_line()
@@ -436,7 +561,7 @@ func _click(t: Vector2i) -> void:
 func _finish_line() -> void:
 	if tool != Tool.LINE:
 		return
-	var li := game.create_line(line_draft)
+	var li := game.create_line(line_draft, line_kind)
 	if li >= 0:
 		toast("%s vytvořena. Přidej autobusy v okně Linky (K)." % game.lines[li].name)
 		if game.add_bus(li):
@@ -449,9 +574,20 @@ func _show_info(t: Vector2i) -> void:
 	var w := game.world
 	var i := w.idx(t.x, t.y)
 	var txt := ""
-	if w.stop[i] >= 0:
+	if w.industry[i] >= 0:
+		var ind: Dictionary = game.industries[w.industry[i]]
+		var ty: Dictionary = Industry.TYPES[ind.kind]
+		txt = ind.name + "\n"
+		for c in ty.out: txt += "Vyrábí: %s, %d t denně\n" % [Industry.cargo_name(c), ty.out[c]]
+		for c in ty.inp: txt += "Přijímá: %s\n" % Industry.cargo_name(c)
+		if ty.has("make"): txt += "Z dodaných surovin vyrábí: %s\n" % Industry.cargo_name(ty.make[0])
+		txt += "Dodáno celkem: %d t\nZastávek v dosahu: %d" % [ind.delivered, ind.nstops]
+	elif w.stop[i] >= 0:
 		var s: Dictionary = game.stops[w.stop[i]]
 		txt = "%s\nČeká cestujících: %d\nObyvatel v dosahu: %d\n%s" % [s.name, s.waiting, s.catchment, "Přijímá cestující" if s.accepts else "Málo obyvatel, cestující tu nevystoupí"]
+		for c in s.cargo:
+			if int(s.cargo[c]) > 0: txt += "\nČeká: %s %d t" % [Industry.cargo_name(c), s.cargo[c]]
+		for ii in s.inds: txt += "\nV dosahu: %s" % game.industries[ii].name
 	elif w.building[i] >= 0:
 		var b: Dictionary = w.buildings[w.building[i]]
 		var tn: Dictionary = game.towns[b.town]
@@ -502,5 +638,7 @@ func _process(delta: float) -> void:
 			lbl_toast.text = ""
 	if Engine.get_process_frames() % 15 == 0:
 		_update_top()
-		if lines_panel.visible and Engine.get_process_frames() % 120 == 0:
+		if lines_panel.visible and Engine.get_process_frames() % 240 == 0:
 			_refresh_lines()
+		if Engine.get_process_frames() % 60 == 0:
+			_refresh_fin()

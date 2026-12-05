@@ -15,6 +15,8 @@ var seg := 0
 var seg_pos := 0.0
 var target := 0                 # index in line stops
 var riders: Array = []          # [count, from_tile, day]
+var load: Array = []            # truck: [cargo, amount, from_tile, day]
+var bought := 0
 var dwell := 0.0
 var retry := 0.0
 var lost := false
@@ -24,7 +26,8 @@ var mesh_node: MeshInstance3D
 func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> void:
 	game = g; line_index = li; model = m; tile = start
 	mesh_node = MeshInstance3D.new()
-	mesh_node.mesh = Vehicles.mesh("bus%d" % m.mesh, colour)
+	mesh_node.mesh = Vehicles.mesh(m.mesh, colour)
+	bought = g.year
 	add_child(mesh_node)
 	position = game.world.center(start.x, start.y)
 	_plan()
@@ -156,7 +159,27 @@ func _arrive() -> void:
 		return
 	var si: int = l.stops[target % l.stops.size()]
 	var s: Dictionary = game.stops[si]
-	if s.alive and s.tile == tile:
+	if s.alive and s.tile == tile and l.get("kind", "bus") == "truck":
+		if not load.is_empty():
+			var inc2 := game.deliver_cargo(si, load)
+			if inc2 >= 0:
+				profit_year += inc2
+				load = []
+		if load.is_empty():
+			# take the cargo with the most waiting that another stop of this line accepts
+			var best := ""; var bw := 0
+			for c in s.cargo:
+				if int(s.cargo[c]) <= bw: continue
+				for other in l.stops:
+					if other != si and Industry.accepts(game, other, c) != -1:
+						best = c; bw = int(s.cargo[c]); break
+			if best != "":
+				var take2 := mini(int(model.cap), bw)
+				s.cargo[best] = bw - take2
+				load = [best, take2, s.tile, game.abs_day()]
+		s.served_days = 0
+		dwell = 1.5
+	elif s.alive and s.tile == tile:
 		var inc := game.deliver(si, riders)
 		profit_year += inc
 		riders.clear()

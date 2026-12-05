@@ -9,12 +9,12 @@ const WHITE := "paint:0.93,0.94,0.95"
 const SILVER := "metal"
 
 static func names() -> Array:
-	return ["bus0", "bus1", "bus2", "bus3", "car0", "car1", "car2", "van", "truck_box", "truck_tank", "truck_flat",
+	return ["bus0", "bus1", "bus2", "bus3", "icbus", "icbus2", "semi", "car0", "car1", "car2", "van", "truck_box", "truck_tank", "truck_flat",
 		"tram_old", "tram_modern", "loco_steam", "loco_diesel", "loco_electric", "coach", "wagon_box", "wagon_tank", "wagon_hopper",
 		"emu_head", "emu_mid", "metro", "ship_cargo", "ship_ferry", "plane_prop", "plane_jet"]
 
 static func length(name: String) -> float:
-	var L := {"bus0": 10.0, "bus1": 12.0, "bus2": 18.0, "bus3": 12.5, "car0": 4.4, "car1": 4.2, "car2": 4.6, "van": 5.4,
+	var L := {"icbus": 12.5, "icbus2": 13.5, "semi": 16.5, "bus0": 10.0, "bus1": 12.0, "bus2": 18.0, "bus3": 12.5, "car0": 4.4, "car1": 4.2, "car2": 4.6, "van": 5.4,
 		"truck_box": 9.0, "truck_tank": 9.0, "truck_flat": 9.0, "tram_old": 14.0, "tram_modern": 30.0,
 		"loco_steam": 16.0, "loco_diesel": 17.0, "loco_electric": 17.0, "coach": 24.0, "wagon_box": 14.0, "wagon_tank": 14.0, "wagon_hopper": 14.0,
 		"emu_head": 25.0, "emu_mid": 24.0, "metro": 19.0, "ship_cargo": 70.0, "ship_ferry": 40.0, "plane_prop": 14.0, "plane_jet": 38.0}
@@ -31,6 +31,9 @@ static func mesh(name: String, colour := "0.85,0.2,0.15") -> ArrayMesh:
 		"bus1": _bus(b, body, 12.0, 1)
 		"bus2": _bus(b, body, 18.0, 2)
 		"bus3": _bus(b, body, 12.5, 3)
+		"icbus": _intercity(b, body, false)
+		"icbus2": _intercity(b, body, true)
+		"semi": _semi(b, body)
 		"car0": _car(b, body, 4.4, 0)
 		"car1": _car(b, body, 4.2, 1)
 		"car2": _car(b, body, 4.6, 2)
@@ -144,6 +147,43 @@ static func _bus(b: MeshBuilder, body: String, L: float, model: int) -> void:
 			_wheels(b, [hx - 2.6, -2.9, -hx + 2.6], W - 0.02, 0.5)
 		else:
 			_wheels(b, [hx - 2.7, -hx + 3.0], W - 0.02, 0.5)
+
+## Long-distance coach; double = double-decker.
+static func _intercity(b: MeshBuilder, body: String, double: bool) -> void:
+	var L := 13.5 if double else 12.5
+	var hx := L * 0.5; var W := 1.27; var H := 4.0 if double else 3.55
+	b.hull(body, [[-hx, W - 0.08, 0.45, H - 0.15, 0.4, 0.1], [-hx + 0.4, W, 0.38, H, 0.45, 0.1], [hx - 1.6, W, 0.38, H, 0.45, 0.1], [hx - 0.5, W - 0.03, 0.4, H - 0.25, 0.5, 0.12], [hx, W - 0.2, 0.5, H - 0.9, 0.5, 0.2]])
+	_side_strip(b, WHITE, -hx + 0.3, hx - 1.2, 0.42, 1.0, W)
+	if double:
+		_side_glass(b, -hx + 0.6, hx - 1.3, 1.25, 2.1, W)
+		_side_glass(b, -hx + 0.6, hx - 1.0, 2.55, 3.5, W)
+		b.quad(GLASS, Vector3(hx - 0.02, 1.2, -W + 0.3), Vector3(hx - 0.02, 1.2, W - 0.3), Vector3(hx - 0.3, 2.15, W - 0.25), Vector3(hx - 0.3, 2.15, -W + 0.25))
+		b.quad(GLASS, Vector3(hx - 0.33, 2.5, -W + 0.25), Vector3(hx - 0.33, 2.5, W - 0.25), Vector3(hx - 0.75, 3.55, W - 0.3), Vector3(hx - 0.75, 3.55, -W + 0.3))
+	else:
+		_side_glass(b, -hx + 0.6, hx - 1.1, 1.75, 3.0, W)
+		b.quad(GLASS, Vector3(hx - 0.02, 1.3, -W + 0.3), Vector3(hx - 0.02, 1.3, W - 0.3), Vector3(hx - 0.7, 3.15, W - 0.3), Vector3(hx - 0.7, 3.15, -W + 0.3))
+	b.box(GLASS, GLASS, hx - 2.4, hx - 1.5, 0.55, 3.0 if not double else 2.1, W + 0.01, W + 0.04)
+	b.box(GLASS, GLASS, -hx - 0.03, -hx + 0.05, 2.0, H - 0.6, -W + 0.3, W - 0.3)
+	b.hull(DARK, [[-hx + 1.5, W - 0.45, H - 0.03, H + 0.22, 0.1, 0.02], [-hx + 4.0, W - 0.45, H - 0.03, H + 0.22, 0.1, 0.02]])
+	_lights(b, hx - 0.1, -hx, 0.75, W)
+	_wheels(b, [hx - 2.9, -hx + 3.3, -hx + 2.1], W - 0.02, 0.52)
+
+## Tractor unit with a 40-tonne curtain-side semi-trailer.
+static func _semi(b: MeshBuilder, body: String) -> void:
+	var W := 1.27
+	b.hull(body, [[5.6, W, 0.6, 3.6, 0.2, 0.1], [7.6, W, 0.6, 3.6, 0.35, 0.1], [8.25, W - 0.06, 0.7, 3.3, 0.45, 0.15]])
+	b.hull(body, [[5.5, W - 0.05, 3.5, 4.0, 0.3, 0.05], [7.3, W - 0.2, 3.5, 3.75, 0.25, 0.05]])
+	b.box(GLASS, GLASS, 8.0, 8.27, 2.0, 3.15, -W + 0.15, W - 0.15)
+	_side_glass(b, 6.9, 7.9, 2.1, 3.1, W)
+	b.box(DARK, DARK, 8.2, 8.3, 0.8, 1.7, -0.85, 0.85)
+	b.box(DARK, DARK, 3.0, 8.0, 0.6, 1.0, -0.9, 0.9)
+	b.hull(WHITE, [[-8.25, W + 0.02, 1.25, 4.05, 0.06, 0.04], [5.2, W + 0.02, 1.25, 4.05, 0.06, 0.04]])
+	_side_strip(b, body, -8.0, 5.0, 1.9, 2.7, W + 0.02)
+	b.box(DARK, DARK, -8.25, 4.5, 0.85, 1.25, -1.0, 1.0)
+	b.box(DARK, DARK, 0.5, 0.7, 0.1, 0.85, -0.5, 0.5)
+	_lights(b, 8.27, -8.25, 0.9, W)
+	_wheels(b, [7.2, 4.6, 3.4], W - 0.01, 0.52, 0.34)
+	_wheels(b, [-4.6, -5.9, -7.2], W - 0.01, 0.52, 0.34)
 
 static func _car(b: MeshBuilder, body: String, L: float, kind: int) -> void:
 	var hx := L * 0.5; var W := 0.88

@@ -243,6 +243,20 @@ static func rail_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 					strip(b, w, ox, oz, pts, RAIL_STEEL)
 				else:
 					strip(b, w, ox, oz, pts, [[-0.79, -0.71, AS + 0.03, AS + 0.03, "rail"], [0.71, 0.79, AS + 0.03, AS + 0.03, "rail"]])
+			if on_road:
+				# crossing gates on both road approaches
+				var rm := w.road[w.idx(x, z)]
+				var along := Vector2(0, 1) if rm == (World.DIR_N | World.DIR_S) else Vector2(1, 0)
+				var side := Vector2(-along.y, along.x)
+				for sgn in [-1.0, 1.0]:
+					var gp: Vector2 = Vector2(5, 5) + along * 3.2 * sgn + side * 3.4 * sgn
+					var gx := ox + gp.x; var gz := oz + gp.y; var gh := w.height_at(gx, gz) + SW
+					b.tube("lamp_pole", Vector3(gx, gh, gz), Vector3(gx, gh + 1.3, gz), 0.12, 0.12, 8)
+					var tip := Vector3(gx - side.x * sgn * 2.6, gh + 5.2, gz - side.y * sgn * 2.6)
+					for seg in 6:
+						var p0 := Vector3(gx, gh + 1.1, gz).lerp(tip, seg / 6.0); var p1 := Vector3(gx, gh + 1.1, gz).lerp(tip, (seg + 1) / 6.0)
+						b.tube("light_red" if seg % 2 == 0 else "marking", p0, p1, 0.07, 0.07, 6)
+					b.box("light_red", "light_red", gx - 0.18, gx + 0.18, gh + 1.9, gh + 2.25, gz - 0.18, gz + 0.18)
 			if lines.size() == 1 and lines[0].size() == 3 and _dirs(m).size() == 1:
 				var e: Vector2 = lines[0][2]
 				var wx := ox + e.x; var wz := oz + e.y; var hh := w.height_at(wx, wz)
