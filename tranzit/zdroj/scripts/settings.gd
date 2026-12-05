@@ -10,6 +10,7 @@ static var vsync := true
 static var render_scale := 100      # percent
 static var traffic := true
 static var sound := 80              # percent
+static var view_ottd := true        # orthographic view like OpenTTD
 static var loaded := false
 
 static func load_settings() -> void:
@@ -25,6 +26,7 @@ static func load_settings() -> void:
 	render_scale = clampi(int(cf.get_value("grafika", "meritko", render_scale)), 50, 100)
 	traffic = bool(cf.get_value("grafika", "provoz_aut", traffic))
 	sound = clampi(int(cf.get_value("zvuk", "hlasitost", sound)), 0, 100)
+	view_ottd = bool(cf.get_value("grafika", "pohled_openttd", view_ottd))
 	Sound.volume = sound / 100.0
 
 static func save_settings() -> void:
@@ -35,6 +37,7 @@ static func save_settings() -> void:
 	cf.set_value("grafika", "meritko", render_scale)
 	cf.set_value("grafika", "provoz_aut", traffic)
 	cf.set_value("zvuk", "hlasitost", sound)
+	cf.set_value("grafika", "pohled_openttd", view_ottd)
 	Sound.volume = sound / 100.0
 	cf.save(PATH)
 

@@ -164,6 +164,9 @@ func show_settings() -> void:
 	var tr := CheckButton.new(); tr.button_pressed = Settings.traffic
 	tr.toggled.connect(func(v): Settings.traffic = v; _changed())
 	_row(vb, "Auta ve městech (od příští hry)", tr)
+	var vo := CheckButton.new(); vo.button_pressed = Settings.view_ottd
+	vo.toggled.connect(func(v): Settings.view_ottd = v; _changed())
+	_row(vb, "Pohled jako v OpenTTD (pravoúhlý, 4 směry)", vo)
 	var snd := HSlider.new(); snd.min_value = 0; snd.max_value = 100; snd.step = 5; snd.value = Settings.sound
 	snd.value_changed.connect(func(v): Settings.sound = int(v); _changed(); Sound.play("click"))
 	_row(vb, "Hlasitost zvuků", snd)

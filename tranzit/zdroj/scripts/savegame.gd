@@ -22,7 +22,7 @@ static func save(g: Game, fname: String) -> bool:
 		"year": g.year, "day": g.day_of_year, "money": g.money, "start_year": g.start_year, "player_tiles": g.player_tiles,
 		"delivered_total": g.delivered_total, "delivered_cargo": g.delivered_cargo, "ledger": g.ledger, "ledger_last": g.ledger_last,
 		"loss_carry": g.loss_carry, "assets": g.assets, "tax_due": g.tax_due, "rng": g.rng.state, "rating": g.rating, "loan": g.loan, "accidents": g.accidents,
-		"heights": w.heights, "road": w.road, "rail": w.rail, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
+		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
 	for t in g.towns:
 		d.towns.append({"name": t.name, "center": t.center, "served": t.served, "target": t.get("target", 0)})
 	for b in w.buildings:
@@ -41,7 +41,7 @@ static func save(g: Game, fname: String) -> bool:
 				vs.append({"train": true, "loco": b.loco.name, "nl": b.n_locos, "wagon": b.wagon.name, "wagons": b.wagons, "bought": b.bought, "profit": b.profit_year, "target": b.target, "tile": b.tile, "fuel": b.fuel})
 				continue
 			vs.append({"fuel": b.fuel, "model": b.model.name, "bought": b.bought, "profit": b.profit_year, "target": b.target, "tile": b.tile, "riders": b.riders, "load": b.load})
-		d.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "kind": l.kind, "alive": l.alive, "buses": vs})
+		d.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "kind": l.kind, "alive": l.alive, "buses": vs, "orders": l.get("orders", [])})
 	var f := FileAccess.open_compressed(DIR + "/" + fname, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
@@ -67,7 +67,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 	g.world = World.new(int(o.get("seed", 1)), o)
 	var w := g.world
 	w.preset_towns = []
-	w.heights = d.heights; w.road = d.road; w.rail = d.rail
+	w.heights = d.heights; w.road = d.road; w.rail = d.rail; w.signals = d.get("signals", {})
 	g.year = d.year; g.day_of_year = d.day; g.money = d.money; g.start_year = d.start_year; g.player_tiles = d.player_tiles
 	g.delivered_total = d.delivered_total; g.delivered_cargo = d.delivered_cargo
 	g.ledger = d.ledger; g.ledger_last = d.ledger_last; g.loss_carry = d.loss_carry; g.assets = d.assets; g.tax_due = d.tax_due
@@ -113,7 +113,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 		if not g.headless: g._make_depot_node(di)
 	for l in d.lines:
 		var li := g.lines.size()
-		g.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "buses": [], "alive": l.alive, "kind": l.kind})
+		g.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "buses": [], "alive": l.alive, "kind": l.kind, "orders": l.get("orders", [])})
 		for v in l.buses:
 			if v.get("train", false):
 				var lm := {}; var wm := {}
@@ -140,6 +140,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 			g.buses.append(bus); g.lines[li].buses.append(bus)
 	w.dirty_chunks.clear()
 	if not g.headless:
+		for st in w.signals: g._make_signal_node(st)
 		g._build_lod()
 		g.make_town_labels()
 		if g.traffic: g.spawn_traffic()

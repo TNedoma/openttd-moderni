@@ -183,8 +183,8 @@ static func trees_chunk(w: World, cx: int, cz: int) -> Array:
 			if fid >= 0:
 				# field edges get an occasional lone tree or hedge bush
 				if w.field_id(x + 1, z) != fid and h % 5 == 0: count = 1
-			elif dens > 0.62: count = 4 + (h % 3)
-			elif dens > 0.5: count = 1 + (h % 3)
+			elif dens > 0.62: count = 2 + (h % 3)
+			elif dens > 0.5: count = 1 + (h % 2)
 			elif h % 17 == 0: count = 1
 			if elev < World.SEA + 1.2: count = 0
 			for k in count:

@@ -25,6 +25,7 @@ var stranded := 0.0
 var dwell := 0.0
 var retry := 0.0
 var lost := false
+var loading := false          # waiting at a stop for a full load
 var profit_year := 0
 var mesh_node: MeshInstance3D
 
@@ -211,38 +212,58 @@ func _arrive() -> void:
 		pts = PackedVector3Array(); path_tiles = [tile]
 		if dwell <= 0.0: _plan()
 		return
-	var si: int = l.stops[target % l.stops.size()]
+	var k: int = target % l.stops.size()
+	var si: int = l.stops[k]
 	var s: Dictionary = game.stops[si]
-	if s.alive and s.tile == tile and l.get("kind", "bus") == "truck":
-		if not load.is_empty():
-			var inc2 := game.deliver_cargo(si, load)
-			if inc2 >= 0:
-				profit_year += inc2
-				load = []
-		if load.is_empty():
-			# take the cargo with the most waiting that another stop of this line accepts
-			var best := ""; var bw := 0
-			for c in s.cargo:
-				if int(s.cargo[c]) <= bw: continue
-				for other in l.stops:
-					if other != si and Industry.accepts(game, other, c) != -1:
-						best = c; bw = int(s.cargo[c]); break
-			if best != "":
-				var take2 := mini(int(model.cap), bw)
-				s.cargo[best] = bw - take2
-				load = [best, take2, s.tile, game.abs_day()]
+	var ord: int = game.order_at(l, k)
+	if s.alive and s.tile == tile:
+		var is_truck: bool = l.get("kind", "bus") == "truck"
+		if not loading:
+			if ord & Game.ORD_TRANSFER:
+				if not load.is_empty():
+					profit_year += game.transfer_cargo(si, load[0], int(load[1]), load[2], int(load[3]))
+					load = []
+				for r in riders:
+					profit_year += game.transfer_cargo(si, "pass", int(r[0]), r[1], int(r[2]))
+				riders.clear()
+			elif not (ord & Game.ORD_NO_UNLOAD):
+				if is_truck and not load.is_empty():
+					var inc2 := game.deliver_cargo(si, load)
+					if inc2 >= 0:
+						profit_year += inc2
+						load = []
+				elif not is_truck:
+					profit_year += game.deliver(si, riders)
+					riders.clear()
+		var can_load := not (ord & (Game.ORD_NO_LOAD | Game.ORD_TRANSFER))
+		if can_load and is_truck:
+			if load.is_empty():
+				# take the cargo with the most waiting that another stop of this line takes
+				var best := ""; var bw := 0
+				for c in s.cargo:
+					if int(s.cargo[c]) > bw and game.line_wants(l, k, c):
+						best = c; bw = int(s.cargo[c])
+				if best != "":
+					var take2 := mini(int(model.cap), bw)
+					s.cargo[best] = bw - take2
+					load = [best, take2, s.tile, game.abs_day()]
+			else:
+				var more := mini(int(model.cap) - int(load[1]), int(s.cargo.get(load[0], 0)))
+				if more > 0:
+					s.cargo[load[0]] = int(s.cargo[load[0]]) - more
+					load[1] = int(load[1]) + more
+		elif can_load:
+			var take := mini(int(model.cap) - load_count(), int(s.waiting))
+			if take > 0:
+				s.waiting -= take
+				riders.append([take, s.tile, game.abs_day()])
 		s.served_days = 0
 		dwell = 1.5
-	elif s.alive and s.tile == tile:
-		var inc := game.deliver(si, riders)
-		profit_year += inc
-		riders.clear()
-		var take := mini(int(model.cap), int(s.waiting))
-		s.waiting -= take
-		s.served_days = 0
-		if take > 0:
-			riders.append([take, s.tile, game.abs_day()])
-		dwell = 1.5
+		if can_load and ord & Game.ORD_FULL and load_fraction() < 0.999:
+			loading = true
+			pts = PackedVector3Array(); path_tiles = [tile]
+			return
+		loading = false
 	else:
 		retry = 0.5
 	target = (target + 1) % l.stops.size()

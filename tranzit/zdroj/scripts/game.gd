@@ -48,6 +48,13 @@ var rating := 60.0             # stock market rating 5..100
 var loan := 0
 var accidents := 0
 const STATION_COST := 45000
+## Orders at a stop of a line (bit flags), like the order flags in OpenTTD.
+const ORD_FULL := 1
+const ORD_NO_UNLOAD := 2
+const ORD_NO_LOAD := 4
+const ORD_TRANSFER := 8
+const ORDER_NAMES := [[1, "Čekat na plné naložení"], [2, "Nevykládat"], [4, "Nenakládat"], [8, "Překládka: vyložit sem a odjet prázdný"]]
+const ORDER_SHORT := {1: "plně naložit", 2: "nevykládat", 4: "nenakládat", 8: "překládka"}
 const RAIL_DEPOT_COST := 120000
 var money := 3000000
 var year := 1990
@@ -148,6 +155,10 @@ func _apply_transparency(n: Node, v: float) -> void:
 		_apply_transparency(c, v)
 
 func _make_water() -> void:
+	var hmax := World.SEA + 5.0
+	var hs := world.heights
+	for i in range(0, hs.size(), 7): hmax = maxf(hmax, hs[i])
+	if not headless: Mats.set_terrain_range(World.SEA, hmax)
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(World.NX * World.TS + 8000, World.NZ * World.TS + 8000)
@@ -745,7 +756,12 @@ func bulldoze(t: Vector2i) -> void:
 	var i := world.idx(t.x, t.y)
 	if world.stop[i] >= 0:
 		remove_stop(world.stop[i]); message.emit("Zastávka zbourána."); return
+	if world.signals.has(t):
+		if spend(int(DEMOLISH_ROAD * 0.5), "other"): remove_signal(t); message.emit("Návěstidlo odstraněno.")
+		return
 	if world.rail[i] != 0:
+		if rail_res.has(t):
+			message.emit("Na koleji stojí nebo jede vlak."); return
 		if spend(DEMOLISH_ROAD, "other") and world.remove_rail(t.x, t.y):
 			refresh_chunks()
 		return
@@ -801,7 +817,7 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 			message.emit("Zastávky %s a %s nejsou propojené silnicí." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 			return -1
 	var li := lines.size()
-	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind})
+	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind, "orders": []})
 	return li
 
 func add_bus(li: int, model: Dictionary = {}) -> bool:
@@ -881,19 +897,51 @@ func build_station(a: Vector2i, b: Vector2i) -> int:
 		tiles.append(p)
 		if p == b: break
 		p += Vector2i(signi(b.x - p.x), signi(b.y - p.y))
+	# the station brings its own track: empty tiles get straight rails along the platform
 	var need: int = (World.DIR_E | World.DIR_W) if a.y == b.y and a != b else 0
+	if a == b:
+		var m0 := world.rail[world.idx(a.x, a.y)]
+		need = (World.DIR_N | World.DIR_S) if (m0 == (World.DIR_N | World.DIR_S) or (m0 == 0 and (_rail_at(a + Vector2i(0, -1)) or _rail_at(a + Vector2i(0, 1))) and not (_rail_at(a + Vector2i(1, 0)) or _rail_at(a + Vector2i(-1, 0))))) else (World.DIR_E | World.DIR_W)
+	elif need == 0:
+		need = World.DIR_N | World.DIR_S
+	var new_rail: Array = []
 	for t in tiles:
-		var m := world.rail[world.idx(t.x, t.y)]
-		var axis := 0
-		if m != 0 and (m & ~(World.DIR_N | World.DIR_S)) == 0: axis = World.DIR_N | World.DIR_S
-		elif m != 0 and (m & ~(World.DIR_E | World.DIR_W)) == 0: axis = World.DIR_E | World.DIR_W
-		if axis == 0 or world.stop[world.idx(t.x, t.y)] >= 0 or world.road[world.idx(t.x, t.y)] != 0:
-			message.emit("Nádraží jde postavit jen na rovnou kolej bez přejezdu.")
+		var ti2 := world.idx(t.x, t.y)
+		var m := world.rail[ti2]
+		if world.stop[ti2] >= 0 or world.road[ti2] != 0:
+			message.emit("Nádraží nejde postavit na silnici, přejezd ani jiné nádraží.")
 			return -1
-		if need == 0: need = axis
-		if axis != need:
-			message.emit("Nádraží musí ležet podél koleje.")
+		if m == 0:
+			if not world.can_have_rail(t.x, t.y) or world.tile_max(t.x, t.y) - world.tile_min(t.x, t.y) > 1.6:
+				message.emit("Tady nádraží nejde postavit (voda, budova nebo moc velký svah).")
+				return -1
+			new_rail.append(t)
+		elif (m & ~need) != 0:
+			message.emit("Nádraží musí ležet podél rovné koleje bez výhybek.")
 			return -1
+	var rail_cost := int(new_rail.size() * RAIL_COST * cost_index())
+	if money < int(tiles.size() * STATION_COST * cost_index()) + rail_cost:
+		message.emit("Nedostatek peněz (potřeba %s)." % fmt_money(int(tiles.size() * STATION_COST * cost_index()) + rail_cost))
+		sfx.emit("error")
+		return -1
+	if not new_rail.is_empty():
+		charge(rail_cost, "infra")
+		player_tiles += new_rail.size()
+		var dirs: Array = [1, 3] if need == (World.DIR_E | World.DIR_W) else [0, 2]
+		for t in new_rail:
+			world.rail[world.idx(t.x, t.y)] = need
+			world.signals.erase(t)
+			world.mark_dirty(t.x, t.y)
+			for k in dirs:
+				# join track that already runs up to the platform end
+				var nb: Vector2i = t + World.DIRS8[k]
+				if tiles.has(nb) or not world.inside(nb.x, nb.y): continue
+				var nm := world.rail[world.idx(nb.x, nb.y)]
+				if nm != 0 and World.rail_arm_ok(nm, World.OPP8[k]):
+					world.rail[world.idx(nb.x, nb.y)] = nm | World.BITS8[World.OPP8[k]]
+					world.mark_dirty(nb.x, nb.y)
+		refresh_chunks()
+	for t in tiles: world.signals.erase(t)
 	if not spend(int(tiles.size() * STATION_COST * cost_index())):
 		return -1
 	# a parallel platform next to an existing station joins it
@@ -915,6 +963,124 @@ func build_station(a: Vector2i, b: Vector2i) -> int:
 		_make_stop_node(si)
 	_update_acceptance(si)
 	return si
+
+func _rail_at(t: Vector2i) -> bool:
+	return world.inside(t.x, t.y) and world.rail[world.idx(t.x, t.y)] != 0
+
+const SIGNAL_COST := 12000
+const SIGNAL_NAMES := ["Blokové návěstidlo", "Cestové návěstidlo", "Jednosměrné cestové návěstidlo"]
+var signal_nodes := {}          # tile -> Node3D
+
+## Place a signal of type ty on tile t. Clicking an existing signal of the same type turns it:
+## one direction -> the other direction -> both directions -> back.
+func build_signal(t: Vector2i, ty: int, fwd := -1, quiet := false) -> bool:
+	var ax := world.straight_axis(t)
+	var i := world.idx(t.x, t.y) if world.inside(t.x, t.y) else -1
+	if ax.is_empty() or world.stop[i] >= 0 or world.road[i] != 0:
+		if not quiet: message.emit("Návěstidlo patří na rovnou kolej mimo nádraží, výhybku a přejezd.")
+		return false
+	for dp in depots:
+		if dp.get("rail", false) and dp.tile == t:
+			if not quiet: message.emit("Návěstidlo nejde postavit do depa.")
+			return false
+	var both: int = World.BITS8[ax[0]] | World.BITS8[ax[1]]
+	if world.signals.has(t):
+		var cur: Array = world.signals[t]
+		if int(cur[0]) == ty:
+			var d: int = int(cur[1])
+			var nd: int = World.BITS8[ax[1]] if d == World.BITS8[ax[0]] else (World.BITS8[ax[0]] if d == both or ty == World.SIG_ONEWAY else both)
+			world.signals[t] = [ty, nd]
+		else:
+			world.signals[t] = [ty, int(cur[1])]
+		_make_signal_node(t)
+		sfx.emit("click")
+		return true
+	if not spend(int(SIGNAL_COST * cost_index())):
+		return false
+	# like OpenTTD a new signal faces one way: the direction of the drag
+	var dirs: int = World.BITS8[fwd] if fwd >= 0 and ax.has(fwd) else World.BITS8[ax[0]]
+	world.signals[t] = [ty, dirs]
+	_make_signal_node(t)
+	return true
+
+## Signals along track dragged from a to b, every `every` tiles.
+func build_signals(path: Array, ty: int, every := 4) -> int:
+	var n := 0
+	for i in path.size():
+		if i % every != 0: continue
+		var fwd := -1
+		if path.size() > 1:
+			var j: int = mini(i + 1, path.size() - 1); var j0: int = j - 1
+			fwd = World.DIRS8.find(path[j] - path[j0])
+		if world.signals.has(path[i]) and path.size() > 1: continue
+		if build_signal(path[i], ty, fwd, path.size() > 1): n += 1
+	return n
+
+func remove_signal(t: Vector2i) -> bool:
+	if not world.signals.has(t): return false
+	world.signals.erase(t)
+	if signal_nodes.has(t):
+		signal_nodes[t].queue_free(); signal_nodes.erase(t)
+	return true
+
+func _make_signal_node(t: Vector2i) -> void:
+	if headless: return
+	if signal_nodes.has(t):
+		signal_nodes[t].queue_free(); signal_nodes.erase(t)
+	if not world.signals.has(t): return
+	var root := Node3D.new()
+	var c := world.center(t.x, t.y)
+	var sg: Array = world.signals[t]
+	var pole_mat := Mats.get_mat("signal_pole")
+	var heads: Array = []
+	for k in 8:
+		if (int(sg[1]) & World.BITS8[k]) == 0: continue
+		var d: Vector2i = World.DIRS8[k]
+		var fwd := Vector3(d.x, 0, d.y).normalized()
+		var right := Vector3(-fwd.z, 0, fwd.x)
+		var base := c + right * 2.6 + fwd * 2.0
+		base.y = world.height_at(base.x, base.z)
+		var pole := MeshInstance3D.new(); var pm := CylinderMesh.new(); pm.top_radius = 0.09; pm.bottom_radius = 0.11; pm.height = 4.2
+		pole.mesh = pm; pole.material_override = pole_mat; pole.position = base + Vector3(0, 2.1, 0); root.add_child(pole)
+		var head := MeshInstance3D.new(); var hm := BoxMesh.new(); hm.size = Vector3(0.5, 1.1, 0.35)
+		head.mesh = hm; head.material_override = pole_mat; head.position = base + Vector3(0, 4.3, 0)
+		head.rotation.y = atan2(-fwd.z, fwd.x) + PI / 2.0
+		root.add_child(head)
+		var lamp := MeshInstance3D.new(); var lm := SphereMesh.new(); lm.radius = 0.17; lm.height = 0.34
+		lamp.mesh = lm; lamp.position = base + Vector3(0, 4.45, 0) - fwd * 0.2
+		root.add_child(lamp)
+		if int(sg[0]) == World.SIG_ONEWAY or int(sg[0]) == World.SIG_PATH:
+			# a white plate tells path signals apart
+			var plate := MeshInstance3D.new(); var plm := BoxMesh.new(); plm.size = Vector3(0.42, 0.14, 0.38)
+			plate.mesh = plm; plate.material_override = Mats.get_mat("signal_plate"); plate.position = base + Vector3(0, 3.62, 0)
+			if int(sg[0]) == World.SIG_ONEWAY: plm.size = Vector3(0.42, 0.3, 0.38)
+			root.add_child(plate)
+		heads.append([k, lamp])
+	root.set_meta("heads", heads)
+	obj_root.add_child(root)
+	signal_nodes[t] = root
+	update_signal_lights(t)
+
+## Red when the track behind the signal is held by another train, green when a train has reserved through it.
+func signal_green(t: Vector2i, k: int) -> bool:
+	var nxt: Vector2i = t + World.DIRS8[k]
+	var h = rail_res.get(nxt)
+	var me = rail_res.get(t)
+	if h != null:
+		return me == h
+	var sg: Array = world.signals[t]
+	if int(sg[0]) == World.SIG_BLOCK:
+		for bt in world.signal_block(nxt, 120):
+			if rail_res.has(bt): return false
+		return true
+	return false
+
+func update_signal_lights(only := Vector2i(-99999, 0)) -> void:
+	for t in signal_nodes:
+		if only.x != -99999 and t != only: continue
+		if not world.signals.has(t): continue
+		for hd in signal_nodes[t].get_meta("heads"):
+			hd[1].material_override = Mats.get_mat("lamp_green" if signal_green(t, int(hd[0])) else "lamp_red")
 
 func build_rail_depot(t: Vector2i) -> int:
 	if not world.inside(t.x, t.y) or world.rail[world.idx(t.x, t.y)] == 0 or world.stop[world.idx(t.x, t.y)] >= 0 or world.road[world.idx(t.x, t.y)] != 0:
@@ -966,6 +1132,50 @@ func share_price() -> int:
 	return int((40.0 + rating * 2.4) * cost_index())
 
 ## A bus arrived at stop si carrying riders [count, from_tile, day]. Returns income.
+func order_at(l: Dictionary, k: int) -> int:
+	var o: Array = l.get("orders", [])
+	return int(o[k]) if k < o.size() else 0
+
+func set_order(li: int, k: int, flag: int, on: bool) -> void:
+	var l: Dictionary = lines[li]
+	var o: Array = l.get("orders", [])
+	while o.size() < l.stops.size(): o.append(0)
+	o[k] = (int(o[k]) | flag) if on else (int(o[k]) & ~flag)
+	if on and flag == ORD_TRANSFER: o[k] = int(o[k]) & ~(ORD_FULL | ORD_NO_UNLOAD)
+	if on and flag == ORD_FULL: o[k] = int(o[k]) & ~(ORD_TRANSFER | ORD_NO_LOAD)
+	if on and flag == ORD_NO_LOAD: o[k] = int(o[k]) & ~ORD_FULL
+	if on and flag == ORD_NO_UNLOAD: o[k] = int(o[k]) & ~ORD_TRANSFER
+	l["orders"] = o
+
+func orders_text(l: Dictionary, k: int) -> String:
+	var parts: Array = []
+	for f in ORDER_NAMES:
+		if order_at(l, k) & int(f[0]): parts.append(ORDER_SHORT[f[0]])
+	return ", ".join(parts)
+
+## Is there another stop on the line where cargo c can be unloaded (accepted or transferred)?
+func line_wants(l: Dictionary, k: int, c: String) -> bool:
+	for j in l.stops.size():
+		if j == k: continue
+		var o := order_at(l, j)
+		if o & ORD_NO_UNLOAD: continue
+		if o & ORD_TRANSFER or Industry.accepts(self, l.stops[j], c) != -1:
+			return true
+	return false
+
+## Cargo left at a stop for another vehicle. The carrier is paid 80 % of the fare for its leg.
+func transfer_cargo(si: int, c: String, amount: int, from: Vector2i, day: int) -> int:
+	var s: Dictionary = stops[si]
+	var dist: int = absi(from.x - s.tile.x) + absi(from.y - s.tile.y)
+	var days: float = float(abs_day() - day)
+	var fac := clampf(1.6 - days / (dist * 0.5 + 16.0), 0.4, 1.0)
+	var rate := 45 if c == "pass" else int(Industry.CARGO[c][1])
+	if c == "pass": s.waiting += amount
+	else: s.cargo[c] = int(s.cargo.get(c, 0)) + amount
+	var income := int(amount * dist * rate * fac * 0.8 * fare_index())
+	earn(income)
+	return income
+
 func deliver(si: int, riders: Array) -> int:
 	var s: Dictionary = stops[si]
 	var income := 0
@@ -1015,8 +1225,13 @@ func abs_day() -> int:
 
 # ------------------------------------------------------------------ simulation
 
+var _sig_timer := 0.0
 func _process(delta: float) -> void:
 	step(delta * speed)
+	_sig_timer -= delta
+	if _sig_timer <= 0.0 and not headless and not signal_nodes.is_empty():
+		_sig_timer = 0.3
+		update_signal_lights()
 	if not headless:
 		_stream(delta)
 	if not world.dirty_chunks.is_empty():

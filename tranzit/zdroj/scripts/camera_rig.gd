@@ -1,6 +1,8 @@
 class_name CameraRig
 extends Node3D
-## City-builder camera: WASD/arrows pan, Q/E rotate, wheel zoom, right drag pan, middle drag rotate.
+## Camera: arrows pan, wheel zoom, right drag pan, middle drag rotate.
+## Letter keys are left free for the OpenTTD shortcuts. In OpenTTD view the projection is orthographic
+## at a fixed 30 degree angle and rotation snaps to the four diagonal directions.
 
 var cam := Camera3D.new()
 var yaw := deg_to_rad(35.0)
@@ -26,10 +28,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			_pan_drag = e.pressed
 		elif e.button_index == MOUSE_BUTTON_MIDDLE:
 			_rot_drag = e.pressed
+			if not e.pressed and Settings.view_ottd:
+				yaw = round((yaw - PI / 4.0) / (PI / 2.0)) * (PI / 2.0) + PI / 4.0
+				_apply()
 	elif e is InputEventMouseMotion:
 		if _rot_drag:
 			yaw -= e.relative.x * 0.005
-			pitch = clampf(pitch + e.relative.y * 0.004, deg_to_rad(12), deg_to_rad(88))
+			if not Settings.view_ottd:
+				pitch = clampf(pitch + e.relative.y * 0.004, deg_to_rad(12), deg_to_rad(88))
 			_apply()
 		elif _pan_drag:
 			var k := dist * 0.0016
@@ -39,17 +45,12 @@ func _process(delta: float) -> void:
 	if get_parent().get("menu") != null:
 		return
 	var v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
+	if Input.is_key_pressed(KEY_UP): v.y -= 1
+	if Input.is_key_pressed(KEY_DOWN): v.y += 1
+	if Input.is_key_pressed(KEY_LEFT): v.x -= 1
+	if Input.is_key_pressed(KEY_RIGHT): v.x += 1
 	if v != Vector2.ZERO:
 		_pan(v.normalized() * dist * 1.2 * delta)
-	var r := 0.0
-	if Input.is_key_pressed(KEY_Q): r += 1
-	if Input.is_key_pressed(KEY_E): r -= 1
-	if r != 0.0:
-		yaw += r * 1.6 * delta; _apply()
 
 func _pan(v: Vector2) -> void:
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
@@ -61,9 +62,33 @@ func _pan(v: Vector2) -> void:
 func _apply() -> void:
 	if game != null and game.world != null:
 		target.y = maxf(game.world.height_at(target.x, target.z), World.SEA)
-	var off := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist
+	var p := pitch
+	var d := dist
+	if Settings.view_ottd:
+		p = deg_to_rad(30.0)
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = dist * 0.93
+		d = 250.0 + dist * 0.5
+		cam.near = 1.0; cam.far = d + 5000.0
+	else:
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.near = 0.5; cam.far = 6000.0
+	var off := Vector3(sin(yaw) * cos(p), sin(p), cos(yaw) * cos(p)) * d
 	cam.global_position = target + off
 	cam.look_at(target, Vector3.UP)
+
+## Distance from the camera to the point it looks at (for shadows and fog).
+func cam_distance() -> float:
+	return 250.0 + dist * 0.5 if Settings.view_ottd else dist
+
+func zoom(f: float) -> void:
+	dist = clampf(dist * f, 18.0, 2600.0)
+	_apply()
+
+func set_view_mode() -> void:
+	if Settings.view_ottd:
+		yaw = round((yaw - PI / 4.0) / (PI / 2.0)) * (PI / 2.0) + PI / 4.0
+	_apply()
 
 func look_at_point(p: Vector3, d := -1.0) -> void:
 	target = p

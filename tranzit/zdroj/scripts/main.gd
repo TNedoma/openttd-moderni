@@ -1,7 +1,10 @@
 extends Node3D
 ## Tranzit: scene setup, tools, input and UI.
 
-enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT }
+enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT, SIGNAL }
+const HELP := -1
+var sig_type := 1
+var help_panel: PanelContainer
 
 var game: Game
 var rig: CameraRig
@@ -110,6 +113,7 @@ func _begin(p: Dictionary) -> void:
 		get_tree().reload_current_scene()
 
 func _close_menu() -> void:
+	if rig != null: rig.set_view_mode()
 	if menu != null:
 		menu.queue_free()
 		menu = null
@@ -174,6 +178,35 @@ func _shot() -> void:
 		if not game.trains.is_empty():
 			var tv: Train = game.trains[0]
 			views = [[tv.position, 75.0, 24.0, 35.0], [tv.position, 190.0, 40.0, -30.0]]
+	if "--preview" in args:
+		var a := Vector2i(home.center.x + 6, home.center.y + 9)
+		var found := false
+		for r in range(4, 40):
+			for dz in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if found or maxi(absi(dx), absi(dz)) != r: continue
+					var ok := true
+					for zz in 5:
+						for xx in 10:
+							var tt: Vector2i = home.center + Vector2i(dx + xx, dz + zz)
+							if not game.world.inside(tt.x, tt.y) or not game.world.is_free(tt.x, tt.y) or game.world.field_id(tt.x, tt.y) < 0: ok = false
+					if ok: a = home.center + Vector2i(dx, dz + 1); found = true
+		var shots := [[Tool.RAIL, a, a + Vector2i(9, 4)], [Tool.STATION, a, a + Vector2i(4, 0)], [Tool.INFO, a, a]]
+		game.speed = 0.0
+		for i in shots.size():
+			set_tool(shots[i][0]); drag_start = shots[i][1] if shots[i][0] != Tool.INFO else Vector2i(-1, -1); hover = shots[i][2]
+			_update_ghost()
+			var c := game.world.center(a.x + 4, a.y + 2)
+			rig.yaw = deg_to_rad(30.0); rig.pitch = deg_to_rad(38.0 if i < 2 else 45.0)
+			rig.look_at_point(c, 140.0 if i < 2 else 900.0)
+			game.focus = rig.target; game.view_dist = rig.dist
+			for w8 in 60:
+				await get_tree().process_frame
+				if game.pending.is_empty() and w8 > 8: break
+			await get_tree().create_timer(1.5).timeout
+			get_viewport().get_texture().get_image().save_png("/tmp/tz_pv%d.png" % i)
+		get_tree().quit()
+		return
 	if bot.rail_spot != Vector3.ZERO:
 		views.append([bot.rail_spot, 60.0, 18.0, 25.0])
 	if not game.buses.is_empty():
@@ -249,21 +282,23 @@ var sub_panel: PanelContainer
 var fin_panel: PanelContainer
 var fin_label: Label
 var view_panel: PanelContainer
+var view_checks := {}
+var grid_always := false
 var line_kind := "bus"
 var cur_cat := ""
 ## Categories of the top toolbar: [id, icon, tooltip, tools]; a tool is [Tool, icon, tooltip, line kind]
 var CATS := [
 	["select", "select", "Výběr a informace (Esc)", []],
-	["road", "road", "Silniční doprava", [[Tool.ROAD, "road", "Silnice – táhni myší, i šikmo (R)", ""], [Tool.STOP, "stop", "Zastávka / nákladní rampa (Z)", ""], [Tool.DEPOT, "depot", "Depo (P)", ""], [Tool.LINE, "bus", "Nová autobusová linka (L)", "bus"], [Tool.LINE, "truck", "Nová nákladní linka (N)", "truck"]]],
-	["rail", "train", "Železnice", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (T)", ""], [Tool.STATION, "stop", "Nádraží – táhni po rovné koleji", ""], [Tool.RDEPOT, "depot", "Vlakové depo – klikni na kolej (doplňování paliva)", ""], [Tool.LINE, "train", "Nová vlaková linka – klikej na nádraží", "train"]]],
+	["road", "road", "Silniční doprava (Shift+F8)", [[Tool.ROAD, "road", "Silnice – táhni myší, i šikmo (3)", ""], [Tool.STOP, "stop", "Zastávka / nákladní rampa (6)", ""], [Tool.DEPOT, "depot", "Depo (5)", ""], [Tool.LINE, "bus", "Nová autobusová linka", "bus"], [Tool.LINE, "truck", "Nová nákladní linka", "truck"]]],
+	["rail", "train", "Železnice (Shift+F7)", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (A)", ""], [Tool.STATION, "stop", "Nádraží i s kolejí – táhni v řadě (9)", ""], [Tool.RDEPOT, "depot", "Vlakové depo – klikni na kolej (doplňování paliva) (7)", ""], [Tool.SIGNAL, "signal_block", "Blokové návěstidlo (S)", "", 0], [Tool.SIGNAL, "signal_path", "Cestové návěstidlo", "", 1], [Tool.SIGNAL, "signal_oneway", "Jednosměrné cestové návěstidlo", "", 2], [HELP, "help", "Co znamenají jednotlivá návěstidla", ""], [Tool.LINE, "train", "Nová vlaková linka – klikej na nádraží", "train"]]],
 	["tram", "tram", "Tramvaje (připravuje se)", []],
 	["metro", "metro", "Metro (připravuje se)", []],
 	["ship", "ship", "Lodě (připravuje se)", []],
 	["plane", "plane", "Letadla (připravuje se)", []],
-	["bulldoze", "bulldoze", "Bourání (B)", []],
-	["lines", "lines", "Linky a vozidla (K)", []],
-	["money", "money", "Finance a daně (F)", []],
-	["eye", "eye", "Průhlednost a zobrazení (V)", []],
+	["bulldoze", "bulldoze", "Bourání (D)", []],
+	["lines", "lines", "Linky a vozidla (Shift+F1, Shift+F2)", []],
+	["money", "money", "Finance a daně (F8)", []],
+	["eye", "eye", "Průhlednost a zobrazení (X)", []],
 	["menu", "menu", "Menu (Esc)", []],
 ]
 
@@ -357,15 +392,20 @@ func _build_ui() -> void:
 	view_panel.position = Vector2(8, 140); view_panel.visible = false
 	var vv := VBoxContainer.new(); view_panel.add_child(vv)
 	var vt := Label.new(); vt.text = "Zobrazení"; vt.add_theme_font_size_override("font_size", 20); vv.add_child(vt)
-	for o in [["Průhledné budovy", "bld"], ["Skrýt stromy", "trees"], ["Skrýt popisky", "labels"], ["Skrýt auta ve městech", "cars"]]:
+	for o in [["Průhledné budovy (X, Ctrl+3)", "bld"], ["Skrýt stromy (Ctrl+2)", "trees"], ["Skrýt popisky (Ctrl+1)", "labels"], ["Skrýt auta ve městech", "cars"], ["Vrstevnice a barva podle výšky", "contours"], ["Mřížka políček", "grid"]]:
 		var cb := CheckButton.new(); cb.text = o[0]
 		var key: String = o[1]
+		cb.button_pressed = key == "contours"
 		cb.toggled.connect(func(on): _set_view(key, on))
-		vv.add_child(cb)
+		vv.add_child(cb); view_checks[key] = cb
 	root.add_child(view_panel)
 
 func _set_view(key: String, on: bool) -> void:
 	match key:
+		"contours":
+			Mats.set_terrain_flag("contours", 1.0 if on else 0.0); Mats.set_terrain_flag("tint", 1.0 if on else 0.35)
+		"grid":
+			grid_always = on; _update_grid()
 		"bld": game.set_buildings_transparent(on)
 		"trees": game.hide_trees = on; for k in game.tree_nodes: game.tree_nodes[k].visible = not on
 		"cars": for c in game.cars: c.visible = not on
@@ -406,9 +446,13 @@ func _show_sub(cid: String) -> void:
 			for t in c[3]:
 				var b := _icon_button(t[1], t[2], 42)
 				var tv: int = t[0]; var lk: String = t[3]
+				var sgt: int = int(t[4]) if t.size() > 4 else -1
 				b.toggle_mode = false
 				b.pressed.connect(func():
+					if tv == HELP:
+						_signal_help(); return
 					if lk != "": line_kind = lk
+					if sgt >= 0: sig_type = sgt
 					set_tool(tv))
 				sub_bar.add_child(b)
 
@@ -505,16 +549,79 @@ func set_tool(t: int) -> void:
 		Tool.RAIL: "Koleje: táhni levým tlačítkem (%s za políčko). Vlaky zvládnou oblouky nejvýš 45°." % Game.fmt_money(int(Game.RAIL_COST * game.cost_index())),
 		Tool.STATION: "Nádraží: táhni po rovné koleji (%s za políčko). Souběžná kolej vedle nádraží se k němu připojí." % Game.fmt_money(int(Game.STATION_COST * game.cost_index())),
 		Tool.RDEPOT: "Vlakové depo: klikni na kolej (%s). Parní a dieselové vlaky tu doplňují palivo." % Game.fmt_money(int(Game.RAIL_DEPOT_COST * game.cost_index())),
+		Tool.SIGNAL: "%s: klikni na rovnou kolej, nebo táhni po trati (každé 4. políčko, %s za kus). Další klik mění směr. Nápověda: ikona ?" % [Game.SIGNAL_NAMES[sig_type], Game.fmt_money(int(Game.SIGNAL_COST * game.cost_index()))],
 	}
 	lbl_hint.text = hints[t]
+	_update_grid()
+	_update_ghost()
 	if tool_buttons.has("select"):
 		tool_buttons["select"].button_pressed = t == Tool.INFO
 		tool_buttons["bulldoze"].button_pressed = t == Tool.BULLDOZE
+
+func _update_grid() -> void:
+	Mats.set_terrain_flag("grid", 1.0 if grid_always or (tool != Tool.INFO and tool != Tool.LINE) else 0.0)
+
+func _signal_help() -> void:
+	if help_panel != null:
+		help_panel.queue_free(); help_panel = null; return
+	help_panel = PanelContainer.new(); help_panel.add_theme_stylebox_override("panel", _panel_style(0.97))
+	help_panel.anchor_left = 0.5; help_panel.anchor_right = 0.5; help_panel.offset_left = -360; help_panel.offset_right = 360; help_panel.offset_top = 130
+	lines_panel.get_parent().add_child(help_panel)
+	var vb := VBoxContainer.new(); help_panel.add_child(vb)
+	var title := Label.new(); title.text = "Návěstidla – co které dělá"; title.add_theme_font_size_override("font_size", 22); vb.add_child(title)
+	var rt := RichTextLabel.new(); rt.bbcode_enabled = true; rt.fit_content = true; rt.custom_minimum_size = Vector2(700, 0)
+	rt.add_theme_font_size_override("normal_font_size", 15); rt.add_theme_font_size_override("bold_font_size", 15)
+	rt.text = HELP_SIGNALS
+	vb.add_child(rt)
+	var close := Button.new(); close.text = "Zavřít"; close.pressed.connect(func(): help_panel.queue_free(); help_panel = null)
+	vb.add_child(close)
+
+const HELP_SIGNALS := """Návěstidla dělí trať na úseky. Vlak vjede do dalšího úseku jen tehdy, když je volný. Díky tomu po jedné trati jezdí víc vlaků za sebou a ve výhybnách se míjejí.
+
+[b]Bez návěstidel[/b] si vlak zabere celou trať až do další stanice. Na jedné koleji pak jezdí jen jeden vlak.
+
+[b]Blokové návěstidlo[/b] (červené a zelené světlo)
+Úsek za ním je jeden celek až k dalším návěstidlům, včetně všech odboček. Když je kdekoli v něm jiný vlak, svítí červeně. Hodí se na rovnou trať mezi stanicemi. Volné svítí zeleně.
+
+[b]Cestové návěstidlo[/b] (bílá tabulka pod světly)
+Vlak si za ním zabere jen kolej, po které opravdu pojede. Dva vlaky tak projedou stejnou křižovatkou zároveň, když se jejich cesty nekříží. Patří ke křižovatkám a před nádraží. Normálně svítí červeně, zelenou ukáže, až si cestu zabere přijíždějící vlak.
+
+[b]Jednosměrné cestové návěstidlo[/b] (oranžová šipka na ikoně)
+Funguje jako cestové, ale proti směru jím vlak neprojede. Tak určíš, po které koleji jezdí vlaky jedním směrem, například na dvoukolejce nebo ve smyčce.
+
+[b]Směr:[/b] nové návěstidlo platí jen ve směru, kterým táhneš myší. Z druhé strany ho vlak projede bez zastavení. Dalším kliknutím na postavené návěstidlo ho otočíš, dalším nastavíš oba směry a dalším ho vrátíš. Obousměrná návěstidla na jednokolejné trati nedávej: vlaky jedoucí proti sobě by se mezi nimi zasekly. Na jednokolejce se vlaky míjejí ve výhybnách nebo ve stanicích se dvěma kolejemi.
+
+[b]Stavba:[/b] klikni na rovnou kolej, nebo táhni po trati a návěstidla se postaví na každé 4. políčko. Nejdou na nádraží, výhybku, přejezd ani do depa. Odstraníš je bouráním, kolej zůstane.
+
+[b]Typy z OpenTTD, které tu nejsou:[/b] vjezdové, odjezdové a kombinované (takzvané předvěsti) slouží v OpenTTD k rozdělování vlaků na volná nástupiště. Tady to cestová návěstidla zvládnou sama, vlak si volné nástupiště najde."""
 
 func toggle_lines() -> void:
 	lines_panel.visible = not lines_panel.visible
 	view_panel.visible = false
 	_refresh_lines()
+
+## One small button per stop of the line; its menu sets the orders (full load, no unloading, transfer...).
+func _order_rows(l: Dictionary, li: int) -> Control:
+	var flow := HFlowContainer.new()
+	flow.custom_minimum_size = Vector2(540, 0)
+	for k in l.stops.size():
+		var mb := MenuButton.new(); mb.flat = false
+		var kv: int = k
+		var ot := game.orders_text(l, k)
+		mb.text = "%d. %s%s" % [k + 1, game.stops[l.stops[k]].name, (" [%s]" % ot) if ot != "" else ""]
+		mb.add_theme_font_size_override("font_size", 13)
+		mb.tooltip_text = "Příkazy pro tuto zastávku"
+		var pm := mb.get_popup()
+		pm.hide_on_checkable_item_selection = false
+		for f in Game.ORDER_NAMES:
+			pm.add_check_item(f[1], int(f[0]))
+			pm.set_item_checked(pm.get_item_index(int(f[0])), game.order_at(l, k) & int(f[0]) != 0)
+		pm.id_pressed.connect(func(id):
+			game.set_order(li, kv, id, game.order_at(game.lines[li], kv) & id == 0)
+			Sound.play("click", -10.0)
+			_refresh_lines())
+		flow.add_child(mb)
+	return flow
 
 func _refresh_lines() -> void:
 	for c in lines_box.get_children():
@@ -539,6 +646,7 @@ func _refresh_lines() -> void:
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(lb)
 		var liv := li
+		var ord_rows := _order_rows(l, liv)
 		if l.kind == "train":
 			var tb := Button.new(); tb.text = "+ vlak"
 			tb.pressed.connect(func(): _train_dialog(liv))
@@ -546,6 +654,7 @@ func _refresh_lines() -> void:
 			tr2.pressed.connect(func(): game.remove_bus(liv); _refresh_lines())
 			row.add_child(tb); row.add_child(tr2)
 			lines_box.add_child(row)
+			lines_box.add_child(ord_rows)
 			for tv in l.buses:
 				var tl := Label.new()
 				tl.text = "      %d× %s + %d× %s: %d t, %d km/h, palivo %s" % [tv.n_locos, tv.loco.name, tv.wagons.size(), tv.wagon.name, int(tv.mass_t()), int(tv.speed * 3.6), ("%d %%" % int(100.0 * tv.fuel / maxf(1.0, float(tv.loco.tank) * tv.n_locos))) if tv.loco.fuel != "electric" else "elektřina"]
@@ -561,6 +670,7 @@ func _refresh_lines() -> void:
 		rem.pressed.connect(func(): game.remove_bus(liv); _refresh_lines())
 		row.add_child(buy); row.add_child(rem)
 		lines_box.add_child(row)
+		lines_box.add_child(ord_rows)
 	if not any:
 		var e := Label.new(); e.text = "Zatím žádné linky. Postav zastávky a depo (ikona silnice),\npak zvol novou autobusovou nebo nákladní linku a klikej na zastávky."
 		lines_box.add_child(e)
@@ -594,34 +704,25 @@ func _unhandled_input(e: InputEvent) -> void:
 	if game == null or menu != null:
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
-			KEY_ESCAPE:
-				if tool != Tool.INFO or info_panel.visible or fin_panel.visible or lines_panel.visible or view_panel.visible:
-					set_tool(Tool.INFO); info_panel.visible = false; fin_panel.visible = false; lines_panel.visible = false; view_panel.visible = false
-				else:
-					_open_menu(true)
-			KEY_R: _show_sub("road"); set_tool(Tool.ROAD)
-			KEY_Z: _show_sub("road"); set_tool(Tool.STOP)
-			KEY_T: _show_sub("rail"); set_tool(Tool.RAIL)
-			KEY_N: _show_sub("road"); line_kind = "truck"; set_tool(Tool.LINE)
-			KEY_F: _toggle_fin()
-			KEY_V: view_panel.visible = not view_panel.visible
-			KEY_P: _show_sub("road"); set_tool(Tool.DEPOT)
-			KEY_L: _show_sub("road"); line_kind = "bus"; set_tool(Tool.LINE)
-			KEY_B: set_tool(Tool.BULLDOZE)
-			KEY_K: toggle_lines()
-			KEY_ENTER, KEY_KP_ENTER: _finish_line()
-			KEY_SPACE: game.speed = 0.0 if game.speed > 0.0 else 1.0
+		_key(e)
 	if e is InputEventMouseMotion:
-		hover = _pick_tile(e.position)
-		_update_ghost()
+		var nh := _pick_tile(e.position)
+		if nh != hover:
+			hover = nh
+			_update_ghost()
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var t := _pick_tile(e.position)
 		if e.pressed:
 			_click(t)
-		elif (tool == Tool.ROAD or tool == Tool.RAIL or tool == Tool.STATION) and drag_start.x >= 0:
+		elif (tool == Tool.ROAD or tool == Tool.RAIL or tool == Tool.STATION or tool == Tool.SIGNAL) and drag_start.x >= 0:
 			if t.x >= 0:
-				if tool == Tool.ROAD:
+				if tool == Tool.SIGNAL:
+					if t == drag_start:
+						game.build_signal(t, sig_type)
+					else:
+						var n := game.build_signals(game.world.plan_road(drag_start, t), sig_type)
+						toast("Postaveno návěstidel: %d." % n)
+				elif tool == Tool.ROAD:
 					game.build_road(drag_start, t)
 				elif tool == Tool.STATION:
 					if game.build_station(drag_start, t) >= 0: toast("Nádraží postaveno.")
@@ -630,11 +731,81 @@ func _unhandled_input(e: InputEvent) -> void:
 			drag_start = Vector2i(-1, -1)
 			_update_ghost()
 
+## Keyboard shortcuts as in OpenTTD. Number keys work in the open toolbar (road or rail),
+## A, D and the F keys work everywhere.
+func _key(e: InputEventKey) -> void:
+	var k := e.keycode
+	if e.ctrl_pressed:
+		match k:
+			KEY_1: _toggle_view("labels")
+			KEY_2: _toggle_view("trees")
+			KEY_3, KEY_X: _toggle_view("bld")
+			KEY_S: _screenshot()
+		return
+	if e.shift_pressed:
+		match k:
+			KEY_F1, KEY_F2: toggle_lines()
+			KEY_F5: rig.zoom(0.8)
+			KEY_F6: rig.zoom(1.25)
+			KEY_F7: _pick_cat("rail")
+			KEY_F8: _pick_cat("road")
+			KEY_EQUAL: rig.zoom(0.8)
+		return
+	match k:
+		KEY_ESCAPE:
+			if help_panel != null:
+				help_panel.queue_free(); help_panel = null
+			elif tool != Tool.INFO or info_panel.visible or fin_panel.visible or lines_panel.visible or view_panel.visible:
+				set_tool(Tool.INFO); info_panel.visible = false; fin_panel.visible = false; lines_panel.visible = false; view_panel.visible = false
+			else:
+				_open_menu(true)
+		KEY_DELETE:
+			info_panel.visible = false; fin_panel.visible = false; lines_panel.visible = false; view_panel.visible = false
+			if help_panel != null: help_panel.queue_free(); help_panel = null
+			if train_dlg != null: train_dlg.queue_free(); train_dlg = null
+		KEY_F1, KEY_PAUSE: game.speed = 0.0 if game.speed > 0.0 else 1.0
+		KEY_F2, KEY_F3: _open_menu(true)
+		KEY_F8: _toggle_fin()
+		KEY_A: _show_sub("rail"); set_tool(Tool.RAIL)
+		KEY_D: _show_sub(""); set_tool(Tool.BULLDOZE)
+		KEY_X: _toggle_view("bld")
+		KEY_C, KEY_Z:
+			if hover.x >= 0:
+				rig.look_at_point(game.world.center(hover.x, hover.y))
+				if k == KEY_Z: rig.zoom(0.6)
+		KEY_EQUAL, KEY_KP_ADD: rig.zoom(0.8)
+		KEY_MINUS, KEY_KP_SUBTRACT: rig.zoom(1.25)
+		KEY_ENTER, KEY_KP_ENTER: _finish_line()
+		_:
+			if cur_cat == "rail":
+				match k:
+					KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: set_tool(Tool.RAIL)
+					KEY_6, KEY_R: set_tool(Tool.BULLDOZE)
+					KEY_7: set_tool(Tool.RDEPOT)
+					KEY_9: set_tool(Tool.STATION)
+					KEY_S: set_tool(Tool.SIGNAL)
+			elif cur_cat == "road":
+				match k:
+					KEY_1, KEY_2, KEY_3, KEY_G: set_tool(Tool.ROAD)
+					KEY_4, KEY_R: set_tool(Tool.BULLDOZE)
+					KEY_5: set_tool(Tool.DEPOT)
+					KEY_6, KEY_7: set_tool(Tool.STOP)
+
+func _toggle_view(key: String) -> void:
+	if view_checks.has(key):
+		view_checks[key].button_pressed = not view_checks[key].button_pressed
+
+func _screenshot() -> void:
+	DirAccess.make_dir_recursive_absolute("user://snimky")
+	var fn := "user://snimky/tranzit-%s.png" % Time.get_datetime_string_from_system().replace(":", "-")
+	get_viewport().get_texture().get_image().save_png(fn)
+	toast("Snímek uložen: %s" % ProjectSettings.globalize_path(fn))
+
 func _click(t: Vector2i) -> void:
 	if not game.world.inside(t.x, t.y):
 		return
 	match tool:
-		Tool.ROAD, Tool.RAIL, Tool.STATION:
+		Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL:
 			drag_start = t
 		Tool.RDEPOT:
 			if game.build_rail_depot(t) >= 0:
@@ -707,41 +878,78 @@ func _show_info(t: Vector2i) -> void:
 
 func _update_ghost() -> void:
 	ghost_mesh.clear_surfaces()
-	var tiles: Array = []
-	var ok := true
-	if tool == Tool.RAIL and drag_start.x >= 0 and hover.x >= 0:
-		tiles = game.world.plan_road(drag_start, hover)
-		ok = game.world.rail_path_ok(tiles)
-		lbl_hint.text = "Koleje: %d políček" % tiles.size()
-	elif tool == Tool.ROAD and drag_start.x >= 0 and hover.x >= 0:
-		tiles = game.world.plan_road(drag_start, hover)
-		ok = game.world.road_path_ok(tiles)
-		lbl_hint.text = "Silnice: %d políček, cena %s" % [tiles.size(), Game.fmt_money(game.road_cost(drag_start, hover))]
-	elif tool == Tool.STATION and drag_start.x >= 0 and hover.x >= 0 and (drag_start.x == hover.x or drag_start.y == hover.y):
-		var pp := drag_start
-		while true:
-			tiles.append(pp)
-			if pp == hover: break
-			pp += Vector2i(signi(hover.x - pp.x), signi(hover.y - pp.y))
-	elif tool != Tool.INFO and hover.x >= 0 and game.world.inside(hover.x, hover.y):
-		tiles = [hover]
-	if tiles.is_empty():
+	if game == null or hover.x < 0 or not game.world.inside(hover.x, hover.y):
 		return
-	ghost_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, Mats.get_mat("ghost_ok" if ok else "ghost_bad"))
-	for p in tiles:
-		var x0: float = p.x * World.TS + 0.4; var z0: float = p.y * World.TS + 0.4
-		var x1: float = x0 + World.TS - 0.8; var z1: float = z0 + World.TS - 0.8
-		var q := [Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1)]
-		for k in 4:
-			q[k].y = maxf(game.world.height_at(q[k].x, q[k].z), World.SEA) + 0.35
-		for v in [q[0], q[1], q[2], q[0], q[2], q[3]]:
-			ghost_mesh.surface_add_vertex(v)
-	ghost_mesh.surface_end()
+	var w := game.world
+	var dragging := drag_start.x >= 0
+	var hgt := "výška %d m" % int(round(w.tile_h(hover.x, hover.y)))
+	match tool:
+		Tool.RAIL, Tool.ROAD:
+			var tiles: Array = w.plan_road(drag_start, hover) if dragging else [hover]
+			var ok: bool = w.rail_path_ok(tiles) if tool == Tool.RAIL else w.road_path_ok(tiles)
+			var pv := Preview.new(ghost_mesh, w, not ok)
+			if tool == Tool.RAIL: pv.rail(tiles)
+			else: pv.road(tiles)
+			pv.finish()
+			if dragging:
+				var dh := w.tile_h(hover.x, hover.y) - w.tile_h(drag_start.x, drag_start.y)
+				var cost: int = game.road_cost(drag_start, hover) if tool == Tool.ROAD else int(tiles.size() * Game.RAIL_COST * game.cost_index())
+				var slope := absf(dh) / maxf(tiles.size() * World.TS, 1.0) * 100.0
+				lbl_hint.text = "%s: %d políček, cena nejvýš %s, převýšení %+d m (stoupání %.1f %%)%s" % ["Koleje" if tool == Tool.RAIL else "Silnice", tiles.size(), Game.fmt_money(cost), int(round(dh)), slope, ("  – " + w.rail_error) if not ok and w.rail_error != "" else ""]
+			else:
+				lbl_hint.text = "Táhni levým tlačítkem. Tady: %s." % hgt
+		Tool.STATION:
+			var tiles2: Array = []
+			if dragging and (drag_start.x == hover.x or drag_start.y == hover.y):
+				var pp := drag_start
+				while true:
+					tiles2.append(pp)
+					if pp == hover: break
+					pp += Vector2i(signi(hover.x - pp.x), signi(hover.y - pp.y))
+			elif not dragging:
+				tiles2 = [hover]
+			if tiles2.is_empty(): return
+			var ok2 := true
+			for t in tiles2:
+				var m := w.rail[w.idx(t.x, t.y)]
+				if w.stop[w.idx(t.x, t.y)] >= 0 or w.road[w.idx(t.x, t.y)] != 0 or (m == 0 and not w.can_have_rail(t.x, t.y)): ok2 = false
+			var pv2 := Preview.new(ghost_mesh, w, not ok2)
+			pv2.station(tiles2)
+			pv2.finish()
+			if dragging: lbl_hint.text = "Nádraží: %d políček, %s (i s kolejí)" % [tiles2.size(), Game.fmt_money(int(tiles2.size() * (Game.STATION_COST + Game.RAIL_COST) * game.cost_index()))]
+		Tool.SIGNAL:
+			var tiles3: Array = w.plan_road(drag_start, hover) if dragging else [hover]
+			var pv3 := Preview.new(ghost_mesh, w, false)
+			for i in tiles3.size():
+				if i % 4 != 0 and tiles3.size() > 1: continue
+				var t: Vector2i = tiles3[i]
+				pv3.bad = w.straight_axis(t).is_empty() or w.stop[w.idx(t.x, t.y)] >= 0
+				var fk := -1
+				if tiles3.size() > 1:
+					var j: int = mini(i + 1, tiles3.size() - 1)
+					fk = World.DIRS8.find(tiles3[j] - tiles3[j - 1])
+				pv3.sig(t, sig_type, fk)
+			pv3.finish()
+		Tool.STOP:
+			var pv4 := Preview.new(ghost_mesh, w, w.road[w.idx(hover.x, hover.y)] == 0)
+			pv4.stop(hover); pv4.finish()
+		Tool.DEPOT:
+			var pv5 := Preview.new(ghost_mesh, w, not w.is_free(hover.x, hover.y))
+			pv5.depot(hover); pv5.finish()
+		Tool.RDEPOT:
+			var pv6 := Preview.new(ghost_mesh, w, w.rail[w.idx(hover.x, hover.y)] == 0)
+			pv6.rail_depot(hover); pv6.finish()
+		Tool.BULLDOZE:
+			var pv7 := Preview.new(ghost_mesh, w, true)
+			pv7.demolish(hover); pv7.finish()
 
 func _process(delta: float) -> void:
 	if game == null:
 		return
 	game.focus = rig.target; game.view_dist = rig.dist
+	var cd := rig.cam_distance()
+	sun.directional_shadow_max_distance = maxf([350.0, 550.0, 800.0, 1200.0][Settings.quality], cd + rig.dist * 1.2) if Settings.view_ottd else [350.0, 550.0, 800.0, 1200.0][Settings.quality]
+	env.fog_density = 0.00004 if Settings.view_ottd else 0.00012
 	if toast_time > 0.0:
 		toast_time -= delta
 		if toast_time <= 0.0:

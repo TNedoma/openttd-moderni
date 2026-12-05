@@ -19,6 +19,20 @@ static func _ground_tex(freq: float, floor_v: float) -> NoiseTexture2D:
 	t.color_ramp = g
 	return t
 
+## Height readability: elevation range for the tint and spacing of contour lines.
+static func set_terrain_range(h0: float, h1: float) -> void:
+	var m: ShaderMaterial = get_mat("terrain")
+	m.set_shader_parameter("h_min", h0); m.set_shader_parameter("h_max", h1)
+	var span := maxf(h1 - h0, 1.0)
+	var step := 1.0
+	for s in [1.0, 2.0, 5.0, 10.0, 20.0]:
+		step = s
+		if span / s <= 40.0: break
+	m.set_shader_parameter("minor_step", step)
+
+static func set_terrain_flag(param: String, v: float) -> void:
+	(get_mat("terrain") as ShaderMaterial).set_shader_parameter(param, v)
+
 static func get_mat(name: String) -> Material:
 	if _cache.has(name):
 		return _cache[name]
@@ -35,16 +49,12 @@ static func _std(c: Color, rough := 0.85, metal := 0.0) -> StandardMaterial3D:
 static func _make(name: String) -> Material:
 	match name:
 		"terrain":
-			var m := _std(Color.WHITE, 0.95)
-			m.cull_mode = BaseMaterial3D.CULL_BACK
-			m.vertex_color_use_as_albedo = true
-			m.albedo_texture = _ground_tex(0.012, 0.86)
-			m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(0.011, 0.011, 0.011)
-			m.detail_enabled = true
-			m.detail_albedo = _ground_tex(0.15, 0.8)
-			m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-			m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
-			return m
+			var sm := ShaderMaterial.new()
+			sm.shader = load("res://shaders/terrain.gdshader")
+			sm.set_shader_parameter("tex_big", _ground_tex(0.012, 0.86))
+			sm.set_shader_parameter("tex_detail", _ground_tex(0.15, 0.8))
+			sm.set_shader_parameter("tile", World.TS)
+			return sm
 		"asphalt":
 			var m := _std(Color(0.3, 0.305, 0.32), 0.88)
 			m.albedo_texture = _noise_tex(0.3, 128)
@@ -116,6 +126,22 @@ static func _make(name: String) -> Material:
 			return _std(Color(0.62, 0.64, 0.67), 0.4, 0.6)
 		"stop_roof":
 			return _std(Color(0.15, 0.4, 0.75), 0.5, 0.2)
+		"signal_pole":
+			return _std(Color(0.18, 0.19, 0.2), 0.6, 0.3)
+		"signal_plate":
+			return _std(Color(0.95, 0.95, 0.92), 0.6)
+		"lamp_red", "lamp_green":
+			var lmat := _std(Color(1, 0.12, 0.08) if name == "lamp_red" else Color(0.15, 1, 0.3), 0.4)
+			lmat.emission_enabled = true; lmat.emission = lmat.albedo_color; lmat.emission_energy_multiplier = 3.0
+			return lmat
+		"ghost_prev":
+			var gp := StandardMaterial3D.new()
+			gp.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gp.vertex_color_use_as_albedo = true
+			gp.cull_mode = BaseMaterial3D.CULL_DISABLED
+			gp.roughness = 0.7
+			gp.emission_enabled = true; gp.emission = Color(0.12, 0.12, 0.12)
+			return gp
 		"ghost_ok":
 			var m := _std(Color(0.2, 0.8, 0.3, 0.45), 0.5)
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

@@ -37,6 +37,10 @@ var wagons: Array = []          # per wagon: {"pass": riders array} or {"load": 
 var tile := Vector2i.ZERO
 var heading := -1
 var path_tiles: Array = []
+var tile_end: PackedInt32Array = PackedInt32Array()   # index in pts where each path tile ends
+var res_end := 0                # path_tiles reserved up to this index
+var held_extra: Array = []      # block behind a block signal
+var ext_timer := 0.0
 var pts: PackedVector3Array = PackedVector3Array()
 var seg := 0
 var seg_pos := 0.0
@@ -52,6 +56,7 @@ var stranded := 0.0
 var bought := 0
 var profit_year := 0
 var lost := false
+var loading := false          # waiting at a station for a full load
 var trail: Array = []           # past head positions, newest first
 var cars: Array = []            # MeshInstance3D per vehicle
 var occupied: Array = []
@@ -156,24 +161,76 @@ func _plan() -> void:
 	var goals := _goal_tiles()
 	if goals.has(tile) and not to_depot:
 		_arrive(); return
-	var p := game.world.find_rail_path(tile, goals, _avoid(), heading)
+	var av := _avoid()
+	var p := game.world.find_rail_path(tile, goals, av, heading)
+	var rev := false
 	if p.is_empty() and heading >= 0:
 		# reverse: the locomotive runs round and the train leaves the way it came
-		p = game.world.find_rail_path(tile, goals, _avoid(), World.OPP8[heading])
-		if not p.is_empty(): _reverse()
+		p = game.world.find_rail_path(tile, goals, av, World.OPP8[heading]); rev = not p.is_empty()
+	if p.is_empty() and not game.world.signals.is_empty():
+		# behind signals a train may follow another one on the same track
+		p = game.world.find_rail_path(tile, goals, {}, heading)
+		if p.is_empty() and heading >= 0:
+			p = game.world.find_rail_path(tile, goals, {}, World.OPP8[heading]); rev = not p.is_empty()
+	if not p.is_empty():
+		var save_h := heading
+		if rev: heading = World.OPP8[heading]
+		path_tiles = p; res_end = 0; held_extra = []
+		if not _extend():
+			heading = save_h
+			path_tiles = []; p = []
+		elif rev:
+			heading = save_h; _reverse()
 	if p.is_empty():
 		retry = 1.0; waiting_days += 1.0
 		if to_depot and waiting_days > 3.0:
 			to_depot = false
 		if waiting_days == 15.0:
-			game.message.emit("Vlak linky %s čeká na volnou kolej. Pomůže druhá kolej nebo delší stanice." % line().name)
+			game.message.emit("Vlak linky %s čeká na volnou kolej. Pomůže druhá kolej, výhybna nebo návěstidla." % line().name)
 		return
 	waiting_days = 0.0
 	if not game.headless and position.distance_to(game.focus) < 200.0: game.sfx.emit("horn")
-	path_tiles = p
 	pts = _center_points(p)
 	seg = 0; seg_pos = 0.0
-	_occupy(_car_tiles() + p)
+	_hold()
+
+## Heading of the train when it is on path tile i.
+func _heading_at(i: int) -> int:
+	if i <= 0: return heading
+	return World.DIRS8.find(path_tiles[i] - path_tiles[i - 1])
+
+## Reserve the next section of the path: up to the next signal that faces the train, or to the end.
+func _extend() -> bool:
+	var n := path_tiles.size()
+	if res_end >= n - 1 and n > 0 and not path_tiles.is_empty() and res_end > 0:
+		return true
+	var w := game.world
+	var j := res_end
+	var extra: Array = []
+	while j < n - 1:
+		j += 1
+		var t: Vector2i = path_tiles[j]
+		var h = game.rail_res.get(t)
+		if h != null and h != self:
+			return false
+		if w.signal_stops(t, _heading_at(j)) and j < n - 1:
+			if int(w.signals[t][0]) == World.SIG_BLOCK:
+				# a block signal: the whole block behind it must be empty
+				for bt in w.signal_block(path_tiles[j + 1]):
+					var bh = game.rail_res.get(bt)
+					if bh != null and bh != self:
+						return false
+					extra.append(bt)
+			break
+	res_end = j
+	held_extra = extra
+	return true
+
+func _hold() -> void:
+	var ahead: Array = []
+	var idx := path_tiles.find(tile)
+	if idx >= 0 and not path_tiles.is_empty(): ahead = path_tiles.slice(idx, maxi(idx, res_end) + 1)
+	_occupy(_car_tiles() + ahead + held_extra)
 
 func _reverse() -> void:
 	if trail.size() > 1:
@@ -186,6 +243,7 @@ func _reverse() -> void:
 
 func _center_points(p: Array) -> PackedVector3Array:
 	var out := PackedVector3Array()
+	var ends := PackedInt32Array()
 	var TS := World.TS
 	for i in p.size():
 		var t: Vector2i = p[i]
@@ -201,6 +259,8 @@ func _center_points(p: Array) -> PackedVector3Array:
 		for k in range(1, n + 1):
 			var s := float(k) / n
 			out.append(a.lerp(c, s).lerp(c.lerp(b, s), s) if n > 1 else a.lerp(b, s))
+		ends.append(out.size() - 1)
+	tile_end = ends
 	for i in out.size():
 		out[i].y = game.world.height_at(out[i].x, out[i].z) + 0.55
 	return out
@@ -238,9 +298,13 @@ func _car_tiles() -> Array:
 		d += 5.0
 	return out
 
+func _stop_pt() -> int:
+	if tile_end.is_empty() or res_end >= tile_end.size(): return pts.size() - 1
+	return mini(tile_end[res_end], pts.size() - 1)
+
 func _remaining_dist() -> float:
 	var d := -seg_pos
-	for i in range(seg, pts.size() - 1):
+	for i in range(seg, _stop_pt()):
 		d += pts[i].distance_to(pts[i + 1])
 	return maxf(d, 0.0)
 
@@ -263,6 +327,20 @@ func advance(dt: float) -> void:
 		_plan(); return
 	var rem := _remaining_dist()
 	var b := braking()
+	if res_end < path_tiles.size() - 1:
+		ext_timer -= dt
+		if ext_timer <= 0.0 and rem < speed * speed / (2.0 * b) + 25.0:
+			ext_timer = 0.3
+			if _extend():
+				_hold(); rem = _remaining_dist()
+		if rem < 0.3 and speed < 0.7:
+			speed = 0.0
+			waiting_days += dt
+			if waiting_days >= 20.0 and not lost:
+				lost = true
+				game.message.emit("Vlak linky %s stojí před návěstidlem déle než 20 dní." % line().name)
+			_place_cars()
+			return
 	var grade := 0.0
 	if seg < pts.size() - 1:
 		var sv: Vector3 = pts[seg + 1] - pts[seg]
@@ -282,7 +360,9 @@ func advance(dt: float) -> void:
 		if fuel < 0.15 * float(loco.tank) * n_locos: need_fuel = true
 	else:
 		game.charge(int(fuel_per_m() * dist * float(loco.fprice) * game.cost_index() + game.rng.randf()), "running")
-	while dist > 0.0 and seg < pts.size() - 1:
+	lost = false
+	var lim := _stop_pt()
+	while dist > 0.0 and seg < lim:
 		var L := pts[seg].distance_to(pts[seg + 1])
 		var left := L - seg_pos
 		if dist < left:
@@ -300,15 +380,13 @@ func advance(dt: float) -> void:
 		var k := World.DIRS8.find(nt - tile)
 		if k >= 0: heading = k
 		tile = nt
-		var ahead: Array = []
-		var idx := path_tiles.find(tile)
-		if idx >= 0: ahead = path_tiles.slice(idx)
-		_occupy(_car_tiles() + ahead)
+		_hold()
 	_place_cars()
 	if done:
 		speed = 0.0
 		pts = PackedVector3Array()
 		tile = path_tiles[path_tiles.size() - 1]
+		held_extra = []
 		_occupy(_car_tiles())
 		_arrive()
 
@@ -338,40 +416,58 @@ func _arrive() -> void:
 		return
 	var l := line()
 	if l.stops.is_empty(): return
-	var si: int = l.stops[target % l.stops.size()]
+	var k: int = target % l.stops.size()
+	var si: int = l.stops[k]
 	var s: Dictionary = game.stops[si]
+	var ord: int = game.order_at(l, k)
+	var can_load := not (ord & (Game.ORD_NO_LOAD | Game.ORD_TRANSFER))
 	var moved := 0
 	for w in wagons:
+		var n := 0
+		for r in w.pass: n += int(r[0])
+		if not loading:
+			if ord & Game.ORD_TRANSFER:
+				for r in w.pass:
+					profit_year += game.transfer_cargo(si, "pass", int(r[0]), r[1], int(r[2]))
+				moved += n; w.pass = []; n = 0
+				if not w.load.is_empty():
+					profit_year += game.transfer_cargo(si, w.load[0], int(w.load[1]), w.load[2], int(w.load[3]))
+					moved += int(w.load[1]); w.load = []
+			elif not (ord & Game.ORD_NO_UNLOAD):
+				if n > 0:
+					profit_year += game.deliver(si, w.pass); moved += n
+					w.pass = []; n = 0
+				if not w.load.is_empty():
+					var inc := game.deliver_cargo(si, w.load)
+					if inc >= 0:
+						profit_year += inc; moved += int(w.load[1]); w.load = []
+		if not can_load:
+			continue
 		if wagon.cargo[0] == "pass":
-			var n := 0
-			for r in w.pass: n += int(r[0])
-			if n > 0:
-				profit_year += game.deliver(si, w.pass); moved += n
-				w.pass = []
-			var take := mini(int(wagon.cap), int(s.waiting))
+			var take := mini(int(wagon.cap) - n, int(s.waiting))
 			if take > 0:
 				s.waiting -= take; moved += take
 				w.pass.append([take, s.tile, game.abs_day()])
+		elif w.load.is_empty():
+			for c in wagon.cargo:
+				var have := int(s.cargo.get(c, 0))
+				if have <= 0 or not game.line_wants(l, k, c): continue
+				var take2 := mini(int(wagon.cap), have)
+				s.cargo[c] = have - take2; moved += take2
+				w.load = [c, take2, s.tile, game.abs_day()]
+				break
 		else:
-			if not w.load.is_empty():
-				var inc := game.deliver_cargo(si, w.load)
-				if inc >= 0:
-					profit_year += inc; moved += int(w.load[1]); w.load = []
-			if w.load.is_empty():
-				for c in wagon.cargo:
-					var have := int(s.cargo.get(c, 0))
-					if have <= 0: continue
-					var wanted := false
-					for other in l.stops:
-						if other != si and Industry.accepts(game, other, c) != -1: wanted = true
-					if not wanted: continue
-					var take2 := mini(int(wagon.cap), have)
-					s.cargo[c] = have - take2; moved += take2
-					w.load = [c, take2, s.tile, game.abs_day()]
-					break
+			var more := mini(int(wagon.cap) - int(w.load[1]), int(s.cargo.get(w.load[0], 0)))
+			if more > 0:
+				s.cargo[w.load[0]] = int(s.cargo[w.load[0]]) - more
+				w.load[1] = int(w.load[1]) + more; moved += more
 	s.served_days = 0
 	# loading takes the same time in every era: people do not move any faster
 	dwell = 2.0 + moved / 150.0
+	if can_load and ord & Game.ORD_FULL and load_fraction() < 0.999:
+		loading = true
+		return
+	loading = false
 	target = (target + 1) % l.stops.size()
 	if need_fuel:
 		for dp in game.depots:

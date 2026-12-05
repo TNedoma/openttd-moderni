@@ -247,6 +247,46 @@ func _test_trains(g: Game) -> void:
 			g.step(0.05)
 			if bus.fuel > tank * 0.9: break
 		check(bus.fuel > tank * 0.5, "road vehicle refuelled at a depot")
+	# orders: no loading anywhere -> the train runs empty
+	var tl: Dictionary = g.lines[tr.line_index]
+	for k in tl.stops.size(): g.set_order(tr.line_index, k, Game.ORD_NO_LOAD, true)
+	for i in 5000: g.step(0.05)
+	var carried := 0
+	for wg in tr.wagons:
+		for r in wg.pass: carried += int(r[0])
+	check(carried == 0, "order 'nenakládat': train runs empty")
+	for k in tl.stops.size(): g.set_order(tr.line_index, k, Game.ORD_NO_LOAD, false)
+	# full load: the train waits at the first station until it is full
+	g.set_order(tr.line_index, 0, Game.ORD_FULL, true)
+	var left_full := -1.0; var prev_t := tr.target
+	for i in 12000:
+		g.step(0.05)
+		if prev_t == 0 and tr.target == 1 % tl.stops.size() and left_full < 0.0: left_full = tr.load_fraction()
+		prev_t = tr.target
+	check(left_full >= 0.99, "order 'plně naložit': train left the first station full (%d %%)" % int(left_full * 100))
+	g.set_order(tr.line_index, 0, Game.ORD_FULL, false)
+	tr.loading = false
+	# transfer: passengers are left at the second station and the train is paid for its part
+	g.set_order(tr.line_index, 1, Game.ORD_TRANSFER, true)
+	var s2: Dictionary = g.stops[tl.stops[1]]
+	var dt0 := g.delivered_total; var w_max := 0
+	for i in 6000:
+		g.step(0.05); w_max = maxi(w_max, int(s2.waiting))
+	check(w_max > 0 and g.order_at(tl, 1) == Game.ORD_TRANSFER, "order 'překládka': passengers left at %s (%d waiting)" % [s2.name, w_max])
+	g.set_order(tr.line_index, 1, Game.ORD_TRANSFER, false)
+	# signals: one-direction path signals along the line; the train reserves only up to the next one
+	var placed := 0
+	for i in range(6, route.size() - 6, 6):
+		var fwd := World.DIRS8.find(route[i + 1] - route[i])
+		if not g.world.straight_axis(route[i]).is_empty() and g.build_signal(route[i], World.SIG_PATH, fwd, true):
+			if g.world.straight_axis(route[i]).size() == 2:
+				g.world.signals[route[i]] = [World.SIG_PATH, World.BITS8[fwd]]
+			placed += 1
+	var d1 := g.delivered_total; var partial := false
+	for i in 9000:
+		g.step(0.05)
+		if tr.path_tiles.size() > 4 and tr.res_end < tr.path_tiles.size() - 1: partial = true
+	check(placed > 0 and partial and g.delivered_total > d1, "signals (%d): train reserves section by section and still delivers" % placed)
 	g.add_train(tr.line_index, lm, 2, Train.WAGONS[2], 5)     # a second train stays for the save test
 	# accident: rating falls, insurance and loans get more expensive
 	var r0 := g.rating; var ins0 := g.insurance_factor(); var lr0 := g.loan_rate(); var nt := g.trains.size()
@@ -375,6 +415,12 @@ func run(main) -> void:
 		done = true
 	check(done, "truck line between industries works")
 	_test_trains(g)
+	# a station on bare land brings its own track
+	var site := _station_site(g, g.towns[g.towns.size() - 1].center, 3)
+	if not site.is_empty():
+		var sid := g.build_station(site[0], site[2])
+		var mm: int = g.world.rail[g.world.idx(site[1].x, site[1].y)]
+		check(sid >= 0 and mm == (World.DIR_E | World.DIR_W), "station built without track lays its own rails")
 	# accounting: profit is taxed at 21 % of the base rounded down to thousands
 	g.ledger = {"income": 5000900, "running": 1000000, "maintenance": 500000, "infra": 0, "vehicles": 0, "other": 0, "tax": 0}
 	g.assets = [[1000000, g.year, 5], [3000000, g.year, 30]]

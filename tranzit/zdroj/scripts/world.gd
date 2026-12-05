@@ -29,6 +29,12 @@ var stop := PackedInt32Array()          # stop index or -1
 var depot := PackedInt32Array()         # depot index or -1
 var industry := PackedInt32Array()      # industry index or -1
 var buildings: Array = []               # Dictionary per building
+## Rail signals: tile -> [type, dirs]. type 0 block, 1 path, 2 one-way path.
+## dirs is a mask of BITS8: the signal applies to trains travelling in those headings.
+var signals := {}
+const SIG_BLOCK := 0
+const SIG_PATH := 1
+const SIG_ONEWAY := 2
 var dirty_chunks := {}                  # Vector2i -> true
 var rng := RandomNumberGenerator.new()
 var forest := FastNoiseLite.new()
@@ -223,6 +229,16 @@ func build_road_path(path: Array) -> int:
 			connect_tiles(path[i - 1], p)
 		elif path.size() == 1:
 			mark_dirty(p.x, p.y)
+	# join loose track ends that point at the new track (for example the end of a platform)
+	for e in ([path[0], path[path.size() - 1]] if not path.is_empty() else []):
+		for k in 8:
+			var n: Vector2i = e + DIRS8[k]
+			if not inside(n.x, n.y) or path.has(n): continue
+			var nm := rail[idx(n.x, n.y)]
+			if nm & BITS8[OPP8[k]] and (rail[idx(e.x, e.y)] & BITS8[k]) == 0 and rail_arm_ok(rail[idx(e.x, e.y)], k):
+				if k >= 4 and not diagonal_clear(e, n): continue
+				rail[idx(e.x, e.y)] |= BITS8[k]
+				mark_dirty(e.x, e.y)
 	return added
 
 func remove_road(x: int, z: int) -> bool:
@@ -382,8 +398,41 @@ func remove_rail(x: int, z: int) -> bool:
 			rail[idx(n.x, n.y)] &= ~BITS8[OPP8[k]]
 			mark_dirty(n.x, n.y)
 	rail[idx(x, z)] = 0
+	signals.erase(Vector2i(x, z))
 	mark_dirty(x, z)
 	return true
+
+## The two headings of a straight piece of track, or [] when the tile is not straight track.
+func straight_axis(t: Vector2i) -> Array:
+	if not inside(t.x, t.y): return []
+	var m := rail[idx(t.x, t.y)]
+	for k in 4:
+		var a: int = [0, 1, 4, 5][k]
+		if m == (BITS8[a] | BITS8[OPP8[a]]):
+			return [a, OPP8[a]]
+	return []
+
+## Does a signal on tile t stop a train that travels with heading k?
+func signal_stops(t: Vector2i, k: int) -> bool:
+	if not signals.has(t) or k < 0: return false
+	return (int(signals[t][1]) & BITS8[k]) != 0
+
+## The block behind a block signal: track reachable from tile t without passing another signal.
+func signal_block(t: Vector2i, limit := 400) -> Array:
+	var out: Array = []
+	var seen := {t: true}
+	var todo: Array = [t]
+	while not todo.is_empty() and out.size() < limit:
+		var c: Vector2i = todo.pop_back()
+		out.append(c)
+		if signals.has(c) and c != t: continue
+		var m := rail[idx(c.x, c.y)]
+		for k in 8:
+			if m & BITS8[k]:
+				var n: Vector2i = c + DIRS8[k]
+				if inside(n.x, n.y) and not seen.has(n) and rail[idx(n.x, n.y)] != 0:
+					seen[n] = true; todo.append(n)
+	return out
 
 # ------------------------------------------------------------------ scenery
 
@@ -434,6 +483,8 @@ func find_rail_path(a: Vector2i, goals: Dictionary, avoid: Dictionary = {}, head
 					continue
 			var nt: Vector2i = ct + DIRS8[k2]
 			if not inside(nt.x, nt.y) or avoid.has(nt):
+				continue
+			if signals.has(nt) and int(signals[nt][0]) == SIG_ONEWAY and (int(signals[nt][1]) & BITS8[k2]) == 0:
 				continue
 			var nk := [nt, k2]
 			if closed.has(nk):

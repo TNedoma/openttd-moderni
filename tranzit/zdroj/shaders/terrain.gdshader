@@ -1,0 +1,59 @@
+shader_type spatial;
+// Terrain: vertex colour x two noise textures (as before), plus everything that makes height readable:
+// a gentle elevation tint, slope shading, contour lines and a tile grid while building.
+
+uniform sampler2D tex_big : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_detail : source_color, filter_linear_mipmap, repeat_enable;
+uniform float h_min = 0.0;
+uniform float h_max = 40.0;
+uniform float tint = 1.0;          // elevation tint strength
+uniform float contours = 1.0;      // 0 = off
+uniform float minor_step = 2.0;    // metres between thin contour lines
+uniform float grid = 0.0;          // 1 = tile grid visible
+uniform float tile = 10.0;
+
+varying vec3 wpos;
+varying vec3 wnrm;
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+vec3 tri(sampler2D t, vec3 p, vec3 n, float s) {
+	vec3 b = pow(abs(n), vec3(4.0));
+	b /= (b.x + b.y + b.z);
+	return texture(t, p.zy * s).rgb * b.x + texture(t, p.xz * s).rgb * b.y + texture(t, p.xy * s).rgb * b.z;
+}
+
+// Anti-aliased line every step_ units; fades away when lines would be closer than a few pixels.
+float line_at(float v, float step_, float width_px) {
+	float f = abs(fract(v / step_ + 0.5) - 0.5) * step_;
+	float fw = max(fwidth(v), 1e-4);
+	float dense = 1.0 - smoothstep(0.12, 0.3, fw / step_);
+	return (1.0 - smoothstep(0.0, fw * width_px, f)) * dense;
+}
+
+void fragment() {
+	vec3 c = COLOR.rgb * tri(tex_big, wpos, wnrm, 0.011) * (tri(tex_detail, wpos, wnrm, 0.15) * 1.15);
+	float dist = length(wpos - CAMERA_POSITION_WORLD);
+	// elevation tint: valleys a touch darker and greener, hill tops lighter and warmer
+	float t = clamp((wpos.y - h_min) / max(h_max - h_min, 1.0), 0.0, 1.0);
+	c *= mix(vec3(1.0), mix(vec3(0.80, 0.90, 0.80), vec3(1.16, 1.08, 0.94), t), 0.55 * tint);
+	// steeper ground darker, so slopes read even under flat light
+	float slope = 1.0 - clamp(wnrm.y, 0.0, 1.0);
+	c *= 1.0 - clamp(slope * 2.2, 0.0, 0.32) * tint;
+	if (contours > 0.5 && wpos.y > -0.5) {
+		float fade = 1.0;
+		float minor = line_at(wpos.y, minor_step, 1.1);
+		float major = line_at(wpos.y, minor_step * 5.0, 1.7);
+		c = mix(c, vec3(0.30, 0.22, 0.12), (minor * 0.32 + major * 0.55) * fade);
+	}
+	if (grid > 0.5) {
+		float fade_g = 1.0;
+		float g = max(line_at(wpos.x, tile, 1.0), line_at(wpos.z, tile, 1.0));
+		c = mix(c, vec3(0.08, 0.08, 0.08), g * 0.45 * fade_g);
+	}
+	ALBEDO = c;
+	ROUGHNESS = 0.95;
+}
