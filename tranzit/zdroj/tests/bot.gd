@@ -320,6 +320,42 @@ func _test_metro(g: Game) -> void:
 	check(v.layer == "metro" and not v.lost and v.profit_year + v.profit_last > 0, "metro train runs underground and earns (%s)" % Game.fmt_money(v.profit_year + v.profit_last))
 	check(int(g.stops[s2].catchment) > 0, "metro station has a catchment (%d people)" % int(g.stops[s2].catchment))
 
+func _test_blueprint(g: Game) -> void:
+	g.money += 50000000
+	var w := g.world
+	# find flat free land twice: a source square and a target square
+	var spots: Array = []
+	for z in range(4, World.NZ - 12, 5):
+		for x in range(4, World.NX - 12, 5):
+			var ok := true
+			for dz in 8:
+				for dx in 8:
+					if not w.can_build_lot(x + dx, z + dz) or w.tile_max(x + dx, z + dz) - w.tile_min(x + dx, z + dz) > 1.5: ok = false
+			if ok and (spots.is_empty() or (Vector2(spots[0]) - Vector2(x, z)).length() > 12.0): spots.append(Vector2i(x, z))
+			if spots.size() == 2: break
+		if spots.size() == 2: break
+	if spots.size() < 2:
+		print("TEST SKIP no flat land for blueprint"); return
+	var o: Vector2i = spots[0]
+	g.build_rail(o + Vector2i(0, 1), o + Vector2i(6, 1)); g.build_rail(o + Vector2i(3, 1), o + Vector2i(6, 4))
+	g.build_road(o + Vector2i(0, 6), o + Vector2i(6, 6))
+	g.build_signal(o + Vector2i(1, 1), 1)
+	var bp := Blueprint.copy(g, o, o + Vector2i(7, 7))
+	check(bp.runs.size() >= 3 and bp.signals.size() == 1, "blueprint copied: %d runs, %d signal" % [bp.runs.size(), bp.signals.size()])
+	var rot := Blueprint.rotated(bp)
+	var t: Vector2i = spots[1]
+	Blueprint.paste(g, rot, t)
+	var rails := 0; var roads := 0; var sigs := 0
+	for dz in 8:
+		for dx in 8:
+			var q := t + Vector2i(dx, dz)
+			if w.rail[w.idx(q.x, q.y)] != 0: rails += 1
+			if w.road[w.idx(q.x, q.y)] != 0: roads += 1
+			if w.signals.has(q): sigs += 1
+	check(rails == 10 and roads == 7 and sigs == 1, "blueprint pasted rotated: %d rail tiles, %d road tiles, %d signal" % [rails, roads, sigs])
+	var back := Blueprint.rotated(Blueprint.rotated(Blueprint.rotated(rot)))
+	check(back.w == bp.w and back.runs.size() == bp.runs.size(), "four quarter turns give the same blueprint")
+
 func _airport_site(g: Game, c: Vector2i, kind: int) -> Vector2i:
 	var w := g.world
 	for r in range(6, 70, 2):
@@ -899,6 +935,7 @@ func run(main) -> void:
 	_test_air(g)
 	_test_towns(g)
 	_test_growth(g)
+	_test_blueprint(g)
 	_test_metro(g)
 	_test_company(g)
 	_test_rivals(g)
@@ -920,6 +957,10 @@ func run(main) -> void:
 		Windows.news(main); Windows.cheats(main); Windows.league(main)
 		main._towns_window(); main._industry_window(); main._subsidy_window()
 		main._close_win()
+		for tl in [main.Tool.COPY, main.Tool.PASTE, main.Tool.METRO, main.Tool.INFO]: main.set_tool(tl)
+		for cat in ["metro", "firm", "land", "select"]: main._pick_cat(cat)
+		for mm in Minimap.MODES:
+			main.minimap.set_mode(mm[0]); main.minimap._rows(World.NZ); main.minimap._finish()
 		check(true, "company windows open")
 	# a station on bare land brings its own track
 	var site := _station_site(g, g.towns[g.towns.size() - 1].center, 3)

@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.18)
+TRANZIT – 3D dopravní hra (verze 0.19)
 ====================================================
 
 SPUŠTĚNÍ
@@ -242,6 +242,14 @@ NOVÉ VE VERZI 0.18
 - Tunel nebo stanici metra zrušíš dynamitem při zapnutém pohledu do podzemí.
 - Oprava: velké město pohltí vesnici, až když se zástavba opravdu dotkne.
   Dřív se města slučovala moc brzy a na dálku.
+
+NOVÉ VE VERZI 0.19
+- Kopírování staveb (Ctrl+C, Ctrl+V, nebo v nabídce Úpravy krajiny). Táhni plochu:
+  zkopírují se silnice i s typem, koleje i s trolejí, tramvajové tratě a návěstidla.
+  Při vkládání vidíš náhled, R otáčí o čtvrt kruhu, klik postaví. Platíš běžnou cenu.
+- Mapa světa (M, nebo v nabídce Firma). Čtyři režimy: Terén, Doprava (silnice, koleje,
+  tramvaje, metro, vozidla), Města a Firmy (stanice a vozidla v barvě firmy).
+  Klikem nebo tažením po mapě přesuneš pohled.
 
 CO ZATÍM CHYBÍ (další verze)
 Podzemní metro, počítačoví protihráči, úplatky samosprávě, kopírování staveb,
