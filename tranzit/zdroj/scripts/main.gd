@@ -60,6 +60,10 @@ func _ready() -> void:
 		_shot()
 	else:
 		Updater.check(self)
+		var ut := Timer.new()
+		ut.wait_time = 3600.0; ut.autostart = true
+		ut.timeout.connect(func(): Updater.check(self))
+		add_child(ut)
 
 func _shot() -> void:
 	# demo network for screenshots
@@ -149,7 +153,7 @@ func _build_ui() -> void:
 	ui.add_child(root)
 	# top bar
 	var top := PanelContainer.new(); top.add_theme_stylebox_override("panel", _panel_style())
-	top.set_anchors_preset(Control.PRESET_CENTER_TOP); top.position = Vector2(-420, 8); top.custom_minimum_size = Vector2(840, 0)
+	top.set_anchors_preset(Control.PRESET_CENTER_TOP); top.position = Vector2(-520, 8); top.custom_minimum_size = Vector2(1040, 0)
 	root.add_child(top)
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 22); top.add_child(hb)
 	lbl_money = Label.new(); lbl_date = Label.new(); lbl_pop = Label.new()
@@ -161,6 +165,10 @@ func _build_ui() -> void:
 		var v: float = s[1]
 		b.pressed.connect(func(): game.speed = v)
 		hb.add_child(b)
+	var ub := Button.new(); ub.text = "Vyhledat aktualizaci"
+	ub.tooltip_text = "Verze %s. Hra se sama ptá při spuštění a pak každou hodinu." % Updater.version()
+	ub.pressed.connect(func(): toast("Hledám aktualizaci..."); Updater.check(self, true))
+	hb.add_child(ub)
 	# bottom toolbar
 	var bot := PanelContainer.new(); bot.add_theme_stylebox_override("panel", _panel_style())
 	bot.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); bot.position = Vector2(-430, -64)
