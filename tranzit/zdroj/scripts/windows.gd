@@ -3,7 +3,7 @@ extends RefCounted
 ## Company windows after OpenTTD: vehicle list, vehicle detail, graphs, news history, cheats.
 ## Every function takes the main node (it owns the window frame and the game).
 
-const KINDS := [["", "Vše"], ["bus", "Autobusy"], ["truck", "Nákladní auta"], ["tram", "Tramvaje"], ["train", "Vlaky"], ["ship", "Lodě"], ["air", "Letadla"]]
+const KINDS := [["", "Vše"], ["bus", "Autobusy"], ["truck", "Nákladní auta"], ["tram", "Tramvaje"], ["metro", "Metro"], ["train", "Vlaky"], ["ship", "Lodě"], ["air", "Letadla"]]
 const GRAPHS := [["money", "Peníze na účtu"], ["income", "Tržby za měsíc"], ["value", "Hodnota firmy"], ["pass", "Cestující za měsíc"], ["rating", "Hodnocení na burze"], ["fleet", "Počet vozidel"]]
 
 static func _label(text: String, size := 15, col := Color(1, 1, 1)) -> Label:

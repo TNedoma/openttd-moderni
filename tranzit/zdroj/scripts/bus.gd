@@ -39,6 +39,7 @@ var pt_lim := PackedFloat32Array()
 func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> void:
 	game = g; line_index = li; model = m; tile = start
 	if str(m.get("kind", "")) == "tram": layer = "tram"
+	if str(m.get("kind", "")) == "metro": layer = "metro"
 	mesh_node = MeshInstance3D.new()
 	mesh_node.mesh = Vehicles.mesh(m.mesh, colour)
 	mesh_node.scale = Vector3.ONE * float(m.get("scale", 1.0))
@@ -86,6 +87,9 @@ func _plan() -> void:
 		if not Fleet.skip_stop(game, l, target, load_fraction()): break
 		target = (target + 1) % l.stops.size()
 	var goal: Vector2i = game.stops[l.stops[target]].tile
+	if to_depot and layer == "metro":
+		# metro trains are serviced in the tunnels behind the terminus
+		Fleet.service(game, self); to_depot = false; need_fuel = false
 	if to_depot:
 		# nearest road depot that can be reached
 		var bestp: Array = []
@@ -129,7 +133,7 @@ func _lane_points(p: Array) -> PackedVector3Array:
 	var TS := World.TS
 	for i in p.size():
 		var t: Vector2i = p[i]
-		var tlim: float = 999.0 if layer == "tram" else w.road_speed(t, Ways.is_urban(w, t.x, t.y))
+		var tlim: float = 999.0 if layer != "road" else w.road_speed(t, Ways.is_urban(w, t.x, t.y))
 		while lim.size() < out.size(): lim.append(tlim)
 		var c := Vector3((t.x + 0.5) * TS, 0, (t.y + 0.5) * TS)
 		var din: Vector2i
@@ -206,7 +210,7 @@ func advance(dt: float) -> void:
 	if ci >= 0 and ci + 1 < path_tiles.size():
 		var nt: Vector2i = path_tiles[ci + 1]
 		var wi := game.world.idx(nt.x, nt.y)
-		if game.world.rail[wi] != 0 and (game.world.road[wi] != 0 or game.world.tram[wi] != 0) and game.crossing_closed(nt) and seg_pos >= 0.0:
+		if layer != "metro" and game.world.rail[wi] != 0 and (game.world.road[wi] != 0 or game.world.tram[wi] != 0) and game.crossing_closed(nt) and seg_pos >= 0.0:
 			var to_edge := position.distance_to(Vector3((tile.x + 0.5) * World.TS, position.y, (tile.y + 0.5) * World.TS))
 			if to_edge > 2.0 or ci == 0:
 				return

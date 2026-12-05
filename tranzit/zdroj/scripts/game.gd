@@ -46,6 +46,11 @@ const BUS_MODELS := [
 	{"name": "Patrový dálkový autobus", "kind": "bus", "from": 2005, "to": 9999, "cap": 80, "speed": 100.0, "price": 950000, "run": 46000, "mesh": "icbus2", "fuel": [500, 0.33]},
 	{"name": "Koňka", "kind": "tram", "from": 1800, "to": 1925, "cap": 30, "speed": 12.0, "price": 40000, "run": 9000, "mesh": "tram_horse", "fuel": [0, 0]},
 	{"name": "Elektrická tramvaj", "kind": "tram", "from": 1897, "to": 1965, "cap": 45, "speed": 35.0, "price": 160000, "run": 16000, "mesh": "tram_old", "fuel": [0, 0]},
+	{"name": "Podzemní dráha 1900", "kind": "metro", "from": 1900, "to": 1955, "cap": 240, "speed": 45.0, "price": 2600000, "run": 110000, "mesh": "tram_old", "fuel": [0, 0], "scale": 1.5},
+	{"name": "Metro Ečs", "kind": "metro", "from": 1950, "to": 1995, "cap": 520, "speed": 80.0, "price": 6500000, "run": 180000, "mesh": "tram_old", "fuel": [0, 0], "scale": 1.8},
+	{"name": "Metro 81-71", "kind": "metro", "from": 1978, "to": 2025, "cap": 760, "speed": 80.0, "price": 9500000, "run": 210000, "mesh": "tram_modern", "fuel": [0, 0], "scale": 1.8},
+	{"name": "Metro M1", "kind": "metro", "from": 2000, "to": 9999, "cap": 1000, "speed": 90.0, "price": 16000000, "run": 240000, "mesh": "tram_modern", "fuel": [0, 0], "scale": 1.9},
+	{"name": "Automatické metro bez řidiče", "kind": "metro", "from": 2032, "to": 9999, "cap": 1100, "speed": 100.0, "price": 21000000, "run": 170000, "mesh": "tram_modern", "fuel": [0, 0], "scale": 1.9},
 	{"name": "Tatra T3", "kind": "tram", "from": 1962, "to": 2020, "cap": 110, "speed": 55.0, "price": 420000, "run": 26000, "mesh": "tram_old", "fuel": [0, 0]},
 	{"name": "Škoda 15T", "kind": "tram", "from": 2009, "to": 9999, "cap": 220, "speed": 60.0, "price": 1400000, "run": 38000, "mesh": "tram_modern", "fuel": [0, 0]},
 	{"name": "Parník", "kind": "ship", "from": 1800, "to": 1960, "cap": 120, "speed": 18.0, "price": 1200000, "run": 90000, "mesh": "ship_ferry", "scale": 0.35, "fuel": [0, 0]},
@@ -1383,6 +1388,136 @@ func convert_road(a: Vector2i, b: Vector2i, rtype: int) -> int:
 	return tiles.size()
 
 const TRAM_COST := 7000
+## A kilometre of metro costs about 18 times more than a kilometre of tram track; a station is a huge building site.
+const METRO_COST := 126000
+const METRO_STATION_COST := 2500000
+var metro_view := false
+var metro_node: MeshInstance3D
+
+func build_metro(a: Vector2i, b: Vector2i) -> bool:
+	if year < 1900:
+		message.emit("Metro se staví až od roku 1900."); return false
+	var path := world.plan_road(a, b)
+	var cost := 0.0
+	var newt := 0
+	for p in path:
+		if not world.inside(p.x, p.y):
+			message.emit("Metro nejde vést mimo mapu."); return false
+		if world.metro[world.idx(p.x, p.y)] == 0:
+			newt += 1
+			cost += METRO_COST * (1.6 if world.is_water(p.x, p.y) else 1.0)
+	if not spend(int(cost * cost_index())): return false
+	player_tiles += newt * 3
+	world.build_metro_path(path)
+	refresh_metro()
+	return true
+
+func build_metro_station(t: Vector2i) -> int:
+	if not world.inside(t.x, t.y): return -1
+	if world.mstop.has(t): return world.mstop[t]
+	var m: int = world.metro[world.idx(t.x, t.y)]
+	var straight := false
+	for k in 8:
+		if m == (World.BITS8[k] | World.BITS8[World.OPP8[k]]) or m == World.BITS8[k]: straight = true
+	if m == 0 or not straight:
+		message.emit("Stanice metra patří na rovný úsek tunelu nebo na jeho konec."); return -1
+	if world.is_water(t.x, t.y):
+		message.emit("Stanice metra nemůže být pod vodou. Nemá kde vyjít na povrch."); return -1
+	if not spend(int(METRO_STATION_COST * cost_index())): return -1
+	var ti := town_of(t)
+	var si := stops.size()
+	var s := {"tile": t, "waiting": 0, "name": "%s, metro %d" % [towns[ti].name if ti >= 0 else "Stanice", si + 1], "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0, "skind": "metro", "metro": true}
+	stops.append(s)
+	world.mstop[t] = si
+	_make_metro_node(si)
+	_update_acceptance(si)
+	refresh_metro()
+	return si
+
+func _make_metro_node(si: int) -> void:
+	if headless: return
+	var s: Dictionary = stops[si]
+	var root := Node3D.new()
+	root.position = world.center(s.tile.x, s.tile.y)
+	var pole := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(0.5, 7.0, 0.5); pole.mesh = bm; pole.position = Vector3(3.6, 3.5, 3.6)
+	var pm := StandardMaterial3D.new(); pm.albedo_color = Color(0.25, 0.25, 0.28); pole.material_override = pm
+	root.add_child(pole)
+	var sign := Label3D.new(); sign.text = "M"; sign.font_size = 150; sign.pixel_size = 0.03; sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.modulate = Color(1, 1, 1); sign.outline_modulate = Color(0.75, 0.1, 0.1); sign.outline_size = 40; sign.position = Vector3(3.6, 8.6, 3.6)
+	root.add_child(sign)
+	var lb := Label3D.new(); lb.text = s.name; lb.font_size = 44; lb.pixel_size = 0.03; lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED; lb.no_depth_test = true
+	lb.position = Vector3(0, 12.0, 0); lb.outline_size = 10
+	root.add_child(lb)
+	s["label"] = lb
+	obj_root.add_child(root)
+	s.node = root
+
+## The underground map: tunnels and stations drawn over the terrain when the metro view is on.
+func refresh_metro() -> void:
+	if headless: return
+	if metro_node == null:
+		metro_node = MeshInstance3D.new()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.no_depth_test = true; mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.cull_mode = BaseMaterial3D.CULL_DISABLED; mat.render_priority = 5
+		metro_node.material_override = mat
+		metro_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(metro_node)
+	metro_node.visible = metro_view
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	var col := Color(0.85, 0.2, 0.75, 0.85)
+	for z in World.NZ:
+		for x in World.NX:
+			var m: int = world.metro[world.idx(x, z)]
+			if m == 0: continue
+			any = true
+			var c := world.center(x, z) + Vector3(0, 0.6, 0)
+			for k in 8:
+				if m & World.BITS8[k] == 0: continue
+				var d: Vector2i = World.DIRS8[k]
+				var e := world.center(x + d.x, z + d.y) + Vector3(0, 0.6, 0)
+				var mid := (c + e) * 0.5
+				var dir := Vector3(d.x, 0, d.y).normalized()
+				var side := Vector3(-dir.z, 0, dir.x) * 1.6
+				for v in [c - side, c + side, mid + side, c - side, mid + side, mid - side]:
+					st.set_color(col); st.add_vertex(v)
+			if world.mstop.has(Vector2i(x, z)):
+				var r := 4.2
+				for v in [Vector3(-r, 0.1, -r), Vector3(r, 0.1, -r), Vector3(r, 0.1, r), Vector3(-r, 0.1, -r), Vector3(r, 0.1, r), Vector3(-r, 0.1, r)]:
+					st.set_color(Color(1, 1, 1, 0.9)); st.add_vertex(c + v)
+	metro_node.mesh = st.commit() if any else null
+
+## Metro trains are drawn over the terrain in the line colour and only in the underground view.
+func style_metro(bus: Bus, colour: String) -> void:
+	bus.visible = metro_view
+	if bus.mesh_node == null: return
+	var mm := StandardMaterial3D.new(); mm.no_depth_test = true; mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mm.render_priority = 6
+	var pc: PackedStringArray = colour.split(",")
+	mm.albedo_color = Color(float(pc[0]), float(pc[1]), float(pc[2])).lightened(0.3) if pc.size() == 3 else Color(1, 1, 1)
+	bus.mesh_node.material_override = mm
+
+func set_metro_view(on: bool) -> void:
+	metro_view = on
+	if metro_node != null: metro_node.visible = on
+	elif on: refresh_metro()
+	for b in buses:
+		if not (b is Car) and b.layer == "metro": b.visible = on
+
+## Remove a metro tunnel tile or station (used by the bulldozer while the metro view is on).
+func remove_metro_at(t: Vector2i) -> bool:
+	if world.mstop.has(t):
+		var si: int = world.mstop[t]
+		if int(stops[si].get("owner", 0)) != company: return false
+		world.mstop.erase(t)
+		remove_stop(si)
+		refresh_metro(); message.emit("Stanice metra zrušena."); return true
+	if world.metro[world.idx(t.x, t.y)] == 0: return false
+	if not spend(int(METRO_COST * 0.2 * cost_index()), "other"): return false
+	world.remove_metro(t.x, t.y)
+	refresh_metro(); message.emit("Tunel metra zasypán."); return true
 func build_tram(a: Vector2i, b: Vector2i) -> bool:
 	var path := world.plan_road(a, b)
 	if not world.tram_path_ok(path):
@@ -1562,6 +1697,8 @@ func stop_serves(si: int, kind: String) -> bool:
 	var s: Dictionary = stops[si]
 	if kind == "ship": return s.get("dock", false) or s.get("buoy", false)
 	if kind == "air": return s.get("airport", false)
+	if kind == "metro": return s.get("metro", false)
+	if s.get("metro", false): return false
 	if s.get("dock", false) or s.get("buoy", false) or s.get("airport", false): return false
 	if kind == "train": return s.get("rail", false)
 	if s.get("rail", false): return false
@@ -1635,7 +1772,7 @@ func _update_acceptance(si: int) -> void:
 	var pop := 0
 	var seen := {}
 	var inds := {}
-	var cov := COVER + 1 if s.get("rail", false) else COVER
+	var cov := COVER + 2 if s.get("metro", false) else (COVER + 1 if s.get("rail", false) else COVER)
 	for st in s.get("tiles", [s.tile]):
 		for dz in range(-cov, cov + 1):
 			for dx in range(-cov, cov + 1):
@@ -1654,8 +1791,10 @@ func remove_stop(si: int) -> void:
 	var s: Dictionary = stops[si]
 	if not s.alive:
 		return
-	for st in s.get("tiles", [s.tile]):
-		world.stop[world.idx(st.x, st.y)] = -1
+	if s.get("metro", false): world.mstop.erase(s.tile)
+	else:
+		for st in s.get("tiles", [s.tile]):
+			world.stop[world.idx(st.x, st.y)] = -1
 	if s.node != null: s.node.queue_free()
 	s.alive = false
 	for l in lines:
@@ -1816,7 +1955,7 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 		var a: Vector2i = stops[stop_ids[i]].tile
 		var b: Vector2i = stops[stop_ids[(i + 1) % stop_ids.size()]].tile
 		if not stop_serves(stop_ids[i], kind):
-			message.emit({"train": "Vlaková linka vede přes nádraží a průjezdné body.", "bus": "Autobusová linka potřebuje autobusové zastávky.", "truck": "Nákladní linka potřebuje nákladní rampy.", "tram": "Tramvajová linka potřebuje zastávky na tramvajové trati.", "ship": "Lodní linka vede přes přístavy a bóje.", "air": "Letecká linka vede přes letiště a heliporty."}[kind] + " (%s)" % stops[stop_ids[i]].name)
+			message.emit({"train": "Vlaková linka vede přes nádraží a průjezdné body.", "bus": "Autobusová linka potřebuje autobusové zastávky.", "truck": "Nákladní linka potřebuje nákladní rampy.", "tram": "Tramvajová linka potřebuje zastávky na tramvajové trati.", "metro": "Linka metra vede přes stanice metra.", "ship": "Lodní linka vede přes přístavy a bóje.", "air": "Letecká linka vede přes letiště a heliporty."}[kind] + " (%s)" % stops[stop_ids[i]].name)
 			return -1
 		if kind == "train":
 			var goals := {}
@@ -1831,8 +1970,8 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 			if ba != bb and world.find_water_path(ba, {bb: true}).is_empty():
 				message.emit("Přístavy %s a %s nejsou spojené vodou." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 				return -1
-		elif world.find_path(a, b, "tram" if kind == "tram" else "road").is_empty():
-			message.emit("Zastávky %s a %s nejsou propojené silnicí." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
+		elif world.find_path(a, b, kind if kind in ["tram", "metro"] else "road").is_empty():
+			message.emit(("Zastávky %s a %s nejsou propojené " + ("tunelem metra." if kind == "metro" else "silnicí.")) % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 			return -1
 	var li := lines.size()
 	var nreal := 0
@@ -1840,7 +1979,7 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 		if not stops[sid].get("waypoint", false) and not stops[sid].get("buoy", false): nreal += 1
 	if nreal < 2:
 		message.emit("Linka potřebuje aspoň dvě nádraží, průjezdné body se nepočítají."); return -1
-	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d", "tram": "Tramvajová linka %d", "ship": "Lodní linka %d", "air": "Letecká linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind, "orders": []})
+	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d", "tram": "Tramvajová linka %d", "metro": "Linka metra %d", "ship": "Lodní linka %d", "air": "Letecká linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind, "orders": []})
 	return li
 
 func add_bus(li: int, model: Dictionary = {}) -> bool:
@@ -1860,16 +1999,17 @@ func add_bus(li: int, model: Dictionary = {}) -> bool:
 		return false
 	var first: Vector2i = stops[line.stops[0]].tile
 	var best := -1; var bl := 1 << 30
-	var layer := "tram" if line.kind == "tram" else ("water" if line.kind == "ship" else "road")
+	var layer := "tram" if line.kind == "tram" else ("water" if line.kind == "ship" else ("metro" if line.kind == "metro" else "road"))
 	if layer == "water": first = stops[line.stops[0]].get("berth", first)
 	for di in depots.size():
+		if layer == "metro": break
 		if depots[di].get("rail", false) or depots[di].get("ship", false) != (layer == "water"): continue
 		var p: Array
 		if layer == "water": p = [first] if depots[di].tile == first else world.find_water_path(depots[di].tile, {first: true})
 		else: p = world.find_path(depots[di].entrance, first, layer)
 		if not p.is_empty() and p.size() < bl:
 			bl = p.size(); best = di
-	if best < 0:
+	if best < 0 and layer != "metro":
 		message.emit("Postav depo připojené k %s linky." % {"tram": "tramvajové trati", "road": "silniční síti", "water": "vodní cestě (lodní depo)"}[layer])
 		return false
 	if model.is_empty():
@@ -1881,7 +2021,8 @@ func add_bus(li: int, model: Dictionary = {}) -> bool:
 		return false
 	var bus: Bus = Ship.new() if layer == "water" else Bus.new()
 	if layer == "water": bus.layer = "water"
-	bus.setup(self, li, model, depots[best].entrance, line.colour)
+	bus.setup(self, li, model, first if layer == "metro" else depots[best].entrance, line.colour)
+	if layer == "metro": style_metro(bus, line.colour)
 	veh_root.add_child(bus)
 	buses.append(bus)
 	line.buses.append(bus)

@@ -298,6 +298,28 @@ func _test_rivals(g: Game) -> void:
 		check(g.stops[si].alive, "player cannot demolish a rival's stop")
 	check(g.value_of(1) != 0 and g.pending_news.size() >= 0, "league values computed")
 
+func _test_metro(g: Game) -> void:
+	g.money += 400000000
+	var big: Array = g.towns.duplicate()
+	big.sort_custom(func(a, b): return a.pop > b.pop)
+	var c: Vector2i = big[0].center
+	var a := c + Vector2i(-8, 0); var b := c + Vector2i(8, 0); var d := c + Vector2i(14, 6)
+	var m0 := g.money
+	check(g.build_metro(a, b) and g.build_metro(b, d), "metro tunnel dug under the town, also diagonally")
+	var spent := m0 - g.money
+	check(spent > 20 * Game.TRAM_COST * 15, "metro is far more expensive than tram track (%s for 23 tiles)" % Game.fmt_money(spent))
+	var s1 := g.build_metro_station(a); var s2 := g.build_metro_station(c); var s3 := g.build_metro_station(d)
+	check(s1 >= 0 and s2 >= 0 and s3 >= 0 and g.build_metro_station(b) < 0, "metro stations built on straight tunnel, not on the bend")
+	var li := g.create_line([s1, s2, s3], "metro")
+	check(li >= 0 and g.add_bus(li), "metro line created and train bought without a depot")
+	if li < 0 or g.lines[li].buses.is_empty(): return
+	var v: Bus = g.lines[li].buses[0]
+	g.stops[s1].waiting = 300; g.stops[s2].waiting = 300
+	var inc0: int = g.ledger.income
+	for i in 900: g.step(0.1)
+	check(v.layer == "metro" and not v.lost and v.profit_year + v.profit_last > 0, "metro train runs underground and earns (%s)" % Game.fmt_money(v.profit_year + v.profit_last))
+	check(int(g.stops[s2].catchment) > 0, "metro station has a catchment (%d people)" % int(g.stops[s2].catchment))
+
 func _airport_site(g: Game, c: Vector2i, kind: int) -> Vector2i:
 	var w := g.world
 	for r in range(6, 70, 2):
@@ -877,6 +899,7 @@ func run(main) -> void:
 	_test_air(g)
 	_test_towns(g)
 	_test_growth(g)
+	_test_metro(g)
 	_test_company(g)
 	_test_rivals(g)
 	if OS.has_environment("AISIM"):

@@ -22,7 +22,7 @@ static func save(g: Game, fname: String) -> bool:
 		"year": g.year, "day": g.day_of_year, "money": g.money, "start_year": g.start_year, "player_tiles": g.player_tiles,
 		"delivered_total": g.delivered_total, "delivered_cargo": g.delivered_cargo, "ledger": g.ledger, "ledger_last": g.ledger_last,
 		"loss_carry": g.loss_carry, "assets": g.assets, "tax_due": g.tax_due, "rng": g.rng.state, "rating": g.rating, "loan": g.loan, "accidents": g.accidents,
-		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "history": g.history, "news": g.news, "cheated": g.cheated, "companies": g.companies, "tram": w.tram, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
+		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "history": g.history, "news": g.news, "cheated": g.cheated, "companies": g.companies, "tram": w.tram, "metro": w.metro, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
 	for t in g.towns:
 		var td := {"name": t.name, "center": t.center, "served": t.served, "target": t.get("target", 0)}
 		for k in ["rating", "ad_days", "roadworks_days", "fund_days", "exclusive_days", "ban_days", "statue", "merged", "districts", "goods", "demand", "interval"]:
@@ -32,7 +32,7 @@ static func save(g: Game, fname: String) -> bool:
 		if b.kind != "":
 			d.buildings.append([b.kind, b.floors, b.variant, b.tile, b.town, b.dir, b.get("year", g.year), b.get("w", 0), b.get("h", 0), b.pop])
 	for s in g.stops:
-		d.stops.append({"owner": s.get("owner", 0), "tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false), "h": s.get("h", 0.0), "rating": s.get("rating", 50.0), "last_speed": s.get("last_speed", 0.0), "last_year": s.get("last_year", 0)})
+		d.stops.append({"owner": s.get("owner", 0), "metro": s.get("metro", false), "tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false), "h": s.get("h", 0.0), "rating": s.get("rating", 50.0), "last_speed": s.get("last_speed", 0.0), "last_year": s.get("last_year", 0)})
 	for dp in g.depots:
 		d.depots.append([dp.tile, dp.entrance, dp.get("face", 0), dp.get("rail", false), dp.get("ship", false), dp.get("dead", false), dp.get("owner", 0)])
 	for ind in g.industries:
@@ -81,6 +81,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 	g.companies = d.get("companies", []); g.company = 0; g.ensure_companies()
 	g.history = d.get("history", []); g.news = d.get("news", []); g.cheated = bool(d.get("cheated", false))
 	if d.has("tram"): w.tram = d.tram
+	if d.has("metro"): w.metro = d.metro
 	if d.has("road_type"): w.road_type = d.road_type
 	w.oneway = d.get("oneway", {})
 	if d.has("canal"): w.canal = d.canal
@@ -131,7 +132,12 @@ static func restore(g: Game, d: Dictionary) -> void:
 			g._airport_geometry(sdict, float(s.h))
 		if int(s.get("owner", 0)) != 0: sdict["owner"] = int(s.owner)
 		g.stops.append(sdict)
-		if s.alive:
+		if s.get("metro", false):
+			sdict["metro"] = true; sdict["skind"] = "metro"
+			if s.alive:
+				w.mstop[s.tile] = si
+				g._make_metro_node(si); g._update_acceptance(si)
+		elif s.alive:
 			for stt in sdict.get("tiles", [s.tile]):
 				w.stop[w.idx(stt.x, stt.y)] = si
 			if not g.headless:
@@ -185,9 +191,11 @@ static func restore(g: Game, d: Dictionary) -> void:
 			bus.setup(g, li, model, v.tile, l.colour)
 			bus.bought = v.bought; bus.profit_year = v.profit; bus.fuel = v.get("fuel", bus.fuel)
 			g.veh_root.add_child(bus)
+			if bus.layer == "metro": g.style_metro(bus, l.colour)
 			g.buses.append(bus); g.lines[li].buses.append(bus)
 	w.dirty_chunks.clear()
 	if not g.headless:
+		g.refresh_metro()
 		for st in w.signals: g._make_signal_node(st)
 		for ot in w.objects: g._make_object_node(ot)
 		for ot in w.owned: g._make_object_node(ot)

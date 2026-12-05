@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.17)
+TRANZIT – 3D dopravní hra (verze 0.18)
 ====================================================
 
 SPUŠTĚNÍ
@@ -230,6 +230,18 @@ NOVÉ VE VERZI 0.17
 - Cheaty (Ctrl+Alt+C): peníze, posun roku, poruchy, oprava vozidel.
 - Nová skupina tlačítek Firma na horní liště.
 - Zastávky konkurence nejde zbourat ani použít na vlastní lince.
+
+NOVÉ VE VERZI 0.18
+- Metro (od roku 1900). Tunel táhneš myší kudykoli: pod domy, silnicemi i vodou, i šikmo.
+  Je velmi drahé: políčko tunelu stojí 18× víc než tramvajová trať, pod vodou ještě o 60 % víc.
+  Stanice stojí 2,5 milionu a lidé k ní chodí z větší dálky než na zastávku.
+  Depo není potřeba, vlaky se servisují za konečnou. Pět typů souprav od roku 1900 po
+  automatické metro bez řidiče (2032).
+- Pohled do podzemí: zapne se sám, když otevřeš nabídku Metro, nebo v okně Zobrazení.
+  Tunely jsou fialové, stanice bílé, vlaky v barvě linky. Na povrchu stojí sloupek s M.
+- Tunel nebo stanici metra zrušíš dynamitem při zapnutém pohledu do podzemí.
+- Oprava: velké město pohltí vesnici, až když se zástavba opravdu dotkne.
+  Dřív se města slučovala moc brzy a na dálku.
 
 CO ZATÍM CHYBÍ (další verze)
 Podzemní metro, počítačoví protihráči, úplatky samosprávě, kopírování staveb,

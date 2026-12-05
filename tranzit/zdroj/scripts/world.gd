@@ -53,6 +53,8 @@ const CLEAR_WAY := 7.0                  # clearance over roads, rails and water
 const CLEAR_LAND := 0.5
 ## Trams, road types, one-way roads and electrified track.
 var tram := PackedByteArray()           # tram track connection mask per tile
+var metro := PackedByteArray()          # underground metro connection mask per tile
+var mstop := {}                         # tile -> stop index of a metro station
 var road_type := PackedByteArray()      # 0 road, 1 dirt track, 2 expressway
 var rail_el := PackedByteArray()        # 1 = electrified track
 var oneway := {}                        # road tile -> the only heading allowed on it
@@ -96,7 +98,7 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 	depot.resize(NX * NZ); depot.fill(-1)
 	industry.resize(NX * NZ); industry.fill(-1)
 	tree_ovr.resize(NX * NZ)
-	tram.resize(NX * NZ); road_type.resize(NX * NZ); rail_el.resize(NX * NZ); canal.resize(NX * NZ)
+	tram.resize(NX * NZ); metro.resize(NX * NZ); road_type.resize(NX * NZ); rail_el.resize(NX * NZ); canal.resize(NX * NZ)
 	forest.seed = seed_value + 99; forest.frequency = 0.045
 	farm.seed = seed_value + 5; farm.frequency = 0.02
 	plots.seed = seed_value + 31; plots.noise_type = FastNoiseLite.TYPE_CELLULAR
@@ -361,6 +363,11 @@ func remove_road(x: int, z: int) -> bool:
 
 func road_neighbors(p: Vector2i, layer := "road") -> Array:
 	var out: Array = []
+	if layer == "metro":
+		var mm: int = metro[idx(p.x, p.y)]
+		for k in 8:
+			if mm & BITS8[k]: out.append(p + DIRS8[k])
+		return out
 	var m: int = road[idx(p.x, p.y)] if layer == "road" else tram[idx(p.x, p.y)]
 	for k in 8:
 		if m & BITS8[k]:
@@ -449,6 +456,27 @@ func build_tram_path(path: Array) -> int:
 		tree_ovr[idx(p.x, p.y)] = TREES_CLEARED
 		mark_dirty(p.x, p.y)
 	return added
+
+## Underground metro: tunnels run under anything, even water and buildings.
+func build_metro_path(path: Array) -> int:
+	var added := 0
+	for i in path.size():
+		var p: Vector2i = path[i]
+		if metro[idx(p.x, p.y)] == 0: added += 1
+		if i > 0:
+			var k := DIRS8.find(p - path[i - 1])
+			metro[idx(path[i - 1].x, path[i - 1].y)] |= BITS8[k]
+			metro[idx(p.x, p.y)] |= BITS8[OPP8[k]]
+	return added
+
+func remove_metro(x: int, z: int) -> bool:
+	if not inside(x, z) or metro[idx(x, z)] == 0: return false
+	for k in 8:
+		if metro[idx(x, z)] & BITS8[k]:
+			var n: Vector2i = Vector2i(x, z) + DIRS8[k]
+			if inside(n.x, n.y): metro[idx(n.x, n.y)] &= ~BITS8[OPP8[k]]
+	metro[idx(x, z)] = 0
+	return true
 
 func remove_tram(x: int, z: int) -> bool:
 	if not inside(x, z) or tram[idx(x, z)] == 0: return false
@@ -590,7 +618,7 @@ func link_speed(li: int) -> float:
 
 ## A* over the road network (binary heap). Returns tile list from a to b inclusive, or [] if unreachable.
 func find_path(a: Vector2i, b: Vector2i, layer := "road") -> Array:
-	var lay: PackedByteArray = road if layer == "road" else tram
+	var lay: PackedByteArray = road if layer == "road" else (metro if layer == "metro" else tram)
 	if not inside(a.x, a.y) or not inside(b.x, b.y) or lay[idx(a.x, a.y)] == 0 or lay[idx(b.x, b.y)] == 0:
 		return []
 	if a == b:

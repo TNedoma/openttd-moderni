@@ -342,15 +342,33 @@ static func _abandon(g: Game, ti: int) -> void:
 			t["warned_decline"] = true
 			g.message.emit("%s upadá: chybí doprava a zásobování, lidé se stěhují pryč." % t.name)
 
+## How far the built-up area of each town really reaches (tiles): 1.5 × mean distance of its buildings from the centre.
+static func extents(g: Game) -> Array:
+	var sum: Array = []; var cnt: Array = []
+	for t in g.towns:
+		sum.append(0.0); cnt.append(0)
+	for bd in g.world.buildings:
+		if bd.kind == "" or int(bd.town) < 0 or int(bd.town) >= sum.size(): continue
+		sum[bd.town] += (Vector2(bd.tile) - Vector2(g.towns[bd.town].center)).length()
+		cnt[bd.town] += 1
+	var out: Array = []
+	for i in sum.size():
+		out.append(1.5 * sum[i] / cnt[i] if cnt[i] > 0 else 0.0)
+	return out
+
+## A city swallows a much smaller neighbour only when their built-up areas really touch.
 static func _merge_check(g: Game) -> void:
+	var ext: Array = []
 	for a in g.towns.size():
 		var A: Dictionary = g.towns[a]
 		if not active(A) or int(A.pop) < 2500: continue
+		if ext.is_empty(): ext = extents(g)
 		for b in g.towns.size():
 			var B: Dictionary = g.towns[b]
 			if a == b or not active(B) or int(B.pop) * 3 > int(A.pop): continue
-			if (Vector2(A.center) - Vector2(B.center)).length() < radius(A) + radius(B) * 0.6 + 2.0:
+			if (Vector2(A.center) - Vector2(B.center)).length() < float(ext[a]) + float(ext[b]) * 0.5 + 1.0:
 				merge(g, a, b)
+				ext = extents(g)
 
 ## Village b becomes a suburb of city a: buildings, stations, ratings and subsidies move over.
 static func merge(g: Game, a: int, b: int) -> void:

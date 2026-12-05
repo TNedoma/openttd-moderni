@@ -1,7 +1,7 @@
 extends Node3D
 ## Tranzit: scene setup, tools, input and UI.
 
-enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT, SIGNAL, RAISE, LOWER, LEVEL, TREES, BUYLAND, SIGN, OBJECT, BRIDGE, TUNNEL, CONVROAD, ONEWAY, TRAM, WAYPOINT, ELECTRIFY, CANAL, RIVER, DOCK, SDEPOT, BUOY, AIRPORT, FOUNDTOWN }
+enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT, SIGNAL, RAISE, LOWER, LEVEL, TREES, BUYLAND, SIGN, OBJECT, BRIDGE, TUNNEL, CONVROAD, ONEWAY, TRAM, WAYPOINT, ELECTRIFY, CANAL, RIVER, DOCK, SDEPOT, BUOY, AIRPORT, FOUNDTOWN, METRO }
 var win: PanelContainer
 var ap_kind := 0
 var ap_rot := 0
@@ -351,7 +351,7 @@ var CATS := [
 	["rail", "train", "Železnice (Shift+F7)", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (A)", "", "plain"], [Tool.RAIL, "rail_el", "Elektrizované koleje (pro elektrické lokomotivy)", "", "el"], [Tool.ELECTRIFY, "convert", "Elektrizovat trať tažením (C), s Ctrl trolej odstranit", ""], [Tool.WAYPOINT, "waypoint", "Průjezdný bod (8) – vlak jím projede bez zastavení, určuje trasu", ""], [Tool.STATION, "stop", "Nádraží i s kolejí – táhni v řadě (9)", ""], [Tool.RDEPOT, "depot", "Vlakové depo – klikni na kolej (doplňování paliva) (7)", ""], [Tool.SIGNAL, "signal_block", "Blokové návěstidlo (S)", "", 0], [Tool.SIGNAL, "signal_path", "Cestové návěstidlo", "", 1], [Tool.SIGNAL, "signal_oneway", "Jednosměrné cestové návěstidlo", "", 2], [HELP, "help", "Co znamenají jednotlivá návěstidla", ""], [Tool.BRIDGE, "bridge", "Železniční most (B) – táhni přes údolí, řeku nebo cestu", ""], [Tool.TUNNEL, "tunnel", "Železniční tunel (T) – táhni skrz kopec", ""], [Tool.LINE, "train", "Nová vlaková linka – klikej na nádraží", "train"]]],
 	["land", "terrain", "Úpravy krajiny (L)", [[Tool.LOWER, "lower", "Snížit terén (Q) – klikni na roh nebo táhni plochu", ""], [Tool.RAISE, "raise", "Zvýšit terén (W) – klikni na roh nebo táhni plochu", ""], [Tool.LEVEL, "level", "Srovnat terén (E) – táhni plochu, výška podle prvního rohu", ""], [Tool.BULLDOZE, "bulldoze", "Dynamit (D) – klikni nebo táhni plochu", ""], [Tool.BUYLAND, "buyland", "Koupit pozemek (U) – město tu nebude stavět", ""], [Tool.TREES, "trees", "Sázet stromy (I) – klikni nebo táhni plochu", ""], [Tool.SIGN, "sign", "Cedule s textem (O)", ""], [Tool.OBJECT, "transmitter", "Vysílač (P)", "", "vysilac"], [Tool.OBJECT, "lighthouse", "Maják", "", "majak"], [Tool.OBJECT, "hq", "Sídlo firmy", "", "sidlo"]]],
 	["tram", "tram", "Tramvaje", [[Tool.TRAM, "tram_track", "Tramvajová trať – po silnici i mimo ni, táhni myší", ""], [Tool.STOP, "stop", "Tramvajová zastávka na rovné trati", "", "tram"], [Tool.DEPOT, "depot", "Depo vedle tramvajové trati", ""], [Tool.LINE, "tram", "Nová tramvajová linka", "tram"]]],
-	["metro", "metro", "Metro (připravuje se)", []],
+	["metro", "metro", "Metro – podzemní dráha (od roku 1900)", [[Tool.METRO, "tunnel", "Tunel metra – táhni myší, vede pod čímkoli, i šikmo. Velmi drahý.", ""], [Tool.STOP, "stop", "Stanice metra – na rovný úsek tunelu nebo na jeho konec", "", "metro"], [Tool.LINE, "metro", "Nová linka metra – klikej na stanice", "metro"], [Tool.BULLDOZE, "bulldoze", "Zrušit tunel nebo stanici metra – klikni", ""]]],
 	["ship", "ship", "Vodní doprava (Shift+F9)", [[Tool.CANAL, "canal", "Kanál (1) – táhni, na svahu vznikne plavební komora", ""], [Tool.RIVER, "river", "Řeka (7) – táhni", ""], [Tool.DOCK, "dock", "Přístav (5) – na břeh u vody", ""], [Tool.SDEPOT, "ship_depot", "Lodní depo (4) – na vodu", ""], [Tool.BUOY, "buoy", "Bóje (6) – loď kolem ní propluje, určuje trasu", ""], [Tool.BRIDGE, "aqueduct", "Akvadukt (8) – most pro kanál, táhni mezi dvěma kanály", ""], [Tool.LINE, "ship", "Nová lodní linka – klikej na přístavy a bóje", "ship"]]],
 	["plane", "plane", "Letecká doprava (Shift+F10)", [[Tool.AIRPORT, "airport", "Malé letiště 4×6 (od 1920) – R otočí", "", 0], [Tool.AIRPORT, "airport", "Městské letiště 6×9 (od 1950)", "", 1], [Tool.AIRPORT, "airport", "Metropolitní letiště 8×12 (od 1970)", "", 2], [Tool.AIRPORT, "airport", "Mezinárodní letiště 10×15 (od 1990)", "", 3], [Tool.AIRPORT, "airport", "Mezikontinentální letiště 12×20 (od 2005)", "", 4], [Tool.AIRPORT, "heliport", "Heliport (od 1960)", "", 5], [Tool.AIRPORT, "heli", "Helidepo s hangárem (od 1965)", "", 6], [Tool.AIRPORT, "hq", "Heliport na střeše budovy s aspoň 4 patry (od 1975)", "", 7], [Tool.LINE, "plane", "Nová letecká linka – klikej na letiště", "air"]]],
 	["towns", "city", "Města, průmysl a dotace (F5, F6, F12)", [[HELP_TOWNS, "city", "Seznam měst (F5)", ""], [HELP_INDS, "factory", "Průmysl (F12)", ""], [HELP_SUBS, "subsidy", "Dotace (F6)", ""], [Tool.FOUNDTOWN, "newtown", "Založit nové město", ""]]],
@@ -453,7 +453,7 @@ func _build_ui() -> void:
 	view_panel.position = Vector2(8, 140); view_panel.visible = false
 	var vv := VBoxContainer.new(); view_panel.add_child(vv)
 	var vt := Label.new(); vt.text = "Zobrazení"; vt.add_theme_font_size_override("font_size", 20); vv.add_child(vt)
-	for o in [["Průhledné budovy (X, Ctrl+3)", "bld"], ["Skrýt stromy (Ctrl+2)", "trees"], ["Skrýt popisky (Ctrl+1)", "labels"], ["Skrýt auta ve městech", "cars"], ["Vrstevnice a barva podle výšky", "contours"], ["Mřížka políček", "grid"]]:
+	for o in [["Průhledné budovy (X, Ctrl+3)", "bld"], ["Skrýt stromy (Ctrl+2)", "trees"], ["Skrýt popisky (Ctrl+1)", "labels"], ["Skrýt auta ve městech", "cars"], ["Vrstevnice a barva podle výšky", "contours"], ["Mřížka políček", "grid"], ["Podzemí: tunely a vlaky metra", "metro"]]:
 		var cb := CheckButton.new(); cb.text = o[0]
 		var key: String = o[1]
 		cb.button_pressed = key == "contours"
@@ -468,6 +468,7 @@ func _set_view(key: String, on: bool) -> void:
 		"grid":
 			grid_always = on; _update_grid()
 		"bld": game.set_buildings_transparent(on)
+		"metro": game.set_metro_view(on)
 		"trees": game.hide_trees = on; for k in game.tree_nodes: game.tree_nodes[k].visible = not on
 		"cars": for c in game.cars: c.visible = not on
 		"labels":
@@ -497,6 +498,8 @@ func _pick_cat(cid: String) -> void:
 	elif tool == Tool.INFO: tool_buttons["select"].button_pressed = true
 
 func _show_sub(cid: String) -> void:
+	if game != null and view_checks.has("metro"):
+		if cid == "metro": view_checks["metro"].button_pressed = true
 	for ch in sub_bar.get_children(): ch.queue_free()
 	cur_cat = ""
 	sub_panel.visible = false
@@ -613,7 +616,7 @@ func set_tool(t: int) -> void:
 	var hints := {
 		Tool.INFO: "Klikni na budovu, zastávku nebo průmysl. Kamera: pravé tlačítko posun, prostřední otáčení, kolečko zoom.",
 		Tool.ROAD: "%s: táhni levým tlačítkem (%s za políčko, nejvýš %d km/h)." % [World.ROAD_TYPES[road_kind].name, Game.fmt_money(int(World.ROAD_TYPES[road_kind].cost * game.cost_index())), int(World.ROAD_TYPES[road_kind].speed)],
-		Tool.STOP: {"bus": "Autobusová zastávka: klikni na rovný úsek silnice.", "bus_bay": "Zálivová autobusová zastávka: klikni na volné políčko vedle silnice.", "truck": "Nákladní rampa: klikni na rovný úsek silnice. Nakládá a vykládá zboží z průmyslu do 4 políček.", "truck_bay": "Zálivová nákladní rampa: klikni na volné políčko vedle silnice.", "tram": "Tramvajová zastávka: klikni na rovný úsek tramvajové trati."}.get(stop_mode, "Zastávka") + " (%s)" % Game.fmt_money(int(Game.STOP_COST * game.cost_index())),
+		Tool.STOP: {"bus": "Autobusová zastávka: klikni na rovný úsek silnice.", "bus_bay": "Zálivová autobusová zastávka: klikni na volné políčko vedle silnice.", "truck": "Nákladní rampa: klikni na rovný úsek silnice. Nakládá a vykládá zboží z průmyslu do 4 políček.", "truck_bay": "Zálivová nákladní rampa: klikni na volné políčko vedle silnice.", "metro": "Stanice metra: klikni na rovný úsek tunelu (%s). Lidé k ní chodí z větší dálky než na zastávku." % Game.fmt_money(int(Game.METRO_STATION_COST * game.cost_index())), "tram": "Tramvajová zastávka: klikni na rovný úsek tramvajové trati."}.get(stop_mode, "Zastávka") + " (%s)" % Game.fmt_money(int(Game.STOP_COST * game.cost_index())),
 		Tool.AIRPORT: "%s, dráha %d m: klikni na levý horní roh volné plochy (%s). R otočí dráhu. Hlučnost %d – města snesou jen omezený hluk." % [Game.AIRPORTS[ap_kind].name, Game.AIRPORTS[ap_kind].runway, Game.fmt_money(int(Game.AIRPORTS[ap_kind].price * game.cost_index())), Game.AIRPORTS[ap_kind].noise],
 		Tool.FOUNDTOWN: "Založit město: klikni na volnou zem aspoň 16 políček od jiných měst (%s)." % Game.fmt_money(int(Game.FOUND_TOWN_COST * game.cost_index())),
 		Tool.CANAL: "Kanál: táhni po zemi (%s za políčko). Na svahu vznikne plavební komora (%s). Kanál se napojí na moře, jezero nebo řeku." % [Game.fmt_money(int(Game.CANAL_COST * game.cost_index())), Game.fmt_money(int(Game.LOCK_COST * game.cost_index()))],
@@ -623,11 +626,12 @@ func set_tool(t: int) -> void:
 		Tool.BUOY: "Bóje: klikni na vodu. Přidej ji do lodní linky a loď popluje kolem ní.",
 		Tool.CONVROAD: "Přestavba silnice na typ %s: táhni po silnici." % World.ROAD_TYPES[road_kind].name,
 		Tool.ONEWAY: "Jednosměrka: táhni po rovné silnici ve směru jízdy. Klik na políčko směr otočí, další klik jednosměrku zruší.",
+		Tool.METRO: "Tunel metra: táhni kudykoli, i pod domy a vodou (%s za políčko, pod vodou o 60 %% víc). Depo není potřeba." % Game.fmt_money(int(Game.METRO_COST * game.cost_index())),
 		Tool.TRAM: "Tramvajová trať: táhni po silnici nebo volném terénu (%s za políčko). Vozy jezdí v obou směrech." % Game.fmt_money(int(Game.TRAM_COST * game.cost_index())),
 		Tool.WAYPOINT: "Průjezdný bod: klikni na rovnou kolej. Přidej ho do vlakové linky a vlak pojede přes něj, ale nezastaví.",
 		Tool.ELECTRIFY: "Elektrizace: táhni po trati (%s za políčko). S klávesou Ctrl trolej odstraníš. Elektrické lokomotivy jezdí jen pod trolejí." % Game.fmt_money(int(Game.ELECTRIFY_COST * game.cost_index())),
 		Tool.DEPOT: "Depo: klikni na volný pozemek vedle silnice (%s)." % Game.fmt_money(int(Game.DEPOT_COST * game.cost_index())),
-		Tool.LINE: "%s: klikej na zastávky v pořadí, Enter linku vytvoří." % {"bus": "Autobusová linka", "truck": "Nákladní linka", "train": "Vlaková linka (klikej na nádraží a průjezdné body)", "tram": "Tramvajová linka", "ship": "Lodní linka (klikej na přístavy a bóje)", "air": "Letecká linka (klikej na letiště a heliporty)"}[line_kind],
+		Tool.LINE: "%s: klikej na zastávky v pořadí, Enter linku vytvoří." % {"bus": "Autobusová linka", "truck": "Nákladní linka", "train": "Vlaková linka (klikej na nádraží a průjezdné body)", "metro": "Linka metra (klikej na stanice metra)", "tram": "Tramvajová linka", "ship": "Lodní linka (klikej na přístavy a bóje)", "air": "Letecká linka (klikej na letiště a heliporty)"}[line_kind],
 		Tool.BULLDOZE: "Dynamit: klikni nebo táhni plochu. Zbourá stavby, vykácí stromy, smaže cedule.",
 		Tool.RAIL: "%s: táhni levým tlačítkem (%s za políčko). Vlaky zvládnou oblouky nejvýš 45°." % ["Elektrizované koleje" if rail_el_mode else "Koleje", Game.fmt_money(int((Game.RAIL_COST + (Game.ELECTRIFY_COST if rail_el_mode else 0)) * game.cost_index()))],
 		Tool.STATION: "Nádraží: táhni po rovné koleji (%s za políčko). Souběžná kolej vedle nádraží se k němu připojí." % Game.fmt_money(int(Game.STATION_COST * game.cost_index())),
@@ -736,7 +740,7 @@ func _refresh_lines() -> void:
 			continue
 		any = true
 		var row := HBoxContainer.new()
-		var sw := TextureRect.new(); sw.texture = Icons.tex({"bus": "bus", "truck": "truck", "train": "train", "tram": "tram", "ship": "ship", "air": "plane"}[l.kind], 48); sw.custom_minimum_size = Vector2(26, 26)
+		var sw := TextureRect.new(); sw.texture = Icons.tex({"bus": "bus", "truck": "truck", "train": "train", "tram": "tram", "metro": "metro", "ship": "ship", "air": "plane"}[l.kind], 48); sw.custom_minimum_size = Vector2(26, 26)
 		sw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; sw.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(sw)
 		var lb := Label.new()
@@ -826,7 +830,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var t := _pick_tile(e.position)
 		if e.pressed:
 			_click(t)
-		elif tool in [Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL, Tool.LEVEL, Tool.TREES, Tool.BULLDOZE, Tool.RAISE, Tool.LOWER, Tool.BRIDGE, Tool.TUNNEL, Tool.CONVROAD, Tool.ONEWAY, Tool.TRAM, Tool.ELECTRIFY, Tool.CANAL, Tool.RIVER] and drag_start.x >= 0:
+		elif tool in [Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL, Tool.LEVEL, Tool.TREES, Tool.BULLDOZE, Tool.RAISE, Tool.LOWER, Tool.BRIDGE, Tool.TUNNEL, Tool.CONVROAD, Tool.ONEWAY, Tool.TRAM, Tool.METRO, Tool.ELECTRIFY, Tool.CANAL, Tool.RIVER] and drag_start.x >= 0:
 			if t.x >= 0:
 				if tool == Tool.CANAL or tool == Tool.RIVER:
 					game.build_canal(drag_start, t, World.CANAL if tool == Tool.CANAL else World.RIVER)
@@ -837,6 +841,8 @@ func _unhandled_input(e: InputEvent) -> void:
 					game.set_oneway(drag_start, t)
 				elif tool == Tool.TRAM:
 					game.build_tram(drag_start, t)
+				elif tool == Tool.METRO:
+					game.build_metro(drag_start, t)
 				elif tool == Tool.ELECTRIFY:
 					var ne := game.electrify(drag_start, t, not Input.is_key_pressed(KEY_CTRL))
 					if ne > 0: toast("%s políček: %d." % ["Trolej odstraněna z" if Input.is_key_pressed(KEY_CTRL) else "Elektrizováno", ne])
@@ -852,7 +858,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				elif tool == Tool.TREES:
 					game.plant_trees(drag_start, t)
 				elif tool == Tool.BULLDOZE:
-					if drag_start == t: game.bulldoze(t)
+					if drag_start == t:
+						if not (game.metro_view and game.remove_metro_at(t)): game.bulldoze(t)
 					else: game.bulldoze_area(drag_start, t)
 				elif tool == Tool.SIGNAL:
 					if t == drag_start:
@@ -1144,7 +1151,7 @@ func _click(t: Vector2i) -> void:
 	if not game.world.inside(t.x, t.y):
 		return
 	match tool:
-		Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL, Tool.LEVEL, Tool.TREES, Tool.BULLDOZE, Tool.BRIDGE, Tool.TUNNEL, Tool.CONVROAD, Tool.ONEWAY, Tool.TRAM, Tool.ELECTRIFY:
+		Tool.ROAD, Tool.RAIL, Tool.STATION, Tool.SIGNAL, Tool.LEVEL, Tool.TREES, Tool.BULLDOZE, Tool.BRIDGE, Tool.TUNNEL, Tool.CONVROAD, Tool.ONEWAY, Tool.TRAM, Tool.METRO, Tool.ELECTRIFY:
 			drag_start = t
 		Tool.FOUNDTOWN:
 			if game.found_town(t) >= 0: Sound.play("build")
@@ -1172,6 +1179,9 @@ func _click(t: Vector2i) -> void:
 			if game.build_rail_depot(t) >= 0:
 				toast("Vlakové depo postaveno. Vlaky sem jezdí pro palivo.")
 		Tool.STOP:
+			if stop_mode == "metro":
+				if game.build_metro_station(t) >= 0: toast("Stanice metra postavena.")
+				_update_top(); return
 			var sk: String = "both" if stop_mode == "tram" else stop_mode.trim_suffix("_bay")
 			if game.build_stop(t, sk, stop_mode.ends_with("_bay")) >= 0:
 				toast("Zastávka postavena.")
@@ -1179,7 +1189,7 @@ func _click(t: Vector2i) -> void:
 			if game.build_depot(t) >= 0:
 				toast("Depo postaveno. Teď vytvoř linku a přidej autobusy.")
 		Tool.LINE:
-			var si := game.world.stop[game.world.idx(t.x, t.y)]
+			var si: int = game.world.mstop.get(t, -1) if line_kind == "metro" else game.world.stop[game.world.idx(t.x, t.y)]
 			if si < 0:
 				toast("Klikni na zastávku.")
 			elif line_draft.is_empty() or line_draft[line_draft.size() - 1] != si:
@@ -1274,18 +1284,18 @@ func _update_ghost() -> void:
 		Tool.WAYPOINT:
 			var pvw := Preview.new(ghost_mesh, w, w.straight_axis(hover).is_empty())
 			pvw.tile_box(hover, 3.2, Color(0.9, 0.3, 0.3), 2.0); pvw.footprint([hover]); pvw.finish()
-		Tool.RAIL, Tool.ROAD, Tool.TRAM:
+		Tool.RAIL, Tool.ROAD, Tool.TRAM, Tool.METRO:
 			var tiles: Array = w.plan_road(drag_start, hover) if dragging else [hover]
-			var ok: bool = w.rail_path_ok(tiles) if tool == Tool.RAIL else (w.tram_path_ok(tiles) if tool == Tool.TRAM else w.road_path_ok(tiles))
+			var ok: bool = true if tool == Tool.METRO else (w.rail_path_ok(tiles) if tool == Tool.RAIL else (w.tram_path_ok(tiles) if tool == Tool.TRAM else w.road_path_ok(tiles)))
 			var pv := Preview.new(ghost_mesh, w, not ok)
-			if tool == Tool.RAIL or tool == Tool.TRAM: pv.rail(tiles)
+			if tool == Tool.RAIL or tool == Tool.TRAM or tool == Tool.METRO: pv.rail(tiles)
 			else: pv.road(tiles)
 			pv.finish()
 			if dragging:
 				var dh := w.tile_h(hover.x, hover.y) - w.tile_h(drag_start.x, drag_start.y)
-				var cost: int = int(tiles.size() * World.ROAD_TYPES[road_kind].cost * game.cost_index()) if tool == Tool.ROAD else int(tiles.size() * (Game.TRAM_COST if tool == Tool.TRAM else Game.RAIL_COST) * game.cost_index())
+				var cost: int = int(tiles.size() * World.ROAD_TYPES[road_kind].cost * game.cost_index()) if tool == Tool.ROAD else int(tiles.size() * (Game.METRO_COST if tool == Tool.METRO else (Game.TRAM_COST if tool == Tool.TRAM else Game.RAIL_COST)) * game.cost_index())
 				var slope := absf(dh) / maxf(tiles.size() * World.TS, 1.0) * 100.0
-				lbl_hint.text = "%s: %d políček, cena nejvýš %s, převýšení %+d m (stoupání %.1f %%)%s" % [{Tool.RAIL: "Koleje", Tool.ROAD: World.ROAD_TYPES[road_kind].name, Tool.TRAM: "Tramvajová trať"}[tool], tiles.size(), Game.fmt_money(cost), int(round(dh)), slope, ("  – " + w.rail_error) if not ok and w.rail_error != "" else ""]
+				lbl_hint.text = "%s: %d políček, cena nejvýš %s, převýšení %+d m (stoupání %.1f %%)%s" % [{Tool.RAIL: "Koleje", Tool.ROAD: World.ROAD_TYPES[road_kind].name, Tool.TRAM: "Tramvajová trať", Tool.METRO: "Tunel metra"}[tool], tiles.size(), Game.fmt_money(cost), int(round(dh)), slope, ("  – " + w.rail_error) if not ok and w.rail_error != "" else ""]
 			else:
 				lbl_hint.text = "Táhni levým tlačítkem. Tady: %s." % hgt
 		Tool.STATION:

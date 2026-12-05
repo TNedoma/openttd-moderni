@@ -3,7 +3,7 @@ extends RefCounted
 ## Fleet management after OpenTTD: reliability, breakdowns, servicing, autorenew, mass replacement,
 ## timetable spacing, cloning and refitting.
 
-const LIFE := {"bus": 12, "truck": 12, "tram": 25, "ship": 30, "train": 30, "air": 25}
+const LIFE := {"bus": 12, "truck": 12, "tram": 25, "metro": 35, "ship": 30, "train": 30, "air": 25}
 
 ## Vehicles of the acting company.
 static func all(g: Game) -> Array:
