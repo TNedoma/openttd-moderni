@@ -63,10 +63,51 @@ static func _quad(am: ArrayMesh, mat: Material, v: Array, uv: Array, n: Vector3)
 	st.set_material(mat)
 	st.commit(am)
 
+## A real 3D body built from the three views (tools/hull.py), textured with the views themselves.
+static func _load_vmesh(base: String, L: float) -> ArrayMesh:
+	var f := FileAccess.open(base + ".vmesh", FileAccess.READ)
+	if f == null: return null
+	var am := ArrayMesh.new()
+	var mats := {}
+	var ns := f.get_32()
+	for si in ns:
+		var tex := f.get_32(); var nv := f.get_32(); var ni := f.get_32()
+		var pos := f.get_buffer(nv * 12).to_float32_array()
+		var nrm := f.get_buffer(nv * 12).to_float32_array()
+		var uvs := f.get_buffer(nv * 8).to_float32_array()
+		var idx := f.get_buffer(ni * 4).to_int32_array()
+		var pv := PackedVector3Array(); pv.resize(nv)
+		var nvv := PackedVector3Array(); nvv.resize(nv)
+		var uv := PackedVector2Array(); uv.resize(nv)
+		for i in nv:
+			pv[i] = Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]) * L
+			nvv[i] = Vector3(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2])
+			uv[i] = Vector2(uvs[i * 2], uvs[i * 2 + 1])
+		# Godot wants clockwise triangles
+		for i in range(0, ni, 3):
+			var t := idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t
+		var arr: Array = []; arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pv; arr[Mesh.ARRAY_NORMAL] = nvv; arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_INDEX] = idx
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		if not mats.has(tex):
+			var m := StandardMaterial3D.new()
+			m.roughness = 0.7
+			if tex == 4: m.albedo_color = Color(0.07, 0.07, 0.08)
+			else:
+				var path: String = base + ["_side.png", "_top.png", "_front.png", "_rear.png"][tex]
+				if ResourceLoader.exists(path): m.albedo_texture = load(path)
+				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			mats[tex] = m
+		am.surface_set_material(am.get_surface_count() - 1, mats[tex])
+	return am
+
 static func sheet_mesh(sheet: String, L: float, flat := false) -> ArrayMesh:
 	var meta := sheet_meta(sheet)
 	var base := "res://assets/veh/%s" % sheet
 	if meta.is_empty() or not ResourceLoader.exists(base + "_side.png"): return null
+	if FileAccess.file_exists(base + ".vmesh"):
+		var vm := _load_vmesh(base, L)
+		if vm != null: return vm
 	var H: float = L * float(meta.h_per_len)
 	var W: float = L * float(meta.get("w_per_len", 0.0))
 	if W <= 0.0: W = H * float(meta.get("front_w_per_h", 0.8))

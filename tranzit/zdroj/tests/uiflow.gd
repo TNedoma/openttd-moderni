@@ -105,5 +105,24 @@ func run(main) -> void:
 		check(far >= 0 and not g.stops[far].has("group"), "a stop two tiles away stays separate")
 		check(g.reach_preview([flat], Game.COVER) >= 0, "reach preview works")
 	main._set_param(main.Tool.STOP, "bus"); main.set_tool(main.Tool.STOP); main.hover = spots[0]; main._update_ghost()
+	# a 3 x 5 station built first, track built afterwards up to the platform end must connect
+	var gs := Vector2i(-1, -1)
+	for z in range(6, World.NZ - 10, 4):
+		for x in range(6, World.NX - 20, 4):
+			var okg := true
+			for dz in 4:
+				for dx in 14:
+					if not w.can_build_lot(x + dx, z + dz) or absf(w.tile_h(x + dx, z + dz) - w.tile_h(x, z)) > 1.5: okg = false
+			if okg and (Vector2(x, z) - Vector2(flat)).length() > 30.0: gs = Vector2i(x, z); break
+		if gs.x >= 0: break
+	if gs.x >= 0:
+		var g1 := g.build_station_grid(gs, gs + Vector2i(4, 0), 3)
+		var parts := 0
+		for sx in g.stops:
+			if sx.alive and sx.get("rail", false) and g.group_of(g.stops.find(sx)) == g.group_of(g1): parts += 1
+		check(g1 >= 0 and g.stops[g1].tiles.size() == 15, "station with 3 platforms built as one station (%d tiles)" % g.stops[g1].tiles.size())
+		check(g.build_rail(gs + Vector2i(5, 1), gs + Vector2i(12, 1)), "track built after the station")
+		check(w.rail[w.idx(gs.x + 4, gs.y + 1)] & World.DIR_E != 0 and w.rail[w.idx(gs.x + 5, gs.y + 1)] & World.DIR_W != 0, "track joins the platform end")
+		main.set_tool(main.Tool.STATION); main.st_tracks = 3; main.hover = gs + Vector2i(0, 5); main._update_ghost(); main.set_tool(main.Tool.INFO)
 	print("UI RESULT %s (%d)" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit()

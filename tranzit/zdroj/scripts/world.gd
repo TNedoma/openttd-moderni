@@ -112,6 +112,7 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 		for i in heights.size():
 			heights[i] = hmin + f.get_16() / 65535.0 * hr
 		smooth_heights(2)
+		_carve_rivers(meta.get("rivers", []))
 	elif str(opts.get("heightmap", "")) != "" and _load_heightmap(str(opts.heightmap)):
 		pass
 	else:
@@ -179,6 +180,66 @@ func earthwork(path: Array, passes := 3) -> void:
 					mark_dirty(c.x + dx, c.y + dz)
 
 ## Box blur of the corner heights: gentler, more realistic slopes (a few metres per tile at most).
+## Real rivers of a custom map: each river is led through its waypoints along the lowest ground,
+## its bed is cut so that it never climbs, and the tiles become river water (navigable).
+func _carve_rivers(rivers: Array) -> void:
+	var keep := {}
+	for t in preset_towns:
+		for dz in range(-3, 4):
+			for dx in range(-3, 4): keep[Vector2i(int(t.x) + dx, int(t.z) + dz)] = true
+	for rv in rivers:
+		var pts: Array = rv.points
+		var tiles: Array = []
+		for i in range(pts.size() - 1):
+			var seg := _lowest_path(Vector2i(int(pts[i][0]), int(pts[i][1])), Vector2i(int(pts[i + 1][0]), int(pts[i + 1][1])), keep)
+			if not tiles.is_empty() and not seg.is_empty(): seg.remove_at(0)
+			tiles.append_array(seg)
+		var level := 1e9
+		var wide: bool = int(rv.get("width", 1)) > 1
+		for i in tiles.size():
+			var t: Vector2i = tiles[i]
+			level = maxf(minf(level, tile_min(t.x, t.y)), SEA + 0.8)
+			var cells: Array = [t]
+			if wide and i > 0:
+				var d: Vector2i = t - tiles[i - 1]
+				cells.append(t + (Vector2i(0, 1) if absi(d.x) >= absi(d.y) else Vector2i(1, 0)))
+			for c in cells:
+				if not inside(c.x, c.y) or c.x < 1 or c.y < 1 or c.x >= NX - 1 or c.y >= NZ - 1: continue
+				for q in [c, c + Vector2i(1, 0), c + Vector2i(0, 1), c + Vector2i(1, 1)]:
+					heights[q.y * (NX + 1) + q.x] = level
+				canal[idx(c.x, c.y)] = RIVER
+				tree_ovr[idx(c.x, c.y)] = TREES_CLEARED
+
+func _lowest_path(a: Vector2i, b: Vector2i, keep: Dictionary) -> Array:
+	var lo := Vector2i(maxi(1, mini(a.x, b.x) - 14), maxi(1, mini(a.y, b.y) - 14)); var hi := Vector2i(mini(NX - 2, maxi(a.x, b.x) + 14), mini(NZ - 2, maxi(a.y, b.y) + 14))
+	var base := minf(tile_h(a.x, a.y), tile_h(b.x, b.y))
+	var open: Array = [[0.0, a]]
+	var cost := {a: 0.0}
+	var came := {}
+	while not open.is_empty():
+		var cur: Array = open.pop_back()
+		var p: Vector2i = cur[1]
+		if p == b: break
+		if float(cur[0]) > float(cost[p]) + 0.001: continue
+		for k in 8:
+			var n: Vector2i = p + DIRS8[k]
+			if n.x < lo.x or n.y < lo.y or n.x > hi.x or n.y > hi.y: continue
+			var c: float = float(cost[p]) + (1.0 if k < 4 else 1.42) * (1.0 + 0.45 * maxf(0.0, tile_h(n.x, n.y) - base)) + (40.0 if keep.has(n) else 0.0)
+			if not cost.has(n) or c < float(cost[n]):
+				cost[n] = c; came[n] = p
+				var at := open.bsearch_custom([c, n], func(x, y): return x[0] > y[0])
+				open.insert(at, [c, n])
+	if not came.has(b) and a != b: return [a, b]
+	var path: Array = [b]
+	while came.has(path[0]): path.push_front(came[path[0]])
+	# rivers run in four directions only, so ships and bridges fit: fill the diagonal steps
+	var out: Array = [path[0]]
+	for i in range(1, path.size()):
+		var d: Vector2i = path[i] - path[i - 1]
+		if d.x != 0 and d.y != 0: out.append(path[i - 1] + Vector2i(d.x, 0))
+		out.append(path[i])
+	return out
+
 ## Terrain from a greyscale picture (OpenTTD heightmap): black is sea, white is 130 m high.
 func _load_heightmap(path: String) -> bool:
 	var img := Image.new()

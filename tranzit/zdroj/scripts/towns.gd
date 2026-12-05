@@ -234,7 +234,7 @@ static func place_landmark(g: Game, ti: int, l: Array) -> bool:
 				var e := Vector2(dx, dz).length() / rad
 				if (int(l[6]) == 0 and e < 0.55) or int(l[6]) == 1 or (int(l[6]) == 2 and e > 0.5): roads.append(q)
 	if roads.is_empty(): return false
-	for attempt in 80:
+	for attempt in 300:
 		var W: int = l[2]; var H: int = l[3]
 		if g.rng.randf() < 0.5:
 			W = l[3]; H = l[2]

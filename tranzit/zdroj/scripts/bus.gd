@@ -36,6 +36,41 @@ var mesh_node: MeshInstance3D
 var layer := "road"            # road or tram
 var pt_lim := PackedFloat32Array()
 var look_state := 2
+var heading := Vector3.ZERO      # unit direction of travel
+var half_len := 2.2
+var blocked_time := 0.0
+
+## Traffic: do not drive into the vehicle ahead in the same lane, and give way at junctions.
+## A vehicle stuck for a long time squeezes past, so the streets never lock up for good.
+func _blocked_ahead(dt: float) -> bool:
+	if heading == Vector3.ZERO: return false
+	var grid: Dictionary = game.road_grid
+	var here := Vector2i(int(floor(position.x / World.TS)), int(floor(position.z / World.TS)))
+	var ahead_p := position + heading * (half_len + 6.0)
+	var ahead := Vector2i(int(floor(ahead_p.x / World.TS)), int(floor(ahead_p.z / World.TS)))
+	for cell in ([here] if ahead == here else [here, ahead]):
+		if not grid.has(cell): continue
+		for o in grid[cell]:
+			if o == self: continue
+			var d: Vector3 = o.position - position
+			var fwd := d.x * heading.x + d.z * heading.z
+			if fwd <= 0.0: continue
+			var lat := absf(d.x * heading.z - d.z * heading.x)
+			var same: float = o.heading.x * heading.x + o.heading.z * heading.z
+			var hit := false
+			if same > 0.3 or o.heading == Vector3.ZERO:
+				hit = lat < 1.5 and fwd < half_len + o.half_len + 2.5
+			elif same > -0.5:
+				# crossing traffic: the older vehicle goes first
+				hit = lat < 3.0 and fwd < half_len + 4.5 and o.get_instance_id() < get_instance_id()
+			if hit:
+				blocked_time += dt
+				if blocked_time > 10.0:
+					if blocked_time > 14.0: blocked_time = 0.0
+					return false
+				return true
+	blocked_time = maxf(0.0, blocked_time - dt * 2.0)
+	return false
 
 ## Carts, trucks and barges show whether they carry anything.
 func _update_look() -> void:
@@ -55,6 +90,7 @@ func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> 
 	mesh_node.mesh = Vehicles.mesh(m.mesh, colour)
 	mesh_node.scale = Vector3.ONE * float(m.get("scale", 1.0))
 	bought = g.year
+	half_len = Vehicles.length(str(m.mesh)) * float(m.get("scale", 1.0)) * 0.5
 	fuel = float(m.get("fuel", [0, 0])[0])
 	add_child(mesh_node)
 	position = game.world.center(start.x, start.y)
@@ -226,6 +262,7 @@ func advance(dt: float) -> void:
 			var to_edge := position.distance_to(Vector3((tile.x + 0.5) * World.TS, position.y, (tile.y + 0.5) * World.TS))
 			if to_edge > 2.0 or ci == 0:
 				return
+	if (layer == "road" or layer == "tram") and _blocked_ahead(dt): return
 	var vmax: float = model.speed
 	if seg + 1 < pt_lim.size(): vmax = minf(vmax, pt_lim[seg + 1])
 	var dist: float = vmax / 3.6 * dt
@@ -255,6 +292,7 @@ func advance(dt: float) -> void:
 	var pos := a2.lerp(b2, seg_pos / maxf(L2, 0.001))
 	var dir := b2 - a2
 	if dir.length_squared() > 0.0001:
+		heading = Vector3(dir.x, 0, dir.z).normalized()
 		var look := pos + dir.normalized()
 		look.y = pos.y + dir.normalized().y
 		position = pos

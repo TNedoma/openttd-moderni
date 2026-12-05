@@ -480,5 +480,73 @@
   "front_w_per_h": 0.7763157894736842,
   "rear": true,
   "rear_w_per_h": 0.7637540453074434
+ },
+ "lod_clun_prazdny": {
+  "h_per_len": 0.16711590296495957,
+  "roof": 0.3911290322580645,
+  "w_per_len": 0.22509225092250923,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9603658536585366
+ },
+ "nakl_1900_povoz_prazdny": {
+  "h_per_len": 0.3227625088090204,
+  "roof": 0.648471615720524,
+  "w_per_len": 0.3269689737470167,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7774480712166172,
+  "rear": true,
+  "rear_w_per_h": 1.0902255639097744
+ },
+ "nakl_1935_prazdny": {
+  "h_per_len": 0.3661119515885023,
+  "roof": 0.6942148760330579,
+  "w_per_len": 0.34354194407456723,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.96,
+  "rear": true,
+  "rear_w_per_h": 1.0133333333333334
+ },
+ "vuz_klanicovy_prazdny": {
+  "h_per_len": 0.2663906142167012,
+  "roof": 0.3886010362694301,
+  "w_per_len": 0.28255528255528256,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9103448275862069,
+  "rear": true,
+  "rear_w_per_h": 0.9103448275862069
+ },
+ "vuz_klanicovy_pul": {
+  "h_per_len": 0.26570048309178745,
+  "roof": 0.5298701298701298,
+  "w_per_len": 0.2829028290282903,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9103448275862069,
+  "rear": true,
+  "rear_w_per_h": 0.906896551724138
+ },
+ "vuz_vysypny_uhli_prazdny": {
+  "h_per_len": 0.26625172890733056,
+  "roof": 1.0,
+  "w_per_len": 0.29679802955665024,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.8542372881355932,
+  "rear": true,
+  "rear_w_per_h": 0.8595890410958904
+ },
+ "vuz_vysypny_uhli_pul": {
+  "h_per_len": 0.26625172890733056,
+  "roof": 1.0,
+  "w_per_len": 0.29679802955665024,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.8605442176870748,
+  "rear": true,
+  "rear_w_per_h": 0.8625429553264605
  }
 }

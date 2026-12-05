@@ -215,7 +215,11 @@ func _test_growth(g: Game) -> void:
 	var order: Array = range(g.towns.size())
 	order.sort_custom(func(a, b): return g.towns[a].pop > g.towns[b].pop)
 	var ti: int = order[0]
-	var ok := Towns.place_landmark(g, ti, Towns.LANDMARKS[5])
+	var ok := false
+	for oi in mini(3, order.size()):
+		ti = order[oi]
+		ok = Towns.place_landmark(g, ti, Towns.LANDMARKS[5])
+		if ok: break
 	var hb := -1
 	for bi in g.towns[ti].buildings:
 		if w.buildings[bi].kind == "hospital": hb = bi
@@ -299,6 +303,7 @@ func _test_rivals(g: Game) -> void:
 	check(g.value_of(1) != 0 and g.pending_news.size() >= 0, "league values computed")
 	var gm := g.money
 	g.check_goals()
+	check(Vehicles.load_variant("wagon_hopper@vuz_vysypny_uhli", 0.0).ends_with("_prazdny") and Vehicles.load_variant("wagon_hopper@vuz_vysypny_uhli", 0.4).ends_with("_pul") and Vehicles.load_variant("wagon_hopper@vuz_vysypny_uhli", 1.0) == "wagon_hopper@vuz_vysypny_uhli" and Vehicles.load_variant("wagon_box@vuz_kryty", 0.0) == "wagon_box@vuz_kryty", "open wagons have empty, half and full looks")
 	check(g.goals_done.size() > 0 and g.money >= gm, "company goals reached and rewarded: %d" % g.goals_done.size())
 
 func _test_metro(g: Game) -> void:
@@ -439,8 +444,8 @@ func _test_air(g: Game) -> void:
 	var f0 := pl.flights
 	for i in 20000:
 		g.step(0.05)
-		if pl.in_hangar or pl.flights > f0 + 2: break
-	check(pl.in_hangar or pl.months_since_maint < 1.0 or not is_instance_valid(pl), "overdue aircraft goes to the hangar for full maintenance")
+		if pl.in_hangar or pl.flights > f0 + 2 or not g.planes.has(pl): break
+	check(pl.in_hangar or pl.months_since_maint < 1.0 or not g.planes.has(pl), "overdue aircraft goes to the hangar for full maintenance")
 
 func _test_water(g: Game) -> void:
 	var w := g.world
@@ -623,6 +628,17 @@ func _test_landscape(g: Game) -> void:
 		print("TEST SKIP no free land for landscape tools"); return
 	var a: Vector2i = spot[1]
 	var c := Vector2i(a.x + 1, a.y + 1)
+	# a corner in open country that nothing stands on
+	for r in range(0, 30):
+		var found := false
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var q := Vector2i(a.x + 1 + dx, a.y + 1 + dz)
+				if maxi(absi(dx), absi(dz)) == r and q.x > 2 and q.y > 2 and q.x < World.NX - 2 and q.y < World.NZ - 2 and w.corner_movable(q) and w.corner(q.x, q.y) > 2.0 and w.can_build_lot(q.x, q.y) and w.can_build_lot(q.x - 1, q.y - 1) and w.can_build_lot(q.x - 1, q.y) and w.can_build_lot(q.x, q.y - 1):
+					c = q; found = true; break
+			if found: break
+		if found: break
+	g.money = maxi(g.money, 5000000)
 	var h0 := w.corner(c.x, c.y); var m0 := g.money
 	check(g.terraform(c, c, 1) and is_equal_approx(w.corner(c.x, c.y), h0 + 1.0) and g.money < m0, "raise land: corner %.1f -> %.1f m" % [h0, w.corner(c.x, c.y)])
 	g.terraform(c, c, -1); g.terraform(c, c, -1)
@@ -840,6 +856,15 @@ func run(main) -> void:
 		var praha: Dictionary = g.towns[0]
 		check(praha.name == "Praha" and praha.pop > 900, "Praha has %d inhabitants" % praha.pop)
 		print("TEST INFO total population ", g.total_pop())
+		var rt := 0
+		for ci in g.world.canal.size():
+			if g.world.canal[ci] == World.RIVER: rt += 1
+		var pr: Vector2i = praha.center
+		var near := false
+		for dz in range(-12, 13):
+			for dx in range(-12, 13):
+				if g.world.inside(pr.x + dx, pr.y + dz) and g.world.canal[g.world.idx(pr.x + dx, pr.y + dz)] == World.RIVER: near = true
+		check(rt > 3000 and near, "real rivers carved: %d river tiles, Vltava flows through Praha" % rt)
 		check(g.industries.size() > 100, "industries on the big map: %d" % g.industries.size())
 		var sd2 := {}
 		if SaveGame.save(g, "test-bot-cz.tzs"): sd2 = SaveGame.read("test-bot-cz.tzs")

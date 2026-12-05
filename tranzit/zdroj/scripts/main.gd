@@ -33,6 +33,10 @@ var line_bar: PanelContainer
 var line_bar_label: Label
 var pending_model: Dictionary = {}     # vehicle chosen in a depot, bought when the new line is finished
 var sig_gap := 4
+var st_tracks := 1
+var st_len := 4
+var st_rot := 0
+var station_bar: PanelContainer
 
 var game: Game
 var rig: CameraRig
@@ -491,6 +495,23 @@ func _build_ui() -> void:
 	lbc.pressed.connect(func(): pending_model = {}; set_tool(Tool.INFO))
 	lbh.add_child(lbc)
 	root.add_child(line_bar)
+	station_bar = PanelContainer.new(); station_bar.add_theme_stylebox_override("panel", _panel_style(0.95))
+	station_bar.anchor_left = 0.5; station_bar.anchor_right = 0.5; station_bar.anchor_top = 1.0; station_bar.anchor_bottom = 1.0
+	station_bar.offset_left = -330; station_bar.offset_right = 330; station_bar.offset_top = -120; station_bar.offset_bottom = -64
+	station_bar.visible = false
+	var sbh := HBoxContainer.new(); station_bar.add_child(sbh)
+	var mk := func(text: String, lo: int, hi: int, val: int, fn: Callable) -> void:
+		var l := Label.new(); l.text = text; sbh.add_child(l)
+		var spn := SpinBox.new(); spn.min_value = lo; spn.max_value = hi; spn.value = val; spn.focus_mode = Control.FOCUS_NONE
+		spn.get_line_edit().focus_mode = Control.FOCUS_NONE
+		spn.value_changed.connect(fn); sbh.add_child(spn)
+	mk.call("Nádraží – kolejí: ", 1, 8, st_tracks, func(v: float): st_tracks = int(v); _update_ghost())
+	mk.call("  délka: ", 1, 14, st_len, func(v: float): st_len = int(v); _update_ghost())
+	var rb := Button.new(); rb.text = "Otočit (R)"; rb.focus_mode = Control.FOCUS_NONE
+	rb.pressed.connect(func(): st_rot = 1 - st_rot; _update_ghost())
+	sbh.add_child(rb)
+	var sl := Label.new(); sl.text = "  Klik postaví, tažení určí délku a směr."; sl.add_theme_font_size_override("font_size", 13); sbh.add_child(sl)
+	root.add_child(station_bar)
 	minimap = Minimap.new(game, rig, _panel_style(0.92))
 	minimap.anchor_left = 1.0; minimap.anchor_right = 1.0; minimap.anchor_top = 1.0; minimap.anchor_bottom = 1.0
 	minimap.grow_horizontal = Control.GROW_DIRECTION_BEGIN; minimap.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -924,7 +945,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				elif tool == Tool.ROAD:
 					game.build_road(drag_start, t, road_kind)
 				elif tool == Tool.STATION:
-					if game.build_station(drag_start, t) >= 0:
+					var sb: Vector2i = t
+					if t == drag_start: sb = t + (Vector2i(0, st_len - 1) if st_rot == 1 else Vector2i(st_len - 1, 0))
+					if game.build_station_grid(drag_start, sb, st_tracks) >= 0:
 						toast("Nádraží postaveno.")
 						if rail_el_mode: game.electrify(drag_start, t, true)
 				else:
@@ -936,6 +959,8 @@ func _unhandled_input(e: InputEvent) -> void:
 ## A, D and the F keys work everywhere.
 func _key(e: InputEventKey) -> void:
 	var k := e.keycode
+	if tool == Tool.STATION and k == KEY_R and not e.ctrl_pressed:
+		st_rot = 1 - st_rot; _update_ghost(); return
 	if tool == Tool.PASTE and k == KEY_R and not e.ctrl_pressed:
 		if not Blueprint.is_empty(blueprint): blueprint = Blueprint.rotated(blueprint)
 		_update_ghost(); return
@@ -1277,6 +1302,7 @@ func _click(t: Vector2i) -> void:
 func _update_line_bar() -> void:
 	if line_bar == null: return
 	line_bar.visible = tool == Tool.LINE
+	if station_bar != null: station_bar.visible = tool == Tool.STATION
 	if not line_bar.visible: return
 	var names: Array = []
 	for si in line_draft: names.append(str(game.stops[si].name))
@@ -1443,16 +1469,26 @@ func _update_ghost() -> void:
 					if pp == hover: break
 					pp += Vector2i(signi(hover.x - pp.x), signi(hover.y - pp.y))
 			elif not dragging:
-				tiles2 = [hover]
+				for q in st_len: tiles2.append(hover + (Vector2i(0, q) if st_rot == 1 else Vector2i(q, 0)))
 			if tiles2.is_empty(): return
+			if st_tracks > 1:
+				var horiz: bool = tiles2.size() < 2 or tiles2[1].y == tiles2[0].y
+				var base: Array = tiles2.duplicate()
+				for r in range(1, st_tracks):
+					for q in base: tiles2.append(q + (Vector2i(0, r) if horiz else Vector2i(r, 0)))
+			var inside2 := true
+			for q in tiles2:
+				if not w.inside(q.x, q.y): inside2 = false
+			if not inside2: return
 			var ok2 := true
 			for t in tiles2:
 				var m := w.rail[w.idx(t.x, t.y)]
 				if w.stop[w.idx(t.x, t.y)] >= 0 or w.road[w.idx(t.x, t.y)] != 0 or (m == 0 and not w.can_have_rail(t.x, t.y)): ok2 = false
 			var pv2 := Preview.new(ghost_mesh, w, not ok2)
 			pv2.station(tiles2)
+			_reach_ring(pv2, tiles2, Game.COVER + 1)
 			pv2.finish()
-			if dragging: lbl_hint.text = "Nádraží: %d políček, %s (i s kolejí)" % [tiles2.size(), Game.fmt_money(int(tiles2.size() * (Game.STATION_COST + Game.RAIL_COST) * game.cost_index()))]
+			lbl_hint.text = "Nádraží %d kolejí: %d políček, %s (i s kolejí). V dosahu %d obyvatel." % [st_tracks, tiles2.size(), Game.fmt_money(int(tiles2.size() * (Game.STATION_COST + Game.RAIL_COST) * game.cost_index())), game.reach_preview(tiles2, Game.COVER + 1)]
 		Tool.SIGNAL:
 			var tiles3: Array = w.plan_road(drag_start, hover) if dragging else [hover]
 			var pv3 := Preview.new(ghost_mesh, w, false)

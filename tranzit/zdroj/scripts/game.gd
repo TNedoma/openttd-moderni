@@ -80,6 +80,7 @@ var cheated := false
 var companies: Array = []
 var company := 0
 var pending_news: Array = []
+var road_grid := {}              # tile -> road vehicles on it this step (for collisions)
 var goals_done := {}             # goal id -> year reached
 ## Scenario editor: building is free and time stands still until the player starts the game.
 var editor := false
@@ -1720,6 +1721,19 @@ func build_rail(a: Vector2i, b: Vector2i, el := false) -> bool:
 	world.earthwork(path)
 	if el:
 		for p in fresh: world.rail_el[world.idx(p.x, p.y)] = 1
+	# track that ends right in front of a platform joins it, whichever was built first
+	for e in [[path[0], path[0] - (path[1] - path[0]) if path.size() > 1 else path[0]], [path[path.size() - 1], path[path.size() - 1] + (path[path.size() - 1] - path[path.size() - 2]) if path.size() > 1 else path[0]]]:
+		var et: Vector2i = e[0]; var nt: Vector2i = e[1]
+		var d: Vector2i = nt - et
+		if (d.x != 0 and d.y != 0) or d == Vector2i.ZERO or not world.inside(nt.x, nt.y): continue
+		var ni := world.idx(nt.x, nt.y)
+		if world.stop[ni] < 0 or not stops[world.stop[ni]].get("rail", false): continue
+		var k := World.DIRS8.find(d)
+		var axis: int = World.BITS8[k] | World.BITS8[World.OPP8[k]]
+		if world.rail[ni] & ~axis != 0: continue
+		world.rail[world.idx(et.x, et.y)] |= World.BITS8[k]
+		world.rail[ni] |= World.BITS8[World.OPP8[k]]
+		world.mark_dirty(et.x, et.y); world.mark_dirty(nt.x, nt.y)
 	sfx.emit("rail")
 	refresh_chunks()
 	return true
@@ -2288,6 +2302,21 @@ func add_train(li: int, lm: Dictionary, nl: int, wm: Dictionary, nw: int) -> boo
 	return true
 
 ## Station on straight track from a to b (same row or column). Returns the stop index or -1.
+## A station with several platforms side by side: the row a..b repeated "tracks" times. The rows join into one station.
+func build_station_grid(a: Vector2i, b: Vector2i, tracks: int) -> int:
+	var along: Vector2i = Vector2i(signi(b.x - a.x), signi(b.y - a.y))
+	if along == Vector2i.ZERO: along = Vector2i(1, 0)
+	var side := Vector2i(0, 1) if along.x != 0 else Vector2i(1, 0)
+	var first := -1
+	var built := 0
+	for r in tracks:
+		var si := build_station(a + side * r, b + side * r)
+		if si < 0: break
+		if first < 0: first = si
+		built += 1
+	if built > 1: message.emit("Nádraží má %d kolejí. Vlak zastaví na té, kterou dáš do linky." % built)
+	return first
+
 func build_station(a: Vector2i, b: Vector2i) -> int:
 	if a.x != b.x and a.y != b.y:
 		message.emit("Nádraží musí být v jedné řadě na rovné koleji.")
@@ -2741,6 +2770,12 @@ func step(dt: float) -> void:
 		day_timer -= 1.0
 		_new_day()
 	var multi := companies.size() > 1
+	road_grid.clear()
+	for v in buses + cars:
+		if v.layer == "road" or v.layer == "tram":
+			var cell := Vector2i(int(floor(v.position.x / World.TS)), int(floor(v.position.z / World.TS)))
+			if road_grid.has(cell): road_grid[cell].append(v)
+			else: road_grid[cell] = [v]
 	for bus in buses:
 		if multi: act_as(owner_of(bus))
 		bus.advance(dt)

@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.22)
+TRANZIT – 3D dopravní hra (verze 0.23)
 ====================================================
 
 SPUŠTĚNÍ
@@ -287,6 +287,22 @@ NOVÉ VE VERZI 0.22
   Stanice může být rozlehlá nejvýš 12 políček.
 - Otevřené vagony, povoz, nákladní auto a člun budou vypadat jinak prázdné a naložené.
   Hra to už umí, obrázky prázdných přibydou v další verzi.
+
+NOVÉ VE VERZI 0.23
+- Vozidla jsou skutečné 3D modely. Tvar vzniká z bočního, horního a čelního pohledu,
+  takže auto má kapotu níž než střechu, lokomotiva kotel a budku, letadlo křídla a ocas.
+  Dřívější „papírové“ skládání ze dvou obrázků je pryč.
+- Provoz na silnicích: auta, autobusy a tramvaje do sebe nevjíždějí. Drží odstup od vozidla
+  před sebou a na křižovatce dávají přednost. Kdo stojí moc dlouho, objede překážku.
+- Náklad je vidět: výsypný vůz na uhlí a klanicový vůz mají podobu prázdnou, napůl
+  naloženou a plnou. Koňský povoz, nákladní auto z 30. let a nákladní člun prázdnou a plnou.
+  Barva vozu je ve všech podobách stejná.
+- Nádraží s více kolejemi: dole zvolíš počet kolejí a délku, R otáčí. Klik postaví celé
+  nádraží, třeba 3 koleje × 6 políček. Tažením určíš délku a směr sám.
+- Koleje dotažené k nástupišti se s ním spojí, i když nádraží stálo dřív než trať.
+- Mapa České republiky má skutečné řeky: Vltava, Labe, Morava, Dyje, Berounka, Ohře, Sázava,
+  Lužnice, Otava, Jizera, Orlice, Bečva, Svratka, Svitava, Jihlava, Odra, Opava a Ostravice.
+  Tečou údolím, jsou splavné a přes ně musíš stavět mosty.
 
 CO ZATÍM CHYBÍ (další verze)
 cestující s cílem cesty, mapa toků nákladu, další pohledová okna, hra po síti.
