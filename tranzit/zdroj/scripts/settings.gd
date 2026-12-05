@@ -12,6 +12,11 @@ static var traffic := true
 static var sound := 80              # percent
 static var view_ottd := true        # orthographic view like OpenTTD
 static var air_maint := 12          # months between full maintenance of aircraft
+static var breakdowns := 1          # 0 none, 1 reduced, 2 normal
+static var service_days := 150      # 0 = no service visits
+static var autorenew := true
+static var photo := true            # photo textures
+static var realistic_buildings := true   # buildings drawn by period with photo facades
 static var loaded := false
 
 static func load_settings() -> void:
@@ -29,6 +34,12 @@ static func load_settings() -> void:
 	sound = clampi(int(cf.get_value("zvuk", "hlasitost", sound)), 0, 100)
 	view_ottd = bool(cf.get_value("grafika", "pohled_openttd", view_ottd))
 	air_maint = clampi(int(cf.get_value("hra", "udrzba_letadel", air_maint)), 3, 36)
+	breakdowns = clampi(int(cf.get_value("hra", "poruchy", breakdowns)), 0, 2)
+	service_days = clampi(int(cf.get_value("hra", "servis_dny", service_days)), 0, 720)
+	autorenew = bool(cf.get_value("hra", "autoobnova", autorenew))
+	photo = bool(cf.get_value("grafika", "foto_textury", photo))
+	realistic_buildings = bool(cf.get_value("grafika", "budovy_podle_obdobi", realistic_buildings))
+	Mats.photo = photo
 	Sound.volume = sound / 100.0
 
 static func save_settings() -> void:
@@ -41,6 +52,12 @@ static func save_settings() -> void:
 	cf.set_value("zvuk", "hlasitost", sound)
 	cf.set_value("grafika", "pohled_openttd", view_ottd)
 	cf.set_value("hra", "udrzba_letadel", air_maint)
+	cf.set_value("hra", "poruchy", breakdowns)
+	cf.set_value("hra", "servis_dny", service_days)
+	cf.set_value("hra", "autoobnova", autorenew)
+	cf.set_value("grafika", "foto_textury", photo)
+	cf.set_value("grafika", "budovy_podle_obdobi", realistic_buildings)
+	Mats.photo = photo
 	Sound.volume = sound / 100.0
 	cf.save(PATH)
 

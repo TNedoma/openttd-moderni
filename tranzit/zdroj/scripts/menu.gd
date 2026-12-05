@@ -38,6 +38,14 @@ func _ready() -> void:
 		var gt := GradientTexture2D.new(); gt.gradient = g; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0, 1)
 		grad.texture = gt; grad.stretch_mode = TextureRect.STRETCH_SCALE
 		root.add_child(grad)
+		if ResourceLoader.exists("res://assets/tex/menu.png"):
+			var pic := TextureRect.new(); pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+			pic.texture = load("res://assets/tex/menu.png")
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			root.add_child(pic)
+			var shade := ColorRect.new(); shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+			shade.color = Color(0.02, 0.04, 0.07, 0.25)
+			root.add_child(shade)
 	show_main()
 
 func _panel() -> VBoxContainer:
@@ -164,15 +172,35 @@ func show_settings() -> void:
 	var tr := CheckButton.new(); tr.button_pressed = Settings.traffic
 	tr.toggled.connect(func(v): Settings.traffic = v; _changed())
 	_row(vb, "Auta ve městech (od příští hry)", tr)
+	var ph := CheckButton.new(); ph.button_pressed = Settings.photo
+	ph.toggled.connect(func(v): Settings.photo = v; _changed())
+	_row(vb, "Fotorealistické textury (od příští hry)", ph)
+	var rb := CheckButton.new(); rb.button_pressed = Settings.realistic_buildings
+	rb.toggled.connect(func(v): Settings.realistic_buildings = v; _changed())
+	_row(vb, "Budovy podle období 1900–2050 (jinak kreslené)", rb)
 	var vo := CheckButton.new(); vo.button_pressed = Settings.view_ottd
 	vo.toggled.connect(func(v): Settings.view_ottd = v; _changed())
-	_row(vb, "Pohled jako v OpenTTD (pravoúhlý, 4 směry)", vo)
+	_row(vb, "Pevný pohled jako v OpenTTD (bez otáčení)", vo)
 	var am := OptionButton.new()
 	var am_vals := [3, 6, 12, 18, 24, 36]
 	for v in am_vals: am.add_item("každých %d měsíců" % v)
 	am.selected = maxi(0, am_vals.find(Settings.air_maint))
 	am.item_selected.connect(func(i): Settings.air_maint = am_vals[i]; _changed())
 	_row(vb, "Kompletní údržba letadel", am)
+	var bd := OptionButton.new()
+	for n in ["Žádné", "Snížené", "Normální"]: bd.add_item(n)
+	bd.selected = Settings.breakdowns
+	bd.item_selected.connect(func(i): Settings.breakdowns = i; _changed())
+	_row(vb, "Poruchy vozidel", bd)
+	var sv := OptionButton.new()
+	var sv_vals := [0, 90, 150, 250, 365]
+	for v in sv_vals: sv.add_item("bez servisu" if v == 0 else "každých %d dní" % v)
+	sv.selected = maxi(0, sv_vals.find(Settings.service_days))
+	sv.item_selected.connect(func(i): Settings.service_days = sv_vals[i]; _changed())
+	_row(vb, "Servis vozidel v depu", sv)
+	var ar := CheckButton.new(); ar.button_pressed = Settings.autorenew
+	ar.toggled.connect(func(v): Settings.autorenew = v; _changed())
+	_row(vb, "Autoobnova starých vozidel", ar)
 	var snd := HSlider.new(); snd.min_value = 0; snd.max_value = 100; snd.step = 5; snd.value = Settings.sound
 	snd.value_changed.connect(func(v): Settings.sound = int(v); _changed(); Sound.play("click"))
 	_row(vb, "Hlasitost zvuků", snd)

@@ -20,6 +20,9 @@ func _plan() -> void:
 	if l.stops.is_empty():
 		return
 	target = target % l.stops.size()
+	for i in l.stops.size():
+		if not Fleet.skip_stop(game, l, target, load_fraction()): break
+		target = (target + 1) % l.stops.size()
 	var goal: Vector2i = berth(game.stops[l.stops[target]])
 	if goal == tile:
 		_arrive(); return

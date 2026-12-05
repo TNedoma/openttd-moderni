@@ -87,8 +87,10 @@ const ORD_FULL := 1
 const ORD_NO_UNLOAD := 2
 const ORD_NO_LOAD := 4
 const ORD_TRANSFER := 8
-const ORDER_NAMES := [[1, "Čekat na plné naložení"], [2, "Nevykládat"], [4, "Nenakládat"], [8, "Překládka: vyložit sem a odjet prázdný"]]
-const ORDER_SHORT := {1: "plně naložit", 2: "nevykládat", 4: "nenakládat", 8: "překládka"}
+const ORD_SKIP_FULL := 16
+const ORD_SKIP_EMPTY := 32
+const ORDER_NAMES := [[1, "Čekat na plné naložení"], [2, "Nevykládat"], [4, "Nenakládat"], [8, "Překládka: vyložit sem a odjet prázdný"], [16, "Podmínka: přeskočit, když je vůz plný"], [32, "Podmínka: přeskočit, když je vůz prázdný"]]
+const ORDER_SHORT := {1: "plně naložit", 2: "nevykládat", 4: "nenakládat", 8: "překládka", 16: "přeskočit plný", 32: "přeskočit prázdný"}
 const RAIL_DEPOT_COST := 120000
 var money := 3000000
 var year := 1990
@@ -100,6 +102,7 @@ var delivered_cargo := 0
 var income_month := 0
 var rng := RandomNumberGenerator.new()
 var headless := false
+var generating := false
 var opts := {}
 var hide_trees := false
 var bld_transparent := false
@@ -129,7 +132,9 @@ func setup(seed_value: int, start_year: int, n_towns: int, opts: Dictionary = {}
 	add_child(bld_root); add_child(veh_root); add_child(obj_root)
 	_make_water()
 	if world.preset_towns.is_empty():
+		generating = true
 		_place_towns(n_towns)
+		generating = false
 		for i in 260:
 			for t in towns.size():
 				if i < 50 + (t * 5 % 8) * 30:
@@ -260,6 +265,7 @@ func _stream(delta: float) -> void:
 			budget -= 1
 
 func _rebuild_chunk(k: Vector2i) -> void:
+	Mats.era = year
 	for d in [terrain_nodes, road_nodes, tree_nodes]:
 		if d.has(k):
 			d[k].queue_free(); d.erase(k)
@@ -1181,7 +1187,12 @@ func _pop_of(kind: String, floors: int) -> int:
 
 func _add_building(ti: int, lot: Vector2i, face_dir: int, kf: Array) -> void:
 	world.flatten(lot.x, lot.y)
-	var b := {"kind": kf[0], "floors": kf[1], "variant": rng.randi() % 840, "tile": lot, "town": ti, "dir": face_dir, "pop": _pop_of(kf[0], kf[1]), "node": null}
+	var built := year
+	if generating:
+		# towns on a new map are old: the centre older, the edge newer
+		var dist := (Vector2(lot) - Vector2(towns[ti].center)).length()
+		built = year - int(rng.randf() * 110.0 * clampf(1.2 - dist / 25.0, 0.15, 1.0))
+	var b := {"kind": kf[0], "floors": kf[1], "variant": rng.randi() % 840, "tile": lot, "town": ti, "dir": face_dir, "pop": _pop_of(kf[0], kf[1]), "node": null, "year": built}
 	var bi := world.buildings.size()
 	world.buildings.append(b)
 	world.building[world.idx(lot.x, lot.y)] = bi
@@ -1196,6 +1207,7 @@ func _replace_building(bi: int, kf: Array) -> void:
 	var b: Dictionary = world.buildings[bi]
 	towns[b.town].pop -= b.pop
 	b.kind = kf[0]; b.floors = kf[1]; b.pop = _pop_of(kf[0], kf[1])
+	b["year"] = year
 	towns[b.town].pop += b.pop
 	if b.node != null:
 		b.node.queue_free()
@@ -1203,10 +1215,14 @@ func _replace_building(bi: int, kf: Array) -> void:
 
 func _make_building_node(bi: int) -> void:
 	var b: Dictionary = world.buildings[bi]
-	var mi: Node3D = Kit.building(b.kind, b.floors, b.variant)
+	var mi: Node3D = null
+	if not (Mats.photo_ok() and Settings.realistic_buildings):
+		mi = Kit.building(b.kind, b.floors, b.variant)
 	if mi == null:
 		var m := MeshInstance3D.new()
+		Mats.era = int(b.get("year", year))
 		m.mesh = Meshes.building_mesh(b.kind, b.floors, b.variant)
+		Mats.era = year
 		mi = m
 	var c := world.center(b.tile.x, b.tile.y)
 	mi.position = Vector3(c.x, world.tile_h(b.tile.x, b.tile.y), c.z)
@@ -1298,6 +1314,7 @@ func _new_year_accounts() -> void:
 		loss_carry.append([year, -int(tc.profit)])
 	loss_carry = loss_carry.filter(func(lc): return int(lc[1]) > 0 and year - int(lc[0]) < 5)
 	tax_due = tc.tax
+	Fleet.year(self)
 	ledger_last = ledger.duplicate()
 	ledger_last["calc"] = tc
 	ledger_last["year"] = year
@@ -1572,7 +1589,7 @@ func _make_station_node(si: int) -> void:
 		for sg in [-1.0, 1.0]:
 			var ox: float = sg * 3.6 if ns else 0.0; var oz: float = 0.0 if ns else sg * 3.6
 			var hx: float = 1.3 if ns else 5.0; var hz: float = 5.0 if ns else 1.3
-			b.box("sidewalk", "sidewalk", c.x + ox - hx, c.x + ox + hx, c.y - 0.5, c.y + 0.75, c.z + oz - hz, c.z + oz + hz)
+			b.box("photo:nastupiste:5", "photo:nastupiste:5", c.x + ox - hx, c.x + ox + hx, c.y - 0.5, c.y + 0.75, c.z + oz - hz, c.z + oz + hz)
 			if (t.x + t.y) % 2 == 0:
 				b.tube("lamp_pole", Vector3(c.x + ox, c.y + 0.75, c.z + oz), Vector3(c.x + ox, c.y + 4.6, c.z + oz), 0.12, 0.12, 8)
 				b.box("stop_roof", "stop_roof", c.x + ox - hx, c.x + ox + hx, c.y + 4.6, c.y + 4.8, c.z + oz - hz, c.z + oz + hz)
@@ -2336,6 +2353,7 @@ func _new_day() -> void:
 				if int(s.cargo[c]) > 0: txt += "\n%s %d t" % [Industry.cargo_name(c), s.cargo[c]]
 			s.label.text = txt
 	TownHall.town_day(self)
+	Fleet.day(self)
 	# town growth
 	for ti in towns.size():
 		var t: Dictionary = towns[ti]

@@ -33,12 +33,81 @@ static func set_terrain_range(h0: float, h1: float) -> void:
 static func set_terrain_flag(param: String, v: float) -> void:
 	(get_mat("terrain") as ShaderMaterial).set_shader_parameter(param, v)
 
-static func get_mat(name: String) -> Material:
-	if _cache.has(name):
-		return _cache[name]
-	var m: Material = _make(name)
-	_cache[name] = m
+## Photo textures from assets/tex (made for the game with an image generator). Off = the old look.
+static var photo := true
+
+static func tex(name: String) -> Texture2D:
+	var path := "res://assets/tex/%s.png" % name
+	if not ResourceLoader.exists(path): return null
+	return load(path)
+
+## Material with a photo texture repeated every `metres` in world space (top-down and on walls).
+static func _photo(name: String, metres: float, tint := Color.WHITE, rough := 0.9) -> StandardMaterial3D:
+	var m := _std(tint, rough)
+	m.albedo_texture = tex(name)
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true
+	var sc := 1.0 / metres
+	m.uv1_scale = Vector3(sc, sc, sc)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
+
+static func photo_ok() -> bool:
+	return photo and tex("trava") != null
+
+## Year whose style new buildings, streets and roofs get (photo textures by period, 1900–2050).
+static var era := 2000
+static var _mk_era := 2000
+const ERA_NAMES := ["asphalt", "sidewalk", "roof_tile", "roof_dark", "roof_flat"]
+
+static func get_mat(name: String) -> Material:
+	var key := name
+	if photo_ok() and (ERA_NAMES.has(name) or name.begins_with("facade:") or name.begins_with("glass_curtain")):
+		key = "%s@%d" % [name, era_pick(name, era)]
+	if _cache.has(key):
+		return _cache[key]
+	_mk_era = era
+	var m: Material = _make(name)
+	_cache[key] = m
+	return m
+
+## The period variant: returns the first year of the style used, so the cache keeps one material per style.
+static func era_pick(name: String, y: int) -> int:
+	var cuts: Array = [1930, 1990, 2040]
+	if name == "sidewalk": cuts = [1950, 1995]
+	elif name == "roof_tile": cuts = [1950]
+	elif name == "roof_dark": cuts = [1930, 1990]
+	elif name == "roof_flat": cuts = [1990, 2030, 2040]
+	elif name.begins_with("glass_curtain"): cuts = [1990, 2035]
+	elif name.begins_with("facade:"):
+		var kind := name.split(":")[2]
+		cuts = {"old": [1950], "normal": [1920, 1945, 1960, 1990, 2015, 2035], "wide": [1960, 1990, 2015], "office": [1960, 1990, 2035], "shop": [1960]}.get(kind, [1960])
+	var r := 0
+	for c in cuts:
+		if y >= int(c): r = int(c)
+	return r
+
+## Photo texture name for a material in the period of _mk_era.
+static func _era_tex(name: String, variant := 0) -> String:
+	var y := _mk_era
+	match name:
+		"asphalt": return "u1900_kostky" if y < 1930 else ("u1950_asfalt_stary" if y < 1990 else ("asfalt" if y < 2040 else "u2040_povrch"))
+		"sidewalk": return "u1900_mozaika" if y < 1950 else ("dlazba" if y < 1995 else "u2000_zamkova")
+		"roof_tile": return "r1900_tasky_stare" if y < 1950 else "strecha_tasky"
+		"roof_dark": return "r1900_bridlice" if y < 1930 else ("r1950_eternit" if y < 1990 else "strecha_plech")
+		"roof_flat": return "r1970_lepenka" if y < 1990 else ("strecha_plocha" if y < 2030 else ("r2020_zelena" if y < 2040 else "r2040_solar"))
+		"old": return "f1900_tovarna" if y < 1950 else "fasada_cihla"
+		"normal":
+			if y < 1920: return "f1900_secese" if variant % 3 == 0 else "f1900_cinzak"
+			if y < 1945: return "f1930_funkcionalismus"
+			if y < 1960: return "f1950_sorela"
+			if y < 1990: return "f1970_panel"
+			if y < 2015: return "f1990_zatepleni"
+			if y < 2035: return "f2020_bytovy"
+			return "f2040_budoucnost"
+		"wide": return "f1950_sorela" if y < 1960 else ("f1970_panel" if y < 1990 else ("f1990_zatepleni" if y < 2015 else "f2020_bytovy"))
+		"office", "glass": return "f1930_funkcionalismus" if y < 1960 else ("f1970_obchodni_dum" if y < 1990 else ("f2000_kancelar" if y < 2035 else "f2040_solar"))
+		"shop": return "f1930_obchod" if y < 1960 else "fasada_obchod"
+	return ""
 
 static func _std(c: Color, rough := 0.85, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -54,23 +123,32 @@ static func _make(name: String) -> Material:
 			sm.set_shader_parameter("tex_big", _ground_tex(0.012, 0.86))
 			sm.set_shader_parameter("tex_detail", _ground_tex(0.15, 0.8))
 			sm.set_shader_parameter("tile", World.TS)
+			if photo_ok():
+				sm.set_shader_parameter("photo", 1.0)
+				sm.set_shader_parameter("climate", World.climate)
+				for e in [["t_grass", "trava"], ["t_dry", "trava_sucha"], ["t_snow", "snih"], ["t_sand", "pisek"], ["t_rock", "skala"], ["t_forest", "les_pud"], ["t_wheat", "pole_obili"], ["t_plough", "pole_orane"], ["t_rape", "pole_repka"]]:
+					sm.set_shader_parameter(e[0], tex(e[1]))
 			return sm
 		"asphalt":
+			if photo_ok(): return _photo(_era_tex("asphalt"), 4.0 if _mk_era < 1930 else 8.0, Color(0.95, 0.95, 0.95), 0.88)
 			var m := _std(Color(0.3, 0.305, 0.32), 0.88)
 			m.albedo_texture = _noise_tex(0.3, 128)
 			m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(0.15, 0.15, 0.15)
 			return m
 		"sidewalk":
+			if photo_ok(): return _photo(_era_tex("sidewalk"), 2.4 if _mk_era >= 1950 and _mk_era < 1995 else 4.0, Color.WHITE, 0.85)
 			var m := _std(Color(0.72, 0.71, 0.68), 0.85)
 			m.albedo_texture = _paving_tex()
 			m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(0.5, 0.5, 0.5)
 			return m
 		"gravel":
+			if photo_ok(): return _photo("sterk", 2.5, Color(0.9, 0.88, 0.82), 0.95)
 			var gm := _std(Color(0.52, 0.5, 0.45), 0.95)
 			gm.albedo_texture = _noise_tex(0.5, 128)
 			gm.uv1_triplanar = true; gm.uv1_world_triplanar = true; gm.uv1_scale = Vector3(0.4, 0.4, 0.4)
 			return gm
 		"ballast":
+			if photo_ok(): return _photo("sterk", 2.0, Color.WHITE, 0.95)
 			var bm := _std(Color(0.5, 0.47, 0.44), 0.95)
 			bm.albedo_texture = _noise_tex(0.6, 128)
 			bm.uv1_triplanar = true; bm.uv1_world_triplanar = true; bm.uv1_scale = Vector3(0.6, 0.6, 0.6)
@@ -105,16 +183,23 @@ static func _make(name: String) -> Material:
 		"birch":
 			return _std(Color(0.85, 0.85, 0.8), 0.9)
 		"roof_flat":
+			if photo_ok(): return _photo(_era_tex("roof_flat"), 6.0, Color.WHITE, 0.9)
 			return _std(Color(0.42, 0.43, 0.45), 0.9)
 		"roof_tile":
+			if photo_ok(): return _photo(_era_tex("roof_tile"), 4.0, Color.WHITE, 0.8)
 			var m := _std(Color(0.55, 0.22, 0.16), 0.8)
 			m.albedo_texture = _stripe_tex()
 			return m
 		"roof_dark":
+			if photo_ok(): return _photo(_era_tex("roof_dark"), 4.0, Color.WHITE, 0.6)
 			var m := _std(Color(0.25, 0.26, 0.28), 0.75)
 			m.albedo_texture = _stripe_tex()
 			return m
 		"glass_curtain":
+			if photo_ok():
+				var gp := _std(Color.WHITE, 0.15, 0.3)
+				gp.albedo_texture = tex(_era_tex("glass")); gp.uv1_scale = Vector3(0.25, 0.25, 0.25)
+				return gp
 			var m := _std(Color(0.55, 0.68, 0.8), 0.08, 0.35)
 			m.albedo_texture = _curtain_tex()
 			return m
@@ -135,11 +220,13 @@ static func _make(name: String) -> Material:
 			var ga := _std(Color(0.9, 0.12, 0.1), 0.6)
 			return ga
 		"dirt":
+			if photo_ok(): return _photo("prasna_cesta", 8.0, Color.WHITE, 0.95)
 			var dm := _std(Color(0.55, 0.45, 0.32), 0.95)
 			dm.albedo_texture = _noise_tex(0.4, 128)
 			dm.uv1_triplanar = true; dm.uv1_world_triplanar = true; dm.uv1_scale = Vector3(0.2, 0.2, 0.2)
 			return dm
 		"asphalt_dark":
+			if photo_ok(): return _photo("asfalt_novy", 8.0, Color.WHITE, 0.85)
 			var ad := _std(Color(0.2, 0.205, 0.22), 0.85)
 			ad.albedo_texture = _noise_tex(0.3, 128)
 			ad.uv1_triplanar = true; ad.uv1_world_triplanar = true; ad.uv1_scale = Vector3(0.15, 0.15, 0.15)
@@ -171,6 +258,7 @@ static func _make(name: String) -> Material:
 		"mast_white":
 			return _std(Color(0.93, 0.93, 0.93), 0.6, 0.2)
 		"concrete":
+			if photo_ok(): return _photo("beton", 20.0, Color.WHITE, 0.9)
 			return _std(Color(0.62, 0.62, 0.6), 0.9)
 		"glass_lamp":
 			var gl := _std(Color(1.0, 0.9, 0.5), 0.3)
@@ -207,6 +295,16 @@ static func _make(name: String) -> Material:
 		var lm := _std(lc, 0.3)
 		lm.emission_enabled = true; lm.emission = lc; lm.emission_energy_multiplier = 1.6
 		return lm
+	if name.begins_with("glass_curtain") and photo_ok():
+		var gm := _std(Color.WHITE, 0.15, 0.3)
+		gm.albedo_texture = tex(_era_tex("glass"))
+		gm.uv1_scale = Vector3(0.25, 0.25, 0.25)
+		return gm
+	if name.begins_with("photo:"):
+		# photo:<texture>:<metres per repeat>
+		var pp := name.split(":")
+		if photo_ok() and tex(pp[1]) != null: return _photo(pp[1], float(pp[2]))
+		return _std(Color(0.5, 0.48, 0.45), 0.9)
 	if name.begins_with("glass_curtain:"):
 		var c := name.substr(14).split(",")
 		var m := _std(Color(float(c[0]), float(c[1]), float(c[2])), 0.08, 0.35)
@@ -217,6 +315,13 @@ static func _make(name: String) -> Material:
 		var parts := name.split(":")
 		var c := parts[1].split(",")
 		var m := _std(Color(float(c[0]), float(c[1]), float(c[2])), 0.8)
+		var ph: String = _era_tex(parts[2], int(c[0].to_float() * 100.0))
+		if photo_ok() and ph != "" and tex(ph) != null:
+			# two by two windows in one image: one window per 3 m facade cell
+			m.albedo_texture = tex(ph)
+			m.albedo_color = Color(float(c[0]), float(c[1]), float(c[2])).lerp(Color.WHITE, 0.7)
+			m.uv1_scale = Vector3(0.5, 0.5, 0.5)
+			return m
 		m.albedo_texture = _window_tex(parts[2])
 		return m
 	if name.begins_with("paint:"):

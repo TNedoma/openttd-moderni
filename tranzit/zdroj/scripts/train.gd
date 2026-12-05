@@ -56,6 +56,11 @@ var stranded := 0.0
 var bought := 0
 var profit_year := 0
 var lost := false
+var stopped := false
+var rel := 0.95
+var since_service := 0.0
+var broken := 0.0
+var profit_last := 0
 var loading := false          # waiting at a station for a full load
 var trail: Array = []           # past head positions, newest first
 var cars: Array = []            # MeshInstance3D per vehicle
@@ -167,6 +172,9 @@ func _route(avoid: Dictionary, h: int) -> Array:
 	var l := line()
 	var n: int = l.stops.size()
 	var t: int = target % n
+	for i in n:
+		if not Fleet.skip_stop(game, l, t, load_fraction()): break
+		t = (t + 1) % n
 	var cur := tile; var hd := h
 	var full: Array = []
 	for guard in n + 1:
@@ -385,6 +393,9 @@ func _remaining_dist() -> float:
 # ------------------------------------------------------------------ simulation
 
 func advance(dt: float) -> void:
+	if stopped: return
+	if broken > 0.0:
+		broken -= dt; speed = 0.0; return
 	if stranded > 0.0:
 		stranded -= dt
 		if stranded <= 0.0: _refuel(4.0)
@@ -486,6 +497,7 @@ func _refuel(mult: float) -> void:
 	var cap := float(loco.tank) * n_locos
 	game.charge(int((cap - fuel) * float(loco.fprice) * mult * game.cost_index()), "running")
 	fuel = cap; need_fuel = false
+	if mult <= 1.0: Fleet.service(game, self)
 
 func _arrive() -> void:
 	if to_depot:
@@ -543,6 +555,7 @@ func _arrive() -> void:
 	TownHall.served(game, s, minf(float(loco.vmax), float(wagon.vmax)), bought)
 	# loading takes the same time in every era: people do not move any faster
 	dwell = 2.0 + moved / 150.0
+	if k == 0: dwell += Fleet.departure_wait(game, l)
 	if can_load and ord & Game.ORD_FULL and load_fraction() < 0.999:
 		loading = true
 		return

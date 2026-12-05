@@ -26,6 +26,9 @@ var in_hangar := false
 var flying := false
 var dist_flown := 0.0
 var lost := false
+var stopped := false
+var profit_last := 0
+var rel := 0.95
 var mesh_node: MeshInstance3D
 var rotor: MeshInstance3D
 
@@ -68,6 +71,7 @@ func _rw(s: Dictionary) -> Array:
 	return [s.get("rw_a", _gate(s)), s.get("rw_b", _gate(s))]
 
 func advance(dt: float) -> void:
+	if stopped and not flying: return
 	if dwell > 0.0:
 		dwell -= dt
 		if dwell <= 0.0:

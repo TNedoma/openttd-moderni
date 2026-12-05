@@ -5,7 +5,7 @@ extends Node3D
 ## at a fixed 30 degree angle and rotation snaps to the four diagonal directions.
 
 var cam := Camera3D.new()
-var yaw := deg_to_rad(35.0)
+var yaw := deg_to_rad(45.0)
 var pitch := deg_to_rad(52.0)
 var dist := 260.0
 var target := Vector3.ZERO
@@ -28,11 +28,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			_pan_drag = e.pressed
 		elif e.button_index == MOUSE_BUTTON_MIDDLE:
 			_rot_drag = e.pressed
-			if not e.pressed and Settings.view_ottd:
-				yaw = round((yaw - PI / 4.0) / (PI / 2.0)) * (PI / 2.0) + PI / 4.0
-				_apply()
+			if Settings.view_ottd: _rot_drag = false
 	elif e is InputEventMouseMotion:
-		if _rot_drag:
+		if _rot_drag and not Settings.view_ottd:
 			yaw -= e.relative.x * 0.005
 			if not Settings.view_ottd:
 				pitch = clampf(pitch + e.relative.y * 0.004, deg_to_rad(12), deg_to_rad(88))
@@ -87,7 +85,7 @@ func zoom(f: float) -> void:
 
 func set_view_mode() -> void:
 	if Settings.view_ottd:
-		yaw = round((yaw - PI / 4.0) / (PI / 2.0)) * (PI / 2.0) + PI / 4.0
+		yaw = PI / 4.0          # one fixed view, as in OpenTTD
 	_apply()
 
 func look_at_point(p: Vector3, d := -1.0) -> void:

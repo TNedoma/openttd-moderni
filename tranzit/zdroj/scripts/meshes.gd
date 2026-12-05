@@ -4,6 +4,19 @@ extends RefCounted
 
 const TS := World.TS
 
+## Weights for the photo terrain: sand near water, rock on steep ground, forest floor under trees,
+## snow high up in the north. Returned as (sand, rock, forest, snow).
+static func ground_weights(v: Vector3, n: Vector3, forest: float) -> Color:
+	var sand := 0.0
+	if v.y < World.SEA + 0.8: sand = 1.0
+	elif v.y < World.SEA + 1.6: sand = 0.5
+	var rock := clampf((0.82 - n.y) * 5.0, 0.0, 1.0)
+	if v.y > 30.0 and World.climate != 2: rock = maxf(rock, clampf((v.y - 30.0) / 8.0, 0.0, 0.8))
+	var fo := clampf((forest - 0.45) * 4.0, 0.0, 1.0) * 0.75
+	var snow := 0.0
+	if World.climate != 2 and v.y > 34.0: snow = clampf((v.y - 34.0) / 6.0, 0.0, 0.9)
+	return Color(sand, rock, fo, snow)
+
 static func terrain_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -21,6 +34,7 @@ static func terrain_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 				# channel bed of a canal, river or lock
 				p00.y -= 2.2; p10.y -= 2.2; p01.y -= 2.2; p11.y -= 2.2
 				shade *= 0.55
+			var fd := w.forest_density(x, z)
 			for t in [[p00, p10, p11], [p00, p11, p01]]:
 				var n: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]).normalized()
 				for v in t:
@@ -29,6 +43,13 @@ static func terrain_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 					if fid >= 0:
 						col = FIELD_COLOURS[fid] * (0.8 + 0.05 * float((x + z * 3) % 3))
 					col.a = 1.0
+					if Mats.photo:
+						var br := shade * (0.94 + 0.06 * noise.get_noise_2d(v.x * 0.05, v.z * 0.05))
+						if fid >= 0: br *= 0.95 + 0.05 * float((x + z * 3) % 3)
+						var gw: Color = ground_weights(v, n, fd) if fid < 0 else Color(0, ground_weights(v, n, fd).g, 0, 0)
+						col = Color(br, gw.a, 0.0, 1.0)
+						st.set_uv(Vector2(gw.r, gw.g))
+						st.set_uv2(Vector2(fid + 1 if fid >= 0 else 0, gw.b))
 					st.set_color(col)
 					st.add_vertex(v)
 	st.set_material(Mats.get_mat("terrain"))
@@ -58,6 +79,13 @@ static func terrain_lod(w: World, x0: int, z0: int, span: int, step: int) -> Arr
 					if fid >= 0: col = FIELD_COLOURS[fid] * 0.82
 					if bi >= 0 or w.road[w.idx(mx, mz)] != 0: col = Color(0.55, 0.54, 0.52)
 					col.a = 1.0
+					if Mats.photo:
+						var br := shade
+						if bi >= 0 or w.road[w.idx(mx, mz)] != 0: br *= 0.6
+						var gw2: Color = ground_weights(v + Vector3(0, 0.8, 0), n, w.forest_density(mx, mz)) if fid < 0 else Color(0, 0, 0, 0)
+						col = Color(br, gw2.a, 0.0, 1.0)
+						st.set_uv(Vector2(gw2.r, gw2.g))
+						st.set_uv2(Vector2(fid + 1 if fid >= 0 else 0, gw2.b))
 					st.set_normal(n); st.set_color(col); st.add_vertex(v)
 	st.set_material(Mats.get_mat("terrain"))
 	return st.commit()
@@ -246,7 +274,7 @@ static var _bcache := {}
 
 ## Building mesh. Front faces +z. Ground at y=0, tile centred on origin (10 x 10 m).
 static func building_mesh(kind: String, floors: int, variant: int) -> ArrayMesh:
-	var key := "%s/%d/%d" % [kind, floors, variant]
+	var key := "%s/%d/%d/%d" % [kind, floors, variant, Mats.era_pick("facade:x:normal", Mats.era) if Mats.photo else 0]
 	if _bcache.has(key):
 		return _bcache[key]
 	var b := MeshBuilder.new()
@@ -256,10 +284,10 @@ static func building_mesh(kind: String, floors: int, variant: int) -> ArrayMesh:
 		"house":
 			var hw := 3.4 + (variant % 3) * 0.2; var hd := 3.6
 			var top := floors * FH + 0.4
-			b.box("facade:%s:old" % col, "", -hw, hw, -1.0, top, -hd, hd, 3.0, FH, 0.4)
+			b.box("facade:%s:normal" % col, "", -hw, hw, -1.0, top, -hd, hd, 3.0, FH, 0.4)
 			b.box("plain:0.45,0.42,0.40", "", -hw - 0.05, hw + 0.05, -1.0, 0.4, -hd - 0.05, hd + 0.05)
 			var roof := "roof_tile" if variant % 3 != 2 else "roof_dark"
-			b.gable_x(roof, "facade:%s:old" % col, -hw, hw, top, -hd, hd, 2.8 + 0.2 * (variant % 2))
+			b.gable_x(roof, "plain:%s" % col, -hw, hw, top, -hd, hd, 2.8 + 0.2 * (variant % 2))
 			b.box("plain:0.55,0.35,0.3", "plain:0.3,0.3,0.3", hw - 1.6, hw - 0.9, top, top + 3.0, -1.6, -0.9)
 			# door
 			b.box("plain:0.35,0.24,0.16", "", -0.5, 0.5, 0.4, 2.5, hd, hd + 0.05)

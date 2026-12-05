@@ -97,7 +97,7 @@ static func make_node(g: Game, ind: Dictionary) -> Node3D:
 	root.position = Vector3((t.x + 1) * World.TS, g.world.corner(t.x, t.y), (t.y + 1) * World.TS)
 	var b := MeshBuilder.new()
 	var kind: String = ind.kind
-	var pad: String = {"farm": "plain:0.45,0.36,0.22", "forest": "plain:0.3,0.33,0.2", "fish": "sidewalk"}.get(kind, "gravel")
+	var pad: String = {"farm": "plain:0.45,0.36,0.22", "forest": "photo:drevo_hromada:8", "fish": "sidewalk", "coal": "photo:uhli_hromada:10", "power": "photo:prumysl_dvur:12", "steel": "photo:prumysl_dvur:12", "factory": "photo:prumysl_dvur:12", "refinery": "photo:prumysl_dvur:12", "sawmill": "photo:prumysl_dvur:12", "food": "photo:prumysl_dvur:12", "ore": "photo:skala:12", "oil": "photo:prumysl_dvur:12"}.get(kind, "gravel")
 	b.box(pad, pad, -9.8, 9.8, -1.2, 0.1, -9.8, 9.8)
 	match kind:
 		"farm":

@@ -25,6 +25,11 @@ var stranded := 0.0
 var dwell := 0.0
 var retry := 0.0
 var lost := false
+var stopped := false
+var rel := 0.95
+var since_service := 0.0
+var broken := 0.0
+var profit_last := 0
 var loading := false          # waiting at a stop for a full load
 var profit_year := 0
 var mesh_node: MeshInstance3D
@@ -70,12 +75,16 @@ func _refuel(mult: float) -> void:
 	var tank: float = float(model.get("fuel", [0, 0])[0])
 	game.charge(int((tank - fuel) * 38.0 * mult * game.cost_index()), "running")
 	fuel = tank; need_fuel = false
+	if mult <= 1.0 and not (self is Car): Fleet.service(game, self)
 
 func _plan() -> void:
 	var l := line()
 	if l.stops.is_empty():
 		return
 	target = target % l.stops.size()
+	for i in l.stops.size():
+		if not Fleet.skip_stop(game, l, target, load_fraction()): break
+		target = (target + 1) % l.stops.size()
 	var goal: Vector2i = game.stops[l.stops[target]].tile
 	if to_depot:
 		# nearest road depot that can be reached
@@ -172,6 +181,9 @@ func _lane_points(p: Array) -> PackedVector3Array:
 	return out
 
 func advance(dt: float) -> void:
+	if stopped: return
+	if broken > 0.0:
+		broken -= dt; return
 	if stranded > 0.0:
 		stranded -= dt
 		if stranded <= 0.0: _refuel(4.0)
@@ -303,6 +315,7 @@ func _arrive() -> void:
 				riders.append([take, s.tile, game.abs_day()])
 		TownHall.served(game, s, float(model.speed), bought)
 		dwell = 1.5
+		if k == 0: dwell += Fleet.departure_wait(game, l)
 		if can_load and ord & Game.ORD_FULL and load_fraction() < 0.999:
 			loading = true
 			pts = PackedVector3Array(); path_tiles = [tile]
