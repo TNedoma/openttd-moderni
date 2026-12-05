@@ -4,7 +4,7 @@ extends RefCounted
 
 const CARGO := {
 	"grain": ["Obilí", 34], "livestock": ["Dobytek", 40], "wood": ["Dřevo", 30], "coal": ["Uhlí", 30], "ore": ["Železná ruda", 30],
-	"oil": ["Ropa", 34], "fish": ["Ryby", 50], "steel": ["Ocel", 55], "goods": ["Zboží", 75], "food": ["Potraviny", 65],
+	"oil": ["Ropa", 34], "fish": ["Ryby", 50], "steel": ["Ocel", 55], "goods": ["Zboží", 75], "food": ["Potraviny", 65], "mail": ["Pošta", 60],
 }
 ## out: tonnes per day; inp: accepted cargo; make: [output cargo, ratio]; site: where it can stand
 const TYPES := {
@@ -182,6 +182,10 @@ static func produce(g: Game) -> void:
 	for ind in g.industries:
 		if ind.nstops > 0:
 			ind.stock.clear()
+	# towns post letters and parcels
+	for s in g.stops:
+		if s.alive and int(s.catchment) >= 40 and int(s.served_days) < 60:
+			s.cargo["mail"] = mini(int(s.cargo.get("mail", 0)) + maxi(1, int(s.catchment) / 250), 200)
 
 ## Does stop si accept cargo c? Returns the industry index, -2 for a town, -1 for no.
 static func accepts(g: Game, si: int, c: String) -> int:
@@ -190,5 +194,7 @@ static func accepts(g: Game, si: int, c: String) -> int:
 		if c in TYPES[g.industries[i].kind].inp:
 			return i
 	if (c == "goods" or c == "food") and int(s.catchment) >= 60:
+		return -2
+	if c == "mail" and int(s.catchment) >= 40:
 		return -2
 	return -1

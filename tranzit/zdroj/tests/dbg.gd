@@ -2,19 +2,15 @@ extends SceneTree
 func _init():
 	var g := Game.new(); g.headless = true
 	root.add_child(g)
-	g.setup(1, 1990, 8, {"map": "cz"})
-	var t: Dictionary = g.towns[0]
-	var c: Vector2i = t.center
-	var s := ""
-	for dz in range(-16, 17):
-		for dx in range(-22, 23):
-			var p := c + Vector2i(dx, dz)
-			var ch := "."
-			if g.world.is_water(p.x, p.y): ch = "~"
-			elif g.world.road[g.world.idx(p.x, p.y)] != 0: ch = "#"
-			elif g.world.building[g.world.idx(p.x, p.y)] >= 0: ch = g.world.buildings[g.world.building[g.world.idx(p.x, p.y)]].kind[0]
-			elif g.world.tile_max(p.x, p.y) - g.world.tile_min(p.x, p.y) >= 3.0: ch = "^"
-			s += ch
-		s += "\n"
-	print(s); print(t.pop, " ", t.buildings.size())
+	g.setup(7, 1990, 8, {})
+	var bot = load("res://tests/bot.gd").new()
+	var ra: Array = bot._station_site(g, g.towns[0].center, 4)
+	print(ra)
+	var a: Vector2i = ra[3]
+	for k in 8:
+		var n: Vector2i = a + World.DIRS8[k]
+		var d0: Vector2i = World.DIRS8[1]; var d1: Vector2i = World.DIRS8[k]
+		print(k, " dot=", Vector2(d0.x, d0.y).normalized().dot(Vector2(d1.x, d1.y).normalized()), " can=", g.world.can_have_rail(n.x, n.y), " rail=", g.world.rail[g.world.idx(n.x, n.y)], " road=", g.world.road[g.world.idx(n.x, n.y)], " dh=", absf(g.world.tile_h(n.x, n.y) - g.world.tile_h(a.x, a.y)))
+	var r: Array = bot._rail_route(g, a, 1, a + Vector2i(6, 0), 1)
+	print("route ", r)
 	quit()

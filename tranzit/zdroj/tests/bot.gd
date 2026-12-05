@@ -131,6 +131,130 @@ func _industry_stop(g: Game, ind: Dictionary) -> int:
 		if si >= 0: return si
 	return -1
 
+## Free straight east-west run of n tiles near c, or [].
+func _station_site(g: Game, c: Vector2i, n: int) -> Array:
+	for r in range(3, 22):
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r: continue
+				var ok := true
+				var run: Array = []
+				for i in range(-3, n + 3):
+					var t := c + Vector2i(dx + i, dz)
+					if not g.world.is_free(t.x, t.y) or not g.world.can_have_rail(t.x, t.y) or g.world.tile_max(t.x, t.y) - g.world.tile_min(t.x, t.y) > 1.5: ok = false; break
+					if i >= 0 and i < n: run.append(t)
+				if ok: return run
+	return []
+
+## Rail route from tile a (heading da) to tile b arriving with heading db; turns of at most 45 degrees.
+func _rail_route(g: Game, a: Vector2i, da: int, b: Vector2i, db: int) -> Array:
+	var w := g.world
+	var start := [a, da]
+	var came := {start: start}
+	var queue: Array = [start]
+	var qi := 0
+	var endk: Array = []
+	while qi < queue.size() and qi < 500000:
+		var cur: Array = queue[qi]; qi += 1
+		if cur[0] == b and cur[1] == db:
+			endk = cur; break
+		for k in 8:
+			var d0: Vector2i = World.DIRS8[cur[1]]; var d1: Vector2i = World.DIRS8[k]
+			if Vector2(d0.x, d0.y).normalized().dot(Vector2(d1.x, d1.y).normalized()) < 0.6: continue
+			var n: Vector2i = cur[0] + d1
+			var nk := [n, k]
+			if came.has(nk) or not w.can_have_rail(n.x, n.y) or w.rail[w.idx(n.x, n.y)] != 0 and n != b: continue
+			var rm := w.road[w.idx(n.x, n.y)]
+			if rm != 0:
+				# level crossing: straight across a straight road, and keep going straight after it
+				if k >= 4 or cur[1] != k: continue
+				if (World.DIRS8[k].x != 0 and rm != (World.DIR_N | World.DIR_S)) or (World.DIRS8[k].y != 0 and rm != (World.DIR_E | World.DIR_W)): continue
+			var prm := w.road[w.idx(cur[0].x, cur[0].y)]
+			if prm != 0 and cur[1] != k: continue
+			if k >= 4 and not w.diagonal_clear(cur[0], n): continue
+			if absf(w.tile_h(n.x, n.y) - w.tile_h(cur[0].x, cur[0].y)) > 2.8: continue
+			came[nk] = cur; queue.append(nk)
+	if endk.is_empty():
+		return []
+	var path: Array = [endk[0]]
+	var c2: Array = endk
+	while c2 != start:
+		c2 = came[c2]; path.push_front(c2[0])
+	return path
+
+func _test_trains(g: Game) -> void:
+	# physics: weight changes acceleration and braking; more locomotives pull harder but do not brake better
+	var lm: Dictionary = Train.LOCOS[1]; var hop: Dictionary = Train.WAGONS[5]
+	var t1 := Train.new(); t1.game = g; t1.loco = lm; t1.wagon = hop; t1.n_locos = 1
+	for i in 10: t1.wagons.append({"pass": [], "load": []})
+	var a_empty := t1.acceleration(5.0); var b_empty := t1.braking(); var m_empty := t1.mass_t()
+	for wg in t1.wagons: wg.load = ["coal", 55, Vector2i.ZERO, 0]
+	var a_full := t1.acceleration(5.0); var b_full := t1.braking(); var m_full := t1.mass_t()
+	check(is_equal_approx(m_empty, 325.0) and is_equal_approx(m_full, 875.0), "train mass: empty %d t, loaded %d t" % [m_empty, m_full])
+	check(a_full < a_empty * 0.6 and b_full < b_empty, "loaded train accelerates and brakes worse (%.2f vs %.2f m/s2)" % [a_full, a_empty])
+	t1.n_locos = 2
+	check(t1.acceleration(5.0) > a_full * 1.5 and is_equal_approx(t1.braking(), b_full), "two locomotives pull harder, braking stays the same")
+	var t2 := Train.new(); t2.game = g; t2.loco = lm; t2.wagon = Train.WAGONS[0]; t2.wagons.append({"pass": [[80, Vector2i.ZERO, 0]], "load": []})
+	check(is_equal_approx(t2.cargo_mass_t(), 6.4), "80 passengers weigh 6.4 t")
+	t1.free(); t2.free()
+	check(World.rail_arm_ok(World.DIR_E | World.DIR_W, 4) and World.rail_arm_ok(World.DIR_W, 1) and not World.rail_arm_ok(World.DIR_W, 0) and not World.rail_arm_ok(World.DIR_E | World.DIR_W, 2), "track rules: 45 degree bends and smooth switches allowed, right angles refused")
+	# a real railway between two towns
+	var pairs: Array = []
+	for i in g.towns.size():
+		for j in range(i + 1, g.towns.size()):
+			pairs.append([(g.towns[i].center - g.towns[j].center).length(), i, j])
+	pairs.sort_custom(func(x, y): return x[0] < y[0])
+	var tr: Train = null
+	var route: Array = []
+	for pr in pairs.slice(0, 14):
+		var ra := _station_site(g, g.towns[pr[1]].center, 4); var rb := _station_site(g, g.towns[pr[2]].center, 4)
+		if ra.is_empty() or rb.is_empty():
+			continue
+		for combo in [[ra[3], 1, rb[0], 1], [ra[0], 3, rb[3], 3], [ra[3], 1, rb[3], 3], [ra[0], 3, rb[0], 1]]:
+			route = _rail_route(g, combo[0], combo[1], combo[2], combo[3])
+			if not route.is_empty(): break
+		if route.is_empty(): continue
+		g.build_rail(ra[0], ra[3]); g.build_rail(rb[0], rb[3])
+		g.world.build_rail_path(route)
+		var s1 := g.build_station(ra[0], ra[3]); var s2 := g.build_station(rb[0], rb[3])
+		var li := g.create_line([s1, s2], "train") if s1 >= 0 and s2 >= 0 else -1
+		if li < 0: continue
+		g.build_rail_depot(route[route.size() / 2])
+		if g.add_train(li, lm, 1, Train.WAGONS[0], 3):
+			tr = g.lines[li].buses[0]
+		break
+	if tr == null and route.is_empty():
+		print("TEST SKIP no buildable railway route on this map")
+		return
+	check(tr != null, "railway with two stations, a depot and a train built (%d tiles)" % route.size())
+	if tr == null: return
+	var d0 := g.delivered_total; var f0 := tr.fuel; var top := 0.0
+	for i in 6000:
+		g.step(0.05); top = maxf(top, tr.speed)
+	check(g.delivered_total > d0, "train carried passengers: %d" % (g.delivered_total - d0))
+	check(tr.fuel < f0 and top > 8.0, "train burns fuel (%.0f of %.0f l left), top speed %.0f km/h" % [tr.fuel, f0, top * 3.6])
+	tr.fuel = 0.1 * float(tr.loco.tank); var m1 := g.money
+	for i in 6000:
+		g.step(0.05)
+		if tr.fuel > 0.9 * float(tr.loco.tank): break
+	check(tr.fuel > 0.8 * float(tr.loco.tank), "train refuelled at the depot")
+	# road vehicle refuels at a depot too
+	if not g.buses.is_empty():
+		var bus: Bus = g.buses[0]
+		var tank: float = float(bus.model.fuel[0])
+		bus.fuel = tank * 0.1
+		for i in 8000:
+			g.step(0.05)
+			if bus.fuel > tank * 0.9: break
+		check(bus.fuel > tank * 0.5, "road vehicle refuelled at a depot")
+	g.add_train(tr.line_index, lm, 2, Train.WAGONS[2], 5)     # a second train stays for the save test
+	# accident: rating falls, insurance and loans get more expensive
+	var r0 := g.rating; var ins0 := g.insurance_factor(); var lr0 := g.loan_rate(); var nt := g.trains.size()
+	g.accident(tr, "Vlak", 12.0)
+	check(g.rating < r0 and g.insurance_factor() > ins0 and g.loan_rate() > lr0 and g.trains.size() == nt - 1, "accident: rating %d -> %d, insurance x%.2f -> x%.2f, loan rate %.1f %% -> %.1f %%" % [r0, g.rating, ins0, g.insurance_factor(), lr0 * 100, g.loan_rate() * 100])
+	g.take_loan(500000)
+	check(g.loan == 500000, "loan taken")
+
 func run(main) -> void:
 	var g: Game = main.game
 	check(g.towns.size() >= 4, "towns generated: %d" % g.towns.size())
@@ -250,6 +374,7 @@ func run(main) -> void:
 		check(dst.delivered > 0, "consumer received cargo")
 		done = true
 	check(done, "truck line between industries works")
+	_test_trains(g)
 	# accounting: profit is taxed at 21 % of the base rounded down to thousands
 	g.ledger = {"income": 5000900, "running": 1000000, "maintenance": 500000, "infra": 0, "vehicles": 0, "other": 0, "tax": 0}
 	g.assets = [[1000000, g.year, 5], [3000000, g.year, 30]]
@@ -267,7 +392,7 @@ func run(main) -> void:
 		var g2 := Game.new(); g2.headless = true
 		main.add_child(g2)
 		SaveGame.restore(g2, sd)
-		var same: bool = g2.money == g.money and g2.year == g.year and g2.towns.size() == g.towns.size() and g2.total_pop() == g.total_pop() and g2.buses.size() == g.buses.size() and g2.industries.size() == g.industries.size() and g2.world.road == g.world.road and g2.lines.size() == g.lines.size()
+		var same: bool = g2.money == g.money and g2.year == g.year and g2.towns.size() == g.towns.size() and g2.total_pop() == g.total_pop() and g2.buses.size() == g.buses.size() and g2.industries.size() == g.industries.size() and g2.world.road == g.world.road and g2.lines.size() == g.lines.size() and g2.trains.size() == g.trains.size() and is_equal_approx(g2.rating, g.rating) and g2.loan == g.loan
 		check(same, "loaded game matches: %d towns, %d inhabitants, %d vehicles, %d lines" % [g2.towns.size(), g2.total_pop(), g2.buses.size(), g2.lines.size()])
 		var d0 := g2.delivered_total + g2.delivered_cargo
 		for i in 3000: g2.step(0.05)

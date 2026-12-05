@@ -9,6 +9,7 @@ static var fullscreen := true
 static var vsync := true
 static var render_scale := 100      # percent
 static var traffic := true
+static var sound := 80              # percent
 static var loaded := false
 
 static func load_settings() -> void:
@@ -23,6 +24,8 @@ static func load_settings() -> void:
 	vsync = bool(cf.get_value("grafika", "vsync", vsync))
 	render_scale = clampi(int(cf.get_value("grafika", "meritko", render_scale)), 50, 100)
 	traffic = bool(cf.get_value("grafika", "provoz_aut", traffic))
+	sound = clampi(int(cf.get_value("zvuk", "hlasitost", sound)), 0, 100)
+	Sound.volume = sound / 100.0
 
 static func save_settings() -> void:
 	var cf := ConfigFile.new()
@@ -31,6 +34,8 @@ static func save_settings() -> void:
 	cf.set_value("grafika", "vsync", vsync)
 	cf.set_value("grafika", "meritko", render_scale)
 	cf.set_value("grafika", "provoz_aut", traffic)
+	cf.set_value("zvuk", "hlasitost", sound)
+	Sound.volume = sound / 100.0
 	cf.save(PATH)
 
 ## Apply to the window, viewport, environment and sun (the last two may be null).

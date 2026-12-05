@@ -4,6 +4,7 @@ extends Node3D
 
 signal money_changed
 signal message(text: String)
+signal sfx(name: String)
 
 const ROAD_COST := 4000
 const STOP_COST := 15000
@@ -12,17 +13,17 @@ const DEMOLISH_ROAD := 1500
 const RAIL_COST := 9000
 const COVER := 4                      # stop catchment radius in tiles
 const BUS_MODELS := [
-	{"name": "Koňský omnibus", "kind": "bus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": "bus0"},
-	{"name": "Klasik 30", "kind": "bus", "from": 1925, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": "bus0"},
-	{"name": "Městský 80", "kind": "bus", "from": 1972, "to": 2018, "cap": 70, "speed": 70.0, "price": 360000, "run": 30000, "mesh": "bus1"},
-	{"name": "Kloubový 18", "kind": "bus", "from": 1990, "to": 2060, "cap": 120, "speed": 70.0, "price": 620000, "run": 42000, "mesh": "bus2"},
-	{"name": "eBus Aero", "kind": "bus", "from": 2020, "to": 9999, "cap": 95, "speed": 85.0, "price": 720000, "run": 26000, "mesh": "bus3"},
-	{"name": "Dálkový autobus", "kind": "bus", "from": 1958, "to": 9999, "cap": 45, "speed": 100.0, "price": 520000, "run": 34000, "mesh": "icbus"},
-	{"name": "Patrový dálkový autobus", "kind": "bus", "from": 2005, "to": 9999, "cap": 80, "speed": 100.0, "price": 950000, "run": 46000, "mesh": "icbus2"},
-	{"name": "Koňský povoz (2 t)", "kind": "truck", "from": 1800, "to": 1930, "cap": 2, "speed": 10.0, "price": 12000, "run": 6000, "mesh": "truck_flat"},
-	{"name": "Dodávka 3,5 t", "kind": "truck", "from": 1922, "to": 9999, "cap": 2, "speed": 80.0, "price": 140000, "run": 14000, "mesh": "van"},
-	{"name": "Nákladní auto 10 t", "kind": "truck", "from": 1932, "to": 9999, "cap": 6, "speed": 75.0, "price": 380000, "run": 26000, "mesh": "truck_box"},
-	{"name": "Tahač s návěsem 40 t", "kind": "truck", "from": 1962, "to": 9999, "cap": 25, "speed": 80.0, "price": 1150000, "run": 52000, "mesh": "semi"},
+	{"name": "Koňský omnibus", "kind": "bus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": "bus0", "fuel": [0, 0]},
+	{"name": "Klasik 30", "kind": "bus", "from": 1925, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": "bus0", "fuel": [180, 0.28]},
+	{"name": "Městský 80", "kind": "bus", "from": 1972, "to": 2018, "cap": 70, "speed": 70.0, "price": 360000, "run": 30000, "mesh": "bus1", "fuel": [250, 0.3]},
+	{"name": "Kloubový 18", "kind": "bus", "from": 1990, "to": 2060, "cap": 120, "speed": 70.0, "price": 620000, "run": 42000, "mesh": "bus2", "fuel": [300, 0.38]},
+	{"name": "eBus Aero", "kind": "bus", "from": 2020, "to": 9999, "cap": 95, "speed": 85.0, "price": 720000, "run": 26000, "mesh": "bus3", "fuel": [0, 0]},
+	{"name": "Dálkový autobus", "kind": "bus", "from": 1958, "to": 9999, "cap": 45, "speed": 100.0, "price": 520000, "run": 34000, "mesh": "icbus", "fuel": [400, 0.27]},
+	{"name": "Patrový dálkový autobus", "kind": "bus", "from": 2005, "to": 9999, "cap": 80, "speed": 100.0, "price": 950000, "run": 46000, "mesh": "icbus2", "fuel": [500, 0.33]},
+	{"name": "Koňský povoz (2 t)", "kind": "truck", "from": 1800, "to": 1930, "cap": 2, "speed": 10.0, "price": 12000, "run": 6000, "mesh": "truck_flat", "fuel": [0, 0]},
+	{"name": "Dodávka 3,5 t", "kind": "truck", "from": 1922, "to": 9999, "cap": 2, "speed": 80.0, "price": 140000, "run": 14000, "mesh": "van", "fuel": [70, 0.1]},
+	{"name": "Nákladní auto 10 t", "kind": "truck", "from": 1932, "to": 9999, "cap": 6, "speed": 75.0, "price": 380000, "run": 26000, "mesh": "truck_box", "fuel": [300, 0.24]},
+	{"name": "Tahač s návěsem 40 t", "kind": "truck", "from": 1962, "to": 9999, "cap": 25, "speed": 80.0, "price": 1150000, "run": 52000, "mesh": "semi", "fuel": [800, 0.3]},
 ]
 const LINE_COLOURS := ["0.85,0.2,0.15", "0.1,0.45,0.85", "0.1,0.6,0.3", "0.95,0.6,0.05", "0.55,0.25,0.75", "0.05,0.65,0.7", "0.85,0.3,0.6"]
 
@@ -41,6 +42,13 @@ var player_tiles := 0
 var lines: Array = []          # {name, colour, stops: [stop ids], buses: []}
 var buses: Array = []          # Bus nodes
 var cars: Array = []           # ambient traffic
+var trains: Array = []
+var rail_res := {}             # rail tile -> Train that holds it
+var rating := 60.0             # stock market rating 5..100
+var loan := 0
+var accidents := 0
+const STATION_COST := 45000
+const RAIL_DEPOT_COST := 120000
 var money := 3000000
 var year := 1990
 var day_of_year := 0
@@ -93,8 +101,28 @@ func setup(seed_value: int, start_year: int, n_towns: int, opts: Dictionary = {}
 	world.dirty_chunks.clear()
 	if not headless:
 		_build_lod()
+		make_town_labels()
 		if traffic:
 			spawn_traffic()
+
+## Town names floating above the towns, readable at any zoom.
+func make_town_labels() -> void:
+	for t in towns:
+		var lbl := Label3D.new()
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.fixed_size = true; lbl.pixel_size = 0.0008; lbl.font_size = 36; lbl.outline_size = 12
+		lbl.no_depth_test = true; lbl.render_priority = 5
+		lbl.modulate = Color(1, 1, 1); lbl.outline_modulate = Color(0.05, 0.08, 0.12)
+		var c := world.center(t.center.x, t.center.y)
+		lbl.position = Vector3(c.x, c.y + 45.0 + sqrt(float(t.pop)) * 0.8, c.z)
+		obj_root.add_child(lbl)
+		t["label"] = lbl
+	update_town_labels()
+
+func update_town_labels() -> void:
+	for t in towns:
+		if t.has("label"):
+			t.label.text = "%s\n%d obyv." % [t.name, t.pop]
 
 func spawn_traffic() -> void:
 	var k := 0
@@ -456,8 +484,10 @@ func _reset_ledger() -> void:
 func spend(cost: int, cat := "infra") -> bool:
 	if money < cost:
 		message.emit("Nedostatek peněz (potřeba %s)." % fmt_money(cost))
+		sfx.emit("error")
 		return false
 	charge(cost, cat)
+	sfx.emit({"infra": "build", "vehicles": "cash", "other": "demolish"}.get(cat, "click"))
 	return true
 
 func charge(cost: int, cat: String) -> void:
@@ -519,6 +549,7 @@ func _new_year_accounts() -> void:
 	_reset_ledger()
 	if tax_due > 0:
 		message.emit("Daň z příjmů za rok %d: %s. Splatná 1. dubna." % [year, fmt_money(tax_due)])
+		sfx.emit("news")
 
 func build_road(a: Vector2i, b: Vector2i) -> bool:
 	var path := world.plan_road(a, b)
@@ -539,7 +570,7 @@ func build_road(a: Vector2i, b: Vector2i) -> bool:
 func build_rail(a: Vector2i, b: Vector2i) -> bool:
 	var path := world.plan_road(a, b)
 	if not world.rail_path_ok(path):
-		message.emit("Koleje tudy postavit nejdou (voda, budova, svah nebo šikmé křížení se silnicí).")
+		message.emit(world.rail_error if world.rail_error != "" else "Koleje tudy postavit nejdou (voda, budova, svah nebo šikmé křížení se silnicí).")
 		return false
 	var newt := 0
 	for p in path:
@@ -549,6 +580,7 @@ func build_rail(a: Vector2i, b: Vector2i) -> bool:
 		return false
 	player_tiles += newt
 	world.build_rail_path(path)
+	sfx.emit("rail")
 	refresh_chunks()
 	return true
 
@@ -582,6 +614,9 @@ func build_stop(t: Vector2i) -> int:
 
 func _make_stop_node(si: int) -> void:
 	var s: Dictionary = stops[si]
+	if s.get("rail", false):
+		_make_station_node(si)
+		return
 	var root := Node3D.new()
 	var c := world.center(s.tile.x, s.tile.y)
 	root.position = c
@@ -600,26 +635,62 @@ func _make_stop_node(si: int) -> void:
 	s.node = root
 	s.label = lbl
 
+func _make_station_node(si: int) -> void:
+	var s: Dictionary = stops[si]
+	if s.node != null: s.node.queue_free()
+	var root := Node3D.new()
+	var b := MeshBuilder.new()
+	var cx := 0.0; var cz := 0.0
+	for t in s.tiles:
+		var c := world.center(t.x, t.y)
+		cx += c.x; cz += c.z
+		var ns := (world.rail[world.idx(t.x, t.y)] & (World.DIR_N | World.DIR_S)) != 0
+		for sg in [-1.0, 1.0]:
+			var ox: float = sg * 3.6 if ns else 0.0; var oz: float = 0.0 if ns else sg * 3.6
+			var hx: float = 1.3 if ns else 5.0; var hz: float = 5.0 if ns else 1.3
+			b.box("sidewalk", "sidewalk", c.x + ox - hx, c.x + ox + hx, c.y - 0.5, c.y + 0.75, c.z + oz - hz, c.z + oz + hz)
+			if (t.x + t.y) % 2 == 0:
+				b.tube("lamp_pole", Vector3(c.x + ox, c.y + 0.75, c.z + oz), Vector3(c.x + ox, c.y + 4.6, c.z + oz), 0.12, 0.12, 8)
+				b.box("stop_roof", "stop_roof", c.x + ox - hx, c.x + ox + hx, c.y + 4.6, c.y + 4.8, c.z + oz - hz, c.z + oz + hz)
+	var mi := MeshInstance3D.new(); mi.mesh = b.commit()
+	root.add_child(mi)
+	var lbl := Label3D.new()
+	var n: int = s.tiles.size()
+	lbl.text = s.name; lbl.position = Vector3(cx / n, world.center(s.tiles[0].x, s.tiles[0].y).y + 9.0, cz / n); lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 48; lbl.pixel_size = 0.02; lbl.outline_size = 12; lbl.no_depth_test = true
+	root.add_child(lbl)
+	obj_root.add_child(root)
+	s.node = root
+	s.label = lbl
+
 func _update_acceptance(si: int) -> void:
 	var s: Dictionary = stops[si]
 	var pop := 0
-	for dz in range(-COVER, COVER + 1):
-		for dx in range(-COVER, COVER + 1):
-			var p: Vector2i = s.tile + Vector2i(dx, dz)
-			if world.inside(p.x, p.y):
-				var bi := world.building[world.idx(p.x, p.y)]
-				if bi >= 0:
-					pop += world.buildings[bi].pop
+	var seen := {}
+	var inds := {}
+	var cov := COVER + 1 if s.get("rail", false) else COVER
+	for st in s.get("tiles", [s.tile]):
+		for dz in range(-cov, cov + 1):
+			for dx in range(-cov, cov + 1):
+				var p: Vector2i = st + Vector2i(dx, dz)
+				if world.inside(p.x, p.y) and not seen.has(p):
+					seen[p] = true
+					var bi := world.building[world.idx(p.x, p.y)]
+					if bi >= 0:
+						pop += world.buildings[bi].pop
+		for ii in Industry.near(self, st, cov): inds[ii] = true
 	s.catchment = pop
 	s.accepts = pop >= 10
-	s.inds = Industry.near(self, s.tile, COVER)
+	s.inds = inds.keys()
 
 func remove_stop(si: int) -> void:
 	var s: Dictionary = stops[si]
 	if not s.alive:
 		return
-	world.stop[world.idx(s.tile.x, s.tile.y)] = -1
-	s.node.queue_free(); s.alive = false
+	for st in s.get("tiles", [s.tile]):
+		world.stop[world.idx(st.x, st.y)] = -1
+	if s.node != null: s.node.queue_free()
+	s.alive = false
 	for l in lines:
 		l.stops.erase(si)
 
@@ -648,6 +719,18 @@ func build_depot(t: Vector2i) -> int:
 
 func _make_depot_node(di: int) -> void:
 	var dp: Dictionary = depots[di]
+	if dp.get("rail", false):
+		var rb := MeshBuilder.new()
+		var rc := world.center(dp.tile.x, dp.tile.y)
+		var ns := (world.rail[world.idx(dp.tile.x, dp.tile.y)] & (World.DIR_N | World.DIR_S)) != 0
+		for sg in [-1.0, 1.0]:
+			var ox: float = sg * 3.4 if ns else 0.0; var oz: float = 0.0 if ns else sg * 3.4
+			rb.box("facade:0.6,0.3,0.25:old", "", rc.x + ox - (0.4 if ns else 5.0), rc.x + ox + (0.4 if ns else 5.0), rc.y - 0.5, rc.y + 6.5, rc.z + oz - (5.0 if ns else 0.4), rc.z + oz + (5.0 if ns else 0.4), 3.0, 3.0, rc.y)
+		rb.box("roof_dark", "roof_dark", rc.x - (3.9 if ns else 5.2), rc.x + (3.9 if ns else 5.2), rc.y + 6.5, rc.y + 7.0, rc.z - (5.2 if ns else 3.9), rc.z + (5.2 if ns else 3.9))
+		var rmi := MeshInstance3D.new(); rmi.mesh = rb.commit()
+		obj_root.add_child(rmi)
+		dp.node = rmi
+		return
 	var mi := MeshInstance3D.new(); mi.mesh = Meshes.depot_mesh()
 	var c := world.center(dp.tile.x, dp.tile.y)
 	mi.position = Vector3(c.x, world.tile_h(dp.tile.x, dp.tile.y), c.z)
@@ -704,11 +787,21 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 	for i in stop_ids.size():
 		var a: Vector2i = stops[stop_ids[i]].tile
 		var b: Vector2i = stops[stop_ids[(i + 1) % stop_ids.size()]].tile
-		if world.find_path(a, b).is_empty():
+		var is_rail: bool = stops[stop_ids[i]].get("rail", false)
+		if (kind == "train") != is_rail or (kind == "train") != bool(stops[stop_ids[(i + 1) % stop_ids.size()]].get("rail", false)):
+			message.emit("Vlaková linka vede přes nádraží, autobusová a nákladní přes zastávky.")
+			return -1
+		if kind == "train":
+			var goals := {}
+			for gt in stops[stop_ids[(i + 1) % stop_ids.size()]].tiles: goals[gt] = true
+			if world.find_rail_path(a, goals).is_empty():
+				message.emit("Nádraží %s a %s nejsou propojená kolejí (pozor na ostré oblouky)." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
+				return -1
+		elif world.find_path(a, b).is_empty():
 			message.emit("Zastávky %s a %s nejsou propojené silnicí." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 			return -1
 	var li := lines.size()
-	lines.append({"name": ("Linka %d" if kind == "bus" else "Nákladní linka %d") % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind})
+	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind})
 	return li
 
 func add_bus(li: int, model: Dictionary = {}) -> bool:
@@ -742,10 +835,135 @@ func remove_bus(li: int) -> void:
 	var line: Dictionary = lines[li]
 	if line.buses.is_empty():
 		return
+	if line.kind == "train":
+		var tr: Train = line.buses.pop_back()
+		earn(int(tr.price() * 0.3))
+		_drop_train(tr)
+		return
 	var bus: Bus = line.buses.pop_back()
 	buses.erase(bus)
 	earn(int(bus.model.price * 0.3))
 	bus.queue_free()
+
+func _drop_train(tr: Train) -> void:
+	tr.release_all()
+	trains.erase(tr)
+	tr.queue_free()
+
+## Buy a train for a line: nl locomotives and nw wagons. It starts at the first station.
+func add_train(li: int, lm: Dictionary, nl: int, wm: Dictionary, nw: int) -> bool:
+	var line: Dictionary = lines[li]
+	var st: Dictionary = stops[line.stops[0]]
+	var spot := Vector2i(-1, -1)
+	for t in st.tiles:
+		if not rail_res.has(t): spot = t; break
+	if spot.x < 0:
+		message.emit("Na nádraží %s není volná kolej pro nový vlak." % st.name)
+		return false
+	var cost := int((int(lm.price) * nl + int(wm.price) * nw) * cost_index())
+	if not spend(cost, "vehicles"):
+		return false
+	var tr := Train.new()
+	tr.setup(self, li, lm, nl, wm, nw, spot, line.colour)
+	tr.target = 1 % line.stops.size()
+	veh_root.add_child(tr)
+	trains.append(tr); line.buses.append(tr)
+	return true
+
+## Station on straight track from a to b (same row or column). Returns the stop index or -1.
+func build_station(a: Vector2i, b: Vector2i) -> int:
+	if a.x != b.x and a.y != b.y:
+		message.emit("Nádraží musí být v jedné řadě na rovné koleji.")
+		return -1
+	var tiles: Array = []
+	var p := a
+	while true:
+		tiles.append(p)
+		if p == b: break
+		p += Vector2i(signi(b.x - p.x), signi(b.y - p.y))
+	var need: int = (World.DIR_E | World.DIR_W) if a.y == b.y and a != b else 0
+	for t in tiles:
+		var m := world.rail[world.idx(t.x, t.y)]
+		var axis := 0
+		if m != 0 and (m & ~(World.DIR_N | World.DIR_S)) == 0: axis = World.DIR_N | World.DIR_S
+		elif m != 0 and (m & ~(World.DIR_E | World.DIR_W)) == 0: axis = World.DIR_E | World.DIR_W
+		if axis == 0 or world.stop[world.idx(t.x, t.y)] >= 0 or world.road[world.idx(t.x, t.y)] != 0:
+			message.emit("Nádraží jde postavit jen na rovnou kolej bez přejezdu.")
+			return -1
+		if need == 0: need = axis
+		if axis != need:
+			message.emit("Nádraží musí ležet podél koleje.")
+			return -1
+	if not spend(int(tiles.size() * STATION_COST * cost_index())):
+		return -1
+	# a parallel platform next to an existing station joins it
+	var side := Vector2i(1, 0) if need == (World.DIR_N | World.DIR_S) else Vector2i(0, 1)
+	var si := -1
+	for t in tiles:
+		for sg in [-1, 1]:
+			var n: Vector2i = t + side * sg
+			if world.inside(n.x, n.y) and world.stop[world.idx(n.x, n.y)] >= 0 and stops[world.stop[world.idx(n.x, n.y)]].get("rail", false):
+				si = world.stop[world.idx(n.x, n.y)]
+	if si < 0:
+		var ti := town_of(tiles[0])
+		si = stops.size()
+		stops.append({"tile": tiles[0], "tiles": [], "rail": true, "waiting": 0, "name": "%s nádraží" % (towns[ti].name if ti >= 0 else "Nové"), "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0})
+	for t in tiles:
+		stops[si].tiles.append(t)
+		world.stop[world.idx(t.x, t.y)] = si
+	if not headless:
+		_make_stop_node(si)
+	_update_acceptance(si)
+	return si
+
+func build_rail_depot(t: Vector2i) -> int:
+	if not world.inside(t.x, t.y) or world.rail[world.idx(t.x, t.y)] == 0 or world.stop[world.idx(t.x, t.y)] >= 0 or world.road[world.idx(t.x, t.y)] != 0:
+		message.emit("Vlakové depo postav na kolej mimo nádraží a přejezd.")
+		return -1
+	if not spend(int(RAIL_DEPOT_COST * cost_index())):
+		return -1
+	var di := depots.size()
+	depots.append({"tile": t, "entrance": t, "face": 0, "rail": true, "node": null})
+	if not headless:
+		_make_depot_node(di)
+	return di
+
+## A vehicle is lost in an accident: the stock market punishes the company.
+func accident(v, what: String, hit: float) -> void:
+	accidents += 1
+	sfx.emit("crash")
+	rating = maxf(5.0, rating - hit)
+	message.emit("Nehoda: %s linky %s je zničen. Hodnocení firmy na burze kleslo na %d." % [what, lines[v.line_index].name, int(rating)])
+	lines[v.line_index].buses.erase(v)
+	if v is Train:
+		_drop_train(v)
+	else:
+		buses.erase(v); v.queue_free()
+
+## Insurance factor: a badly rated company pays up to 3.7 times more than a top rated one.
+func insurance_factor() -> float:
+	return 2.2 - 1.6 * rating / 100.0
+
+func loan_rate() -> float:
+	return 0.035 + (100.0 - rating) * 0.001
+
+func loan_limit() -> int:
+	return int((2000000 + rating * 100000.0) * cost_index())
+
+func take_loan(amount: int) -> void:
+	if loan + amount > loan_limit():
+		message.emit("Banka víc nepůjčí. Limit %s závisí na hodnocení firmy." % fmt_money(loan_limit()))
+		return
+	loan += amount; money += amount
+	money_changed.emit()
+
+func repay_loan(amount: int) -> void:
+	amount = mini(amount, mini(loan, money))
+	loan -= amount; money -= amount
+	money_changed.emit()
+
+func share_price() -> int:
+	return int((40.0 + rating * 2.4) * cost_index())
 
 ## A bus arrived at stop si carrying riders [count, from_tile, day]. Returns income.
 func deliver(si: int, riders: Array) -> int:
@@ -815,6 +1033,8 @@ func step(dt: float) -> void:
 		bus.advance(dt)
 	for car in cars:
 		car.advance(dt)
+	for tr in trains:
+		tr.advance(dt)
 
 func _new_day() -> void:
 	day_of_year += 1
@@ -869,9 +1089,27 @@ func _new_month() -> void:
 		if st.alive: alive_stops += 1
 	var upkeep := (player_tiles * 70.0 * (1.0 + player_tiles / 600.0) + alive_stops * 900.0 + depots.size() * 3500.0 + buses.size() * buses.size() * 40.0) * cost_index()
 	charge(int(upkeep), "maintenance")
+	# insurance depends on the value of the fleet and on the stock market rating
+	var fleet := 0.0
+	for bus in buses:
+		fleet += float(bus.model.price) * maxf(0.2, 1.0 - (year - int(bus.bought)) / 12.0)
+	for tr in trains:
+		fleet += float(tr.price()) * maxf(0.2, 1.0 - (year - int(tr.bought)) / 25.0)
+	charge(int(fleet * 0.004 * insurance_factor() * cost_index()), "maintenance")
+	if loan > 0:
+		charge(int(loan * loan_rate() / 12.0), "other")
+	# accidents happen by chance; old vehicles crash more often
+	for bus in buses.duplicate():
+		if rng.randf() < 0.0006 * (1.0 + (year - int(bus.bought)) / 8.0):
+			accident(bus, "Nákladní auto" if lines[bus.line_index].kind == "truck" else "Autobus", 4.0)
+	for tr in trains.duplicate():
+		if rng.randf() < 0.00025 * (1.0 + (year - int(tr.bought)) / 15.0):
+			accident(tr, "Vlak", 12.0)
+	rating = clampf(rating + (0.6 if income_month * fare_index() > running + upkeep else -0.3), 5.0, 100.0)
 	for t in towns:
 		t.served = int(t.served * 0.5)
 	income_month = 0
+	update_town_labels()
 
 func date_string() -> String:
 	const MONTHS := ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"]

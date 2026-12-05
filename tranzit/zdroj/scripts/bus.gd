@@ -17,6 +17,11 @@ var target := 0                 # index in line stops
 var riders: Array = []          # [count, from_tile, day]
 var load: Array = []            # truck: [cargo, amount, from_tile, day]
 var bought := 0
+var fuel := 0.0
+var need_fuel := false
+var to_depot := false
+var depot_goal := Vector2i(-1, -1)
+var stranded := 0.0
 var dwell := 0.0
 var retry := 0.0
 var lost := false
@@ -28,6 +33,7 @@ func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> 
 	mesh_node = MeshInstance3D.new()
 	mesh_node.mesh = Vehicles.mesh(m.mesh, colour)
 	bought = g.year
+	fuel = float(m.get("fuel", [0, 0])[0])
 	add_child(mesh_node)
 	position = game.world.center(start.x, start.y)
 	_plan()
@@ -44,12 +50,41 @@ func line() -> Dictionary:
 func uses_tile(t: Vector2i) -> bool:
 	return path_tiles.has(t) or tile == t
 
+func load_fraction() -> float:
+	var n := load_count()
+	if not load.is_empty(): n = int(load[1])
+	return clampf(float(n) / maxf(float(model.cap), 1.0), 0.0, 1.0)
+
+func _refuel(mult: float) -> void:
+	var tank: float = float(model.get("fuel", [0, 0])[0])
+	game.charge(int((tank - fuel) * 38.0 * mult * game.cost_index()), "running")
+	fuel = tank; need_fuel = false
+
 func _plan() -> void:
 	var l := line()
 	if l.stops.is_empty():
 		return
 	target = target % l.stops.size()
 	var goal: Vector2i = game.stops[l.stops[target]].tile
+	if to_depot:
+		# nearest road depot that can be reached
+		var bestp: Array = []
+		for dp in game.depots:
+			if dp.get("rail", false): continue
+			var pp := game.world.find_path(tile, dp.entrance)
+			if not pp.is_empty() and (bestp.is_empty() or pp.size() < bestp.size()):
+				bestp = pp
+		if bestp.is_empty():
+			to_depot = false
+		elif bestp.size() == 1:
+			_refuel(1.0); to_depot = false; dwell = 1.5
+			return
+		else:
+			depot_goal = bestp[bestp.size() - 1]
+			path_tiles = bestp
+			pts = _lane_points(bestp)
+			seg = 0; seg_pos = 0.0
+			return
 	var p := game.world.find_path(tile, goal)
 	if p.is_empty():
 		if not lost:
@@ -103,6 +138,10 @@ func _lane_points(p: Array) -> PackedVector3Array:
 	return out
 
 func advance(dt: float) -> void:
+	if stranded > 0.0:
+		stranded -= dt
+		if stranded <= 0.0: _refuel(4.0)
+		return
 	if retry > 0.0:
 		retry -= dt
 		if retry <= 0.0:
@@ -117,6 +156,14 @@ func advance(dt: float) -> void:
 		_arrive()
 		return
 	var dist: float = model.speed / 3.6 * dt
+	var fu: Array = model.get("fuel", [0, 0])
+	if float(fu[0]) > 0.0:
+		fuel -= float(fu[1]) * Train.KM_PER_M * dist * (0.7 + 0.6 * load_fraction())
+		if fuel <= 0.0:
+			fuel = 0.0; stranded = 8.0
+			game.message.emit("Vozidlu linky %s došlo palivo. Nouzový dovoz je čtyřikrát dražší." % line().name)
+			return
+		if fuel < 0.15 * float(fu[0]): need_fuel = true
 	while dist > 0.0 and seg < pts.size() - 1:
 		var a := pts[seg]; var b := pts[seg + 1]
 		var L := a.distance_to(b)
@@ -157,6 +204,13 @@ func _arrive() -> void:
 	var l := line()
 	if l.stops.is_empty():
 		return
+	if to_depot:
+		if tile == depot_goal:
+			_refuel(1.0); dwell = 1.5
+		to_depot = false
+		pts = PackedVector3Array(); path_tiles = [tile]
+		if dwell <= 0.0: _plan()
+		return
 	var si: int = l.stops[target % l.stops.size()]
 	var s: Dictionary = game.stops[si]
 	if s.alive and s.tile == tile and l.get("kind", "bus") == "truck":
@@ -192,6 +246,7 @@ func _arrive() -> void:
 	else:
 		retry = 0.5
 	target = (target + 1) % l.stops.size()
+	if need_fuel: to_depot = true
 	pts = PackedVector3Array()
 	path_tiles = [tile]
 	if dwell <= 0.0 and retry <= 0.0:

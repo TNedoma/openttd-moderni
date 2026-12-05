@@ -1,7 +1,7 @@
 extends Node3D
 ## Tranzit: scene setup, tools, input and UI.
 
-enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL }
+enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL, STATION, RDEPOT }
 
 var game: Game
 var rig: CameraRig
@@ -34,6 +34,8 @@ func _ready() -> void:
 	Settings.load_settings()
 	_setup_environment()
 	Settings.apply(get_viewport(), env, sun)
+	if DisplayServer.get_name() != "headless":
+		add_child(Sound.new())
 	var auto := "--test" in args or "--gallery" in args or "--shot" in args
 	if auto:
 		var seed_value := 7
@@ -134,6 +136,8 @@ func _start_game(p: Dictionary) -> void:
 	_build_ui()
 	game.money_changed.connect(_update_top)
 	game.message.connect(toast)
+	game.sfx.connect(func(n): Sound.play(n))
+	if Sound.inst != null: Sound.inst.game = game
 	_update_top()
 	set_tool(Tool.INFO)
 	if "--test" in args:
@@ -164,6 +168,12 @@ func _shot() -> void:
 	ui.visible = false
 	var views := [[hc, 230.0, 34.0, 30.0], [hc + Vector3(15, 0, 10), 70.0, 24.0, -50.0], [hc, 2400.0, 60.0, 0.0]]
 	if "--few" in args: views = [[hc, 320.0, 36.0, 30.0], [hc, 2500.0, 62.0, 0.0]]
+	if "--train" in args:
+		bot._test_trains(game)
+		for i in 900: game.step(0.05)
+		if not game.trains.is_empty():
+			var tv: Train = game.trains[0]
+			views = [[tv.position, 75.0, 24.0, 35.0], [tv.position, 190.0, 40.0, -30.0]]
 	if bot.rail_spot != Vector3.ZERO:
 		views.append([bot.rail_spot, 60.0, 18.0, 25.0])
 	if not game.buses.is_empty():
@@ -245,7 +255,7 @@ var cur_cat := ""
 var CATS := [
 	["select", "select", "Výběr a informace (Esc)", []],
 	["road", "road", "Silniční doprava", [[Tool.ROAD, "road", "Silnice – táhni myší, i šikmo (R)", ""], [Tool.STOP, "stop", "Zastávka / nákladní rampa (Z)", ""], [Tool.DEPOT, "depot", "Depo (P)", ""], [Tool.LINE, "bus", "Nová autobusová linka (L)", "bus"], [Tool.LINE, "truck", "Nová nákladní linka (N)", "truck"]]],
-	["rail", "train", "Železnice", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (T)", ""]]],
+	["rail", "train", "Železnice", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (T)", ""], [Tool.STATION, "stop", "Nádraží – táhni po rovné koleji", ""], [Tool.RDEPOT, "depot", "Vlakové depo – klikni na kolej (doplňování paliva)", ""], [Tool.LINE, "train", "Nová vlaková linka – klikej na nádraží", "train"]]],
 	["tram", "tram", "Tramvaje (připravuje se)", []],
 	["metro", "metro", "Metro (připravuje se)", []],
 	["ship", "ship", "Lodě (připravuje se)", []],
@@ -335,7 +345,12 @@ func _build_ui() -> void:
 	# finance panel
 	fin_panel = PanelContainer.new(); fin_panel.add_theme_stylebox_override("panel", _panel_style(0.94))
 	fin_panel.anchor_left = 0.5; fin_panel.anchor_right = 0.5; fin_panel.offset_left = -300; fin_panel.offset_right = 300; fin_panel.offset_top = 150
-	fin_label = Label.new(); fin_panel.add_child(fin_label); fin_panel.visible = false
+	var fvb := VBoxContainer.new(); fin_panel.add_child(fvb)
+	fin_label = Label.new(); fvb.add_child(fin_label); fin_panel.visible = false
+	var fhb := HBoxContainer.new(); fvb.add_child(fhb)
+	var bl1 := Button.new(); bl1.text = "Půjčit 500 000 Kč"; bl1.pressed.connect(func(): game.take_loan(500000); _refresh_fin())
+	var bl2 := Button.new(); bl2.text = "Splatit 500 000 Kč"; bl2.pressed.connect(func(): game.repay_loan(500000); _refresh_fin())
+	fhb.add_child(bl1); fhb.add_child(bl2)
 	root.add_child(fin_panel)
 	# view panel (transparency)
 	view_panel = PanelContainer.new(); view_panel.add_theme_stylebox_override("panel", _panel_style(0.94))
@@ -359,8 +374,11 @@ func _set_view(key: String, on: bool) -> void:
 				if s.alive and s.has("label"): s.label.visible = not on
 			for ind in game.industries:
 				if ind.has("label"): ind.label.visible = not on
+			for tw in game.towns:
+				if tw.has("label"): tw.label.visible = not on
 
 func _pick_cat(cid: String) -> void:
+	Sound.play("click", -10.0)
 	for k in tool_buttons:
 		tool_buttons[k].button_pressed = false
 	match cid:
@@ -394,6 +412,50 @@ func _show_sub(cid: String) -> void:
 					set_tool(tv))
 				sub_bar.add_child(b)
 
+var train_dlg: PanelContainer
+
+## Choose locomotives and wagons; shows weight, power and acceleration of the planned train.
+func _train_dialog(li: int) -> void:
+	if train_dlg != null: train_dlg.queue_free()
+	train_dlg = PanelContainer.new(); train_dlg.add_theme_stylebox_override("panel", _panel_style(0.96))
+	train_dlg.anchor_left = 0.5; train_dlg.anchor_right = 0.5; train_dlg.offset_left = -330; train_dlg.offset_right = 330; train_dlg.offset_top = 160
+	lines_panel.get_parent().add_child(train_dlg)
+	var vb := VBoxContainer.new(); train_dlg.add_child(vb)
+	var title := Label.new(); title.text = "Nový vlak – %s" % game.lines[li].name; title.add_theme_font_size_override("font_size", 20); vb.add_child(title)
+	var locos: Array = Train.loco_models(game.year)
+	var lo := OptionButton.new()
+	for m in locos: lo.add_item("%s – %d kW, %d t, %d km/h, %s" % [m.name, int(m.power), int(m.mass), int(m.vmax), Game.fmt_money(int(m.price * game.cost_index()))])
+	var nl := SpinBox.new(); nl.min_value = 1; nl.max_value = 3; nl.value = 1; nl.prefix = "lokomotiv: "
+	var wo := OptionButton.new()
+	for wm in Train.WAGONS: wo.add_item("%s – prázdný %d t, pojme %d %s, %s" % [wm.name, int(wm.tare), wm.cap, "cestujících" if wm.cargo[0] == "pass" else "t", Game.fmt_money(int(wm.price * game.cost_index()))])
+	var nw := SpinBox.new(); nw.min_value = 1; nw.max_value = 30; nw.value = 4; nw.prefix = "vagonů: "
+	var info := Label.new()
+	for c in [lo, nl, wo, nw, info]: vb.add_child(c)
+	var upd := func():
+		if locos.is_empty():
+			info.text = "V tomto roce není dostupná žádná lokomotiva."; return
+		var t := Train.new(); t.loco = locos[lo.selected]; t.n_locos = int(nl.value); t.wagon = Train.WAGONS[wo.selected]
+		for i in int(nw.value): t.wagons.append({"pass": [], "load": []})
+		var me := t.empty_mass_t(); var ae := t.acceleration(5.0) / Train.TIME_SCALE
+		var full := float(t.wagon.cap) * (Train.PASSENGER_KG / 1000.0 if t.wagon.cargo[0] == "pass" else 1.0) * t.wagons.size()
+		for wg in t.wagons:
+			if t.wagon.cargo[0] == "pass": wg.pass = [[t.wagon.cap, Vector2i.ZERO, 0]]
+			else: wg.load = [t.wagon.cargo[0], t.wagon.cap, Vector2i.ZERO, 0]
+		var af := t.acceleration(5.0) / Train.TIME_SCALE
+		info.text = "Hmotnost prázdného vlaku: %d t, plného: %d t (náklad %d t)\nRozjezd prázdný %.2f m/s², plný %.2f m/s²%s\nBrzdění prázdný 0,90 m/s², plný %.2f m/s² (počet lokomotiv ho nemění)\nDélka %d m, nejvyšší rychlost %d km/h\nCena: %s" % [int(me), int(me + full), int(full), ae, af, "  – POZOR: plný vlak se sotva rozjede, přidej lokomotivu" if af < 0.05 else "", t.braking() / Train.TIME_SCALE, int(t.length_m()), int(t.vmax() * 3.6), Game.fmt_money(int((int(t.loco.price) * t.n_locos + int(t.wagon.price) * t.wagons.size()) * game.cost_index()))]
+		t.free()
+	lo.item_selected.connect(func(_i): upd.call()); wo.item_selected.connect(func(_i): upd.call())
+	nl.value_changed.connect(func(_v): upd.call()); nw.value_changed.connect(func(_v): upd.call())
+	upd.call()
+	var hb := HBoxContainer.new(); vb.add_child(hb)
+	var buy := Button.new(); buy.text = "Koupit vlak"
+	buy.pressed.connect(func():
+		if not locos.is_empty() and game.add_train(li, locos[lo.selected], int(nl.value), Train.WAGONS[wo.selected], int(nw.value)):
+			train_dlg.queue_free(); train_dlg = null; _refresh_lines())
+	var cancel := Button.new(); cancel.text = "Zavřít"
+	cancel.pressed.connect(func(): train_dlg.queue_free(); train_dlg = null)
+	hb.add_child(buy); hb.add_child(cancel)
+
 func _toggle_fin() -> void:
 	fin_panel.visible = not fin_panel.visible
 	_refresh_fin()
@@ -411,7 +473,8 @@ func _refresh_fin() -> void:
 	if not game.ledger_last.is_empty():
 		var c: Dictionary = game.ledger_last.calc
 		t += "\nRok %d: tržby %s, výsledek %s, daň %s%s\n" % [game.ledger_last.year, f.call(game.ledger_last.income), f.call(c.profit), f.call(c.tax), "  (splatná 1. dubna)" if game.tax_due > 0 else ""]
-	t += "\nCeny rostou: náklady %d %%, jízdné %d %% proti začátku hry." % [int(game.cost_index() * 100), int(game.fare_index() * 100)]
+	t += "\nCeny rostou: náklady %d %%, jízdné %d %% proti začátku hry.\n" % [int(game.cost_index() * 100), int(game.fare_index() * 100)]
+	t += "\nBURZA: hodnocení firmy %d / 100, kurz akcie %s, nehod celkem %d\nPojištění vozidel: %.0f %% základní sazby (horší hodnocení = dražší)\nÚvěr: %s z limitu %s, úrok %.1f %% ročně" % [int(game.rating), Game.fmt_money(game.share_price()), game.accidents, game.insurance_factor() * 100.0, f.call(game.loan), f.call(game.loan_limit()), game.loan_rate() * 100.0]
 	fin_label.text = t
 
 func _update_top() -> void:
@@ -437,9 +500,11 @@ func set_tool(t: int) -> void:
 		Tool.ROAD: "Silnice: táhni levým tlačítkem (%s za políčko)." % Game.fmt_money(int(Game.ROAD_COST * game.cost_index())),
 		Tool.STOP: "Zastávka: klikni na rovný úsek silnice (%s). Obsluhuje domy i průmysl do 4 políček." % Game.fmt_money(int(Game.STOP_COST * game.cost_index())),
 		Tool.DEPOT: "Depo: klikni na volný pozemek vedle silnice (%s)." % Game.fmt_money(int(Game.DEPOT_COST * game.cost_index())),
-		Tool.LINE: "%s: klikej na zastávky v pořadí, Enter linku vytvoří." % ("Autobusová linka" if line_kind == "bus" else "Nákladní linka"),
+		Tool.LINE: "%s: klikej na zastávky v pořadí, Enter linku vytvoří." % {"bus": "Autobusová linka", "truck": "Nákladní linka", "train": "Vlaková linka (klikej na nádraží)"}[line_kind],
 		Tool.BULLDOZE: "Bourání: klikni na silnici, koleje, zastávku nebo budovu.",
-		Tool.RAIL: "Koleje: táhni levým tlačítkem (%s za políčko). Vlaky přijdou v další verzi." % Game.fmt_money(int(Game.RAIL_COST * game.cost_index())),
+		Tool.RAIL: "Koleje: táhni levým tlačítkem (%s za políčko). Vlaky zvládnou oblouky nejvýš 45°." % Game.fmt_money(int(Game.RAIL_COST * game.cost_index())),
+		Tool.STATION: "Nádraží: táhni po rovné koleji (%s za políčko). Souběžná kolej vedle nádraží se k němu připojí." % Game.fmt_money(int(Game.STATION_COST * game.cost_index())),
+		Tool.RDEPOT: "Vlakové depo: klikni na kolej (%s). Parní a dieselové vlaky tu doplňují palivo." % Game.fmt_money(int(Game.RAIL_DEPOT_COST * game.cost_index())),
 	}
 	lbl_hint.text = hints[t]
 	if tool_buttons.has("select"):
@@ -463,7 +528,7 @@ func _refresh_lines() -> void:
 			continue
 		any = true
 		var row := HBoxContainer.new()
-		var sw := TextureRect.new(); sw.texture = Icons.tex("bus" if l.kind == "bus" else "truck", 48); sw.custom_minimum_size = Vector2(26, 26)
+		var sw := TextureRect.new(); sw.texture = Icons.tex({"bus": "bus", "truck": "truck", "train": "train"}[l.kind], 48); sw.custom_minimum_size = Vector2(26, 26)
 		sw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; sw.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(sw)
 		var lb := Label.new()
@@ -474,6 +539,19 @@ func _refresh_lines() -> void:
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(lb)
 		var liv := li
+		if l.kind == "train":
+			var tb := Button.new(); tb.text = "+ vlak"
+			tb.pressed.connect(func(): _train_dialog(liv))
+			var tr2 := Button.new(); tr2.text = "− vlak"
+			tr2.pressed.connect(func(): game.remove_bus(liv); _refresh_lines())
+			row.add_child(tb); row.add_child(tr2)
+			lines_box.add_child(row)
+			for tv in l.buses:
+				var tl := Label.new()
+				tl.text = "      %d× %s + %d× %s: %d t, %d km/h, palivo %s" % [tv.n_locos, tv.loco.name, tv.wagons.size(), tv.wagon.name, int(tv.mass_t()), int(tv.speed * 3.6), ("%d %%" % int(100.0 * tv.fuel / maxf(1.0, float(tv.loco.tank) * tv.n_locos))) if tv.loco.fuel != "electric" else "elektřina"]
+				tl.add_theme_color_override("font_color", Color(0.75, 0.82, 0.9)); tl.add_theme_font_size_override("font_size", 14)
+				lines_box.add_child(tl)
+			continue
 		var buy := MenuButton.new(); buy.text = "+ vozidlo"; buy.flat = false
 		var models: Array = game.current_models(l.kind)
 		for mi in models.size():
@@ -541,10 +619,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		var t := _pick_tile(e.position)
 		if e.pressed:
 			_click(t)
-		elif (tool == Tool.ROAD or tool == Tool.RAIL) and drag_start.x >= 0:
+		elif (tool == Tool.ROAD or tool == Tool.RAIL or tool == Tool.STATION) and drag_start.x >= 0:
 			if t.x >= 0:
 				if tool == Tool.ROAD:
 					game.build_road(drag_start, t)
+				elif tool == Tool.STATION:
+					if game.build_station(drag_start, t) >= 0: toast("Nádraží postaveno.")
 				else:
 					game.build_rail(drag_start, t)
 			drag_start = Vector2i(-1, -1)
@@ -554,8 +634,11 @@ func _click(t: Vector2i) -> void:
 	if not game.world.inside(t.x, t.y):
 		return
 	match tool:
-		Tool.ROAD, Tool.RAIL:
+		Tool.ROAD, Tool.RAIL, Tool.STATION:
 			drag_start = t
+		Tool.RDEPOT:
+			if game.build_rail_depot(t) >= 0:
+				toast("Vlakové depo postaveno. Vlaky sem jezdí pro palivo.")
 		Tool.STOP:
 			if game.build_stop(t) >= 0:
 				toast("Zastávka postavena.")
@@ -579,7 +662,11 @@ func _finish_line() -> void:
 	if tool != Tool.LINE:
 		return
 	var li := game.create_line(line_draft, line_kind)
-	if li >= 0:
+	if li >= 0 and line_kind == "train":
+		toast("%s vytvořena. Vlak kup v okně Linky tlačítkem + vlak." % game.lines[li].name)
+		lines_panel.visible = true
+		_refresh_lines()
+	elif li >= 0:
 		toast("%s vytvořena. Přidej autobusy v okně Linky (K)." % game.lines[li].name)
 		if game.add_bus(li):
 			toast("%s vytvořena a vyjel první autobus." % game.lines[li].name)
@@ -630,6 +717,12 @@ func _update_ghost() -> void:
 		tiles = game.world.plan_road(drag_start, hover)
 		ok = game.world.road_path_ok(tiles)
 		lbl_hint.text = "Silnice: %d políček, cena %s" % [tiles.size(), Game.fmt_money(game.road_cost(drag_start, hover))]
+	elif tool == Tool.STATION and drag_start.x >= 0 and hover.x >= 0 and (drag_start.x == hover.x or drag_start.y == hover.y):
+		var pp := drag_start
+		while true:
+			tiles.append(pp)
+			if pp == hover: break
+			pp += Vector2i(signi(hover.x - pp.x), signi(hover.y - pp.y))
 	elif tool != Tool.INFO and hover.x >= 0 and game.world.inside(hover.x, hover.y):
 		tiles = [hover]
 	if tiles.is_empty():

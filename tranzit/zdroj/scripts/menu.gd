@@ -143,7 +143,7 @@ func _on_start() -> void:
 
 func show_settings() -> void:
 	var vb := _panel()
-	_title(vb, "Nastavení grafiky", 32)
+	_title(vb, "Nastavení", 32)
 	var q := OptionButton.new()
 	for n in Settings.QUALITY_NAMES: q.add_item(n)
 	q.selected = Settings.quality
@@ -164,6 +164,9 @@ func show_settings() -> void:
 	var tr := CheckButton.new(); tr.button_pressed = Settings.traffic
 	tr.toggled.connect(func(v): Settings.traffic = v; _changed())
 	_row(vb, "Auta ve městech (od příští hry)", tr)
+	var snd := HSlider.new(); snd.min_value = 0; snd.max_value = 100; snd.step = 5; snd.value = Settings.sound
+	snd.value_changed.connect(func(v): Settings.sound = int(v); _changed(); Sound.play("click"))
+	_row(vb, "Hlasitost zvuků", snd)
 	var hint := Label.new(); hint.text = "Když se hra seká, sniž kvalitu nebo rozlišení vykreslování."
 	hint.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8)); hint.add_theme_font_size_override("font_size", 15)
 	vb.add_child(hint)

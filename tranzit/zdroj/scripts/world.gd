@@ -313,7 +313,24 @@ func can_have_rail(x: int, z: int) -> bool:
 		return false
 	return tile_max(x, z) - tile_min(x, z) < 3.0
 
+## Would adding arm k to mask m make a corner sharper than 45 degrees with nothing to continue from?
+## A new arm is fine on an empty tile or when it continues an existing arm in a gentle curve.
+static func rail_arm_ok(m: int, k: int) -> bool:
+	if m == 0 or (m & BITS8[k]) != 0:
+		return true
+	var d1: Vector2i = DIRS8[k]
+	for j in 8:
+		if m & BITS8[j]:
+			var d0: Vector2i = DIRS8[j]
+			if Vector2(d0.x, d0.y).normalized().dot(Vector2(d1.x, d1.y).normalized()) < -0.6:
+				return true
+	return false
+
+var rail_error := ""
+
 func rail_path_ok(path: Array) -> bool:
+	rail_error = ""
+	var tmp := {}
 	for i in path.size():
 		var p: Vector2i = path[i]
 		if not can_have_rail(p.x, p.y):
@@ -328,8 +345,18 @@ func rail_path_ok(path: Array) -> bool:
 				return false
 			if i > 0 and i + 1 < path.size() and (path[i + 1] - p) != (p - path[i - 1]):
 				return false
-		if i > 0 and (p - path[i - 1]).x != 0 and (p - path[i - 1]).y != 0 and not diagonal_clear(path[i - 1], p):
-			return false
+		if i > 0:
+			var q: Vector2i = path[i - 1]
+			if (p - q).x != 0 and (p - q).y != 0 and not diagonal_clear(q, p):
+				return false
+			# no right angles: track may only bend by 45 degrees
+			var k := DIRS8.find(p - q)
+			var mq: int = tmp.get(q, rail[idx(q.x, q.y)])
+			var mp: int = tmp.get(p, rail[idx(p.x, p.y)])
+			if not rail_arm_ok(mq, k) or not rail_arm_ok(mp, OPP8[k]):
+				rail_error = "Koleje nejdou stavět do pravého úhlu. Oblouk může být nejvýš 45°, odbočka musí plynule navazovat."
+				return false
+			tmp[q] = mq | BITS8[k]; tmp[p] = mp | BITS8[OPP8[k]]
 	return true
 
 func build_rail_path(path: Array) -> int:
@@ -370,3 +397,49 @@ func field_id(x: int, z: int) -> int:
 	if climate == 2 or farm.get_noise_2d(x, z) < 0.05 or forest_density(x, z) > 0.5:
 		return -1
 	return int(absf(plots.get_noise_2d(x, z)) * 97.0) % 5
+
+## Route for a train: A* over (tile, heading) so that turns are at most 45 degrees.
+## goals: Dictionary of goal tiles; avoid: Dictionary of tiles taken by other trains.
+## heading: direction index the train currently faces, or -1 if it may leave either way.
+func find_rail_path(a: Vector2i, goals: Dictionary, avoid: Dictionary = {}, heading := -1) -> Array:
+	if not inside(a.x, a.y) or rail[idx(a.x, a.y)] == 0 or goals.is_empty():
+		return []
+	var start := [a, heading]
+	var heap: Array = [[0.0, start]]
+	var came := {}
+	var g := {start: 0.0}
+	var closed := {}
+	var goal_any: Vector2i = goals.keys()[0]
+	var steps := 0
+	while not heap.is_empty() and steps < 60000:
+		steps += 1
+		var cur: Array = _heap_pop(heap)[1]
+		if closed.has(cur):
+			continue
+		var ct: Vector2i = cur[0]
+		if goals.has(ct) and ct != a:
+			var path: Array = [ct]
+			var k: Array = cur
+			while came.has(k):
+				k = came[k]; path.push_front(k[0])
+			return path
+		closed[cur] = true
+		var m := rail[idx(ct.x, ct.y)]
+		for k2 in 8:
+			if not (m & BITS8[k2]):
+				continue
+			if int(cur[1]) >= 0:
+				var d0: Vector2i = DIRS8[int(cur[1])]; var d1: Vector2i = DIRS8[k2]
+				if Vector2(d0.x, d0.y).normalized().dot(Vector2(d1.x, d1.y).normalized()) < 0.6:
+					continue
+			var nt: Vector2i = ct + DIRS8[k2]
+			if not inside(nt.x, nt.y) or avoid.has(nt):
+				continue
+			var nk := [nt, k2]
+			if closed.has(nk):
+				continue
+			var ng: float = g[cur] + (1.0 if k2 < 4 else 1.41)
+			if ng < g.get(nk, INF):
+				came[nk] = cur; g[nk] = ng
+				_heap_push(heap, [ng + maxi(absi(nt.x - goal_any.x), absi(nt.y - goal_any.y)) * 0.5, nk])
+	return []
