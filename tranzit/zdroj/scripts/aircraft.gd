@@ -163,6 +163,7 @@ func _land() -> void:
 		var inc := game.deliver_cargo(si, mail)
 		if inc >= 0:
 			profit_year += inc; mail = []
+	game.gather_station(si)
 	var take := mini(int(model.cap), int(s.waiting))
 	if take > 0:
 		s.waiting -= take

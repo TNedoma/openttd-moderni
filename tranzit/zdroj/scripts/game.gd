@@ -660,6 +660,7 @@ func build_dock(t: Vector2i) -> int:
 	refresh_chunks()
 	if not headless: _make_dock_node(si)
 	_update_acceptance(si)
+	_auto_join(si)
 	return si
 
 func build_buoy(t: Vector2i) -> int:
@@ -794,6 +795,7 @@ func build_airport(t: Vector2i, kind: int, rot := 0) -> int:
 	for q in [tiles[0], tiles[tiles.size() - 1]]: _rebuild_lod_at(q)
 	if not headless: _make_airport_node(si)
 	_update_acceptance(si)
+	_auto_join(si)
 	return si
 
 ## Runway ends, gate and hangar positions in the world.
@@ -1509,6 +1511,7 @@ func build_metro_station(t: Vector2i) -> int:
 	_make_metro_node(si)
 	_update_acceptance(si)
 	refresh_metro()
+	_auto_join(si)
 	return si
 
 func _make_metro_node(si: int) -> void:
@@ -1767,6 +1770,7 @@ func build_stop(t: Vector2i, skind := "both", bay := false) -> int:
 	world.stop[i] = si
 	_make_stop_node(si)
 	_update_acceptance(si)
+	_auto_join(si)
 	return si
 
 ## Can vehicles of a line kind use stop si?
@@ -1843,14 +1847,105 @@ func _make_station_node(si: int) -> void:
 	s.node = root
 	s.label = lbl
 
+## ---------------------------------------------------------------- joined stations (station spread)
+## Stops, stations, docks and airports built next to each other form one station: passengers and
+## cargo waiting at any part can board at any other part. A station may spread over STATION_SPREAD tiles.
+const STATION_SPREAD := 12
+var join_far := false            # Ctrl held: join the nearest own station within the spread, not only an adjacent one
+
+## Catchment radius in tiles by the kind of stop (like OpenTTD: bus 3, station 4, airport bigger).
+func cover_of(s: Dictionary) -> int:
+	if s.get("airport", false): return COVER + 3
+	if s.get("metro", false): return COVER + 2
+	if s.get("rail", false) or s.get("dock", false): return COVER + 1
+	return COVER
+
+## How many people live within reach of a stop of this kind built on these tiles (for the build preview).
+func reach_preview(tiles: Array, cov: int) -> int:
+	var seen := {}
+	var pop := 0
+	for st in tiles:
+		for dz in range(-cov, cov + 1):
+			for dx in range(-cov, cov + 1):
+				var p: Vector2i = st + Vector2i(dx, dz)
+				if world.inside(p.x, p.y) and not seen.has(p):
+					seen[p] = true
+					var bi := world.building[world.idx(p.x, p.y)]
+					if bi >= 0: pop += int(world.buildings[bi].pop)
+	return pop
+
+func group_of(si: int) -> int:
+	return int(stops[si].get("group", si))
+
+func group_members(root: int) -> Array:
+	var out: Array = []
+	for j in stops.size():
+		if stops[j].alive and group_of(j) == root: out.append(j)
+	return out
+
+func _stop_tiles(si: int) -> Array:
+	return stops[si].get("tiles", [stops[si].tile])
+
+func _auto_join(si: int) -> void:
+	var s: Dictionary = stops[si]
+	var mine_t: Array = _stop_tiles(si)
+	var best := -1; var bd := 1e9
+	for j in stops.size():
+		var o: Dictionary = stops[j]
+		if j == si or not o.alive or int(o.get("owner", 0)) != company or o.get("waypoint", false) or o.get("buoy", false): continue
+		var d := 1e9
+		for a in mine_t:
+			for b in _stop_tiles(j):
+				d = minf(d, float(maxi(absi(a.x - b.x), absi(a.y - b.y))))
+		if d < bd: bd = d; best = j
+	if best < 0 or (bd > 1.0 and not join_far) or bd > STATION_SPREAD: return
+	var root := group_of(best)
+	# the whole station must fit into the spread
+	var lo := Vector2i(1 << 30, 1 << 30); var hi := Vector2i(-(1 << 30), -(1 << 30))
+	for j in group_members(root) + [si]:
+		for t in _stop_tiles(j):
+			lo = Vector2i(mini(lo.x, t.x), mini(lo.y, t.y)); hi = Vector2i(maxi(hi.x, t.x), maxi(hi.y, t.y))
+	if hi.x - lo.x >= STATION_SPREAD or hi.y - lo.y >= STATION_SPREAD:
+		message.emit("Stanice by byla moc rozlehlá (nejvýš %d políček). Vznikla samostatná." % STATION_SPREAD); return
+	s["group"] = root
+	stops[root]["group"] = root
+	var base: String = str(stops[root].name)
+	if base.contains(","): base = base.get_slice(",", 0)
+	if not stops[root].has("station_name"): stops[root]["station_name"] = base
+	s["station_name"] = stops[root].station_name
+	for j in group_members(root): _update_acceptance(j)
+	message.emit("Připojeno ke stanici %s. Cestující i náklad jsou pro všechny její části společné." % stops[root].station_name)
+
+## Bring everything waiting at the other parts of the station to part si (a vehicle is loading there).
+func gather_station(si: int) -> void:
+	var s: Dictionary = stops[si]
+	if not s.has("group"): return
+	var root := int(s.group)
+	if root < stops.size(): stops[root].served_days = 0
+	for j in stops.size():
+		if j == si or not stops[j].alive or group_of(j) != root: continue
+		var o: Dictionary = stops[j]
+		s.waiting = int(s.waiting) + int(o.waiting); o.waiting = 0
+		for c in o.cargo:
+			if int(o.cargo[c]) > 0:
+				s.cargo[c] = int(s.cargo.get(c, 0)) + int(o.cargo[c]); o.cargo[c] = 0
+
 func _update_acceptance(si: int) -> void:
 	var s: Dictionary = stops[si]
 	if s.get("waypoint", false) or s.get("buoy", false): return
 	var pop := 0
 	var seen := {}
 	var inds := {}
-	var cov := COVER + 2 if s.get("metro", false) else (COVER + 1 if s.get("rail", false) else COVER)
-	for st in s.get("tiles", [s.tile]):
+	var cov := cover_of(s)
+	var all_tiles: Array = []
+	if s.has("group"):
+		for j in group_members(int(s.group)):
+			var cj := cover_of(stops[j])
+			for t in _stop_tiles(j): all_tiles.append([t, cj])
+	else:
+		for t in s.get("tiles", [s.tile]): all_tiles.append([t, cov])
+	for pair in all_tiles:
+		var st: Vector2i = pair[0]; cov = pair[1]
 		for dz in range(-cov, cov + 1):
 			for dx in range(-cov, cov + 1):
 				var p: Vector2i = st + Vector2i(dx, dz)
@@ -2268,6 +2363,7 @@ func build_station(a: Vector2i, b: Vector2i) -> int:
 	if not headless:
 		_make_stop_node(si)
 	_update_acceptance(si)
+	_auto_join(si)
 	return si
 
 func _rail_at(t: Vector2i) -> bool:
@@ -2321,6 +2417,53 @@ func build_signals(path: Array, ty: int, every := 4) -> int:
 		if world.signals.has(path[i]) and path.size() > 1: continue
 		if build_signal(path[i], ty, fwd, path.size() > 1): n += 1
 	return n
+
+## Signals along the track like Ctrl+drag in OpenTTD: from tile a follow the rails towards b
+## (to_end: up to the next junction, station or end of track) and put a signal on every "every"-th tile.
+func build_signals_along(a: Vector2i, b: Vector2i, ty: int, every := 4, to_end := false) -> int:
+	if not world.inside(a.x, a.y) or world.rail[world.idx(a.x, a.y)] == 0: return 0
+	# first step: the neighbour of a that lies closest to b
+	var m: int = world.rail[world.idx(a.x, a.y)]
+	var k0 := -1; var bd := 1e9
+	for k in 8:
+		if m & World.BITS8[k]:
+			var d := (Vector2(a + World.DIRS8[k]) - Vector2(b)).length()
+			if d < bd: bd = d; k0 = k
+	if k0 < 0: return 0
+	var path: Array = [a]
+	var cur: Vector2i = a; var k := k0
+	var best := (Vector2(a) - Vector2(b)).length()
+	for step in 3000:
+		var n: Vector2i = cur + World.DIRS8[k]
+		if not world.inside(n.x, n.y): break
+		var ni := world.idx(n.x, n.y)
+		var nm: int = world.rail[ni]
+		var back: int = World.BITS8[World.OPP8[k]]
+		if nm & back == 0 or world.stop[ni] >= 0 or path.has(n): break
+		var outs: Array = []
+		for q in 8:
+			if nm & World.BITS8[q] and World.BITS8[q] != back: outs.append(q)
+		if outs.size() != 1: break                      # junction or end of track
+		path.append(n)
+		var dn := (Vector2(n) - Vector2(b)).length()
+		if not to_end:
+			if n == b: break
+			if dn > best + 1.5: 
+				path.pop_back(); break
+			best = minf(best, dn)
+		cur = n; k = outs[0]
+	var built := 0
+	var since := every
+	for i in path.size():
+		var t: Vector2i = path[i]
+		since += 1
+		if since < every or world.signals.has(t) or world.straight_axis(t).is_empty(): continue
+		var fwd := -1
+		if i + 1 < path.size(): fwd = World.DIRS8.find(path[i + 1] - t)
+		elif i > 0: fwd = World.DIRS8.find(t - path[i - 1])
+		if build_signal(t, ty, fwd, true):
+			built += 1; since = 0
+	return built
 
 func remove_signal(t: Vector2i) -> bool:
 	if not world.signals.has(t): return false
@@ -2642,7 +2785,8 @@ func _new_day() -> void:
 			continue
 		TownHall.station_day(self, s)
 		if s.served_days < 60:
-			s.waiting = mini(s.waiting + int(round(s.catchment * 0.03 * TownHall.supply_factor(s))), 600)
+			if not s.has("group") or int(s.group) == si or not stops[int(s.group)].alive:
+				s.waiting = mini(s.waiting + int(round(s.catchment * 0.03 * TownHall.supply_factor(s))), 600)
 		if float(s.get("rating", 50.0)) < 40.0 and s.waiting > 20:
 			s.waiting = int(s.waiting * 0.97)
 		s.served_days += 1

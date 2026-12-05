@@ -1,0 +1,484 @@
+{
+ "auto_1930": {
+  "h_per_len": 0.4348717948717949,
+  "roof": 0.7193396226415094,
+  "w_per_len": 0.41693121693121693,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9292452830188679,
+  "rear": true,
+  "rear_w_per_h": 0.9002375296912114
+ },
+ "auto_1965": {
+  "h_per_len": 0.3991683991683992,
+  "roof": 0.6875,
+  "w_per_len": 0.42171189979123175,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 1.0418848167539267,
+  "rear": true,
+  "rear_w_per_h": 1.0076530612244898
+ },
+ "auto_1995": {
+  "h_per_len": 0.37628865979381443,
+  "roof": 0.673972602739726,
+  "w_per_len": 0.47539267015706804,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 1.2191780821917808,
+  "rear": true,
+  "rear_w_per_h": 1.1319261213720317
+ },
+ "auto_2020": {
+  "h_per_len": 0.40672782874617736,
+  "roof": 0.6992481203007519,
+  "w_per_len": 0.49949238578680205,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 1.1505102040816326,
+  "rear": true,
+  "rear_w_per_h": 1.0769230769230769
+ },
+ "auto_2045": {
+  "h_per_len": 0.42551020408163265,
+  "roof": 0.8369304556354916,
+  "w_per_len": 0.43737166324435317,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 1.026634382566586,
+  "rear": true,
+  "rear_w_per_h": 1.0234192037470726
+ },
+ "bus_1900_omnibus": {
+  "h_per_len": 0.35784313725490197,
+  "roof": 0.8688845401174168,
+  "w_per_len": 0.2857142857142857,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7134502923976608,
+  "rear": true,
+  "rear_w_per_h": 0.7046783625730995
+ },
+ "bus_1930": {
+  "h_per_len": 0.3238482384823848,
+  "roof": 0.9686192468619247,
+  "w_per_len": 0.3008423586040915,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.84,
+  "rear": true,
+  "rear_w_per_h": 0.8184615384615385
+ },
+ "bus_1975": {
+  "h_per_len": 0.3055742108797851,
+  "roof": 0.9802197802197802,
+  "w_per_len": 0.27293844367015097,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9793103448275862,
+  "rear": true,
+  "rear_w_per_h": 0.8896551724137931
+ },
+ "bus_2025_elektro": {
+  "h_per_len": 0.2823529411764706,
+  "roof": 0.9411764705882353,
+  "w_per_len": 0.2989449003516999,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9463087248322147,
+  "rear": true,
+  "rear_w_per_h": 0.8691275167785235
+ },
+ "bus_dalkovy": {
+  "h_per_len": 0.2956104252400549,
+  "roof": 0.9559164733178654,
+  "w_per_len": 0.2923433874709977,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9148264984227129,
+  "rear": true,
+  "rear_w_per_h": 0.8295819935691319
+ },
+ "bus_kloubovy": {
+  "h_per_len": 0.17489986648865152,
+  "roof": 0.9541984732824428,
+  "w_per_len": 0.22272727272727272,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.973384030418251,
+  "rear": true,
+  "rear_w_per_h": 0.8821292775665399
+ },
+ "bus_patrovy": {
+  "h_per_len": 0.29905277401894453,
+  "roof": 0.9615384615384616,
+  "w_per_len": 0.30921820303383896,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.8034682080924855,
+  "rear": true,
+  "rear_w_per_h": 0.7427745664739884
+ },
+ "dodavka": {
+  "h_per_len": 0.4026079869600652,
+  "roof": 0.9979757085020243,
+  "w_per_len": 0.4099616858237548,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9852507374631269,
+  "rear": true,
+  "rear_w_per_h": 0.878698224852071
+ },
+ "jednotka_2030": {
+  "h_per_len": 0.17453798767967146,
+  "roof": 0.8901960784313725,
+  "w_per_len": 0.15560165975103735,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.6125827814569537,
+  "rear": true,
+  "rear_w_per_h": 0.6125827814569537
+ },
+ "let_a320": {
+  "h_per_len": 0.336676217765043,
+  "roof": 0.5361702127659574,
+  "w_per_len": 0.9268585131894485,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 2.424107142857143
+ },
+ "let_a380": {
+  "h_per_len": 0.3521739130434783,
+  "roof": 0.51440329218107,
+  "w_per_len": 0.9215219976218787,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 2.541850220264317
+ },
+ "let_b787": {
+  "h_per_len": 0.30484330484330485,
+  "roof": 0.5046728971962617,
+  "w_per_len": 0.9536019536019537,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 2.8
+ },
+ "let_concorde": {
+  "h_per_len": 0.2287390029325513,
+  "roof": 0.6217948717948718,
+  "w_per_len": 0.6038543897216274,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 2.4421487603305785
+ },
+ "let_dc3": {
+  "h_per_len": 0.3564213564213564,
+  "roof": 0.728744939271255,
+  "w_per_len": 1.2306477093206951,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 3.765957446808511
+ },
+ "let_l410": {
+  "h_per_len": 0.40942562592047127,
+  "roof": 0.5575539568345323,
+  "w_per_len": 1.1310043668122272,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 2.840816326530612
+ },
+ "let_tu134": {
+  "h_per_len": 0.31101190476190477,
+  "roof": 0.5645933014354068,
+  "w_per_len": 0.8716707021791767,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 2.6050420168067228
+ },
+ "lod_clun": {
+  "h_per_len": 0.16711590296495957,
+  "roof": 0.6451612903225806,
+  "w_per_len": 0.22509225092250923,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9603658536585366
+ },
+ "lod_katamaran": {
+  "h_per_len": 0.2701968771215207,
+  "roof": 0.5954773869346734,
+  "w_per_len": 0.2659870250231696,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.9502762430939227
+ },
+ "lod_nakladni": {
+  "h_per_len": 0.28091397849462363,
+  "roof": 0.416267942583732,
+  "w_per_len": 0.22404371584699453,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7814070351758794
+ },
+ "lod_osobni": {
+  "h_per_len": 0.22348993288590605,
+  "roof": 0.7537537537537538,
+  "w_per_len": 0.20018281535648993,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.8648648648648649
+ },
+ "lod_parnik": {
+  "h_per_len": 0.31228551818805766,
+  "roof": 0.4461538461538461,
+  "w_per_len": 0.3131868131868132,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7576470588235295
+ },
+ "loko_diesel_1965": {
+  "h_per_len": 0.25216234198270127,
+  "roof": 0.9630606860158312,
+  "w_per_len": 0.23255813953488372,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7078313253012049,
+  "rear": true,
+  "rear_w_per_h": 0.7099697885196374
+ },
+ "loko_diesel_1980": {
+  "h_per_len": 0.26273458445040215,
+  "roof": 0.9107142857142857,
+  "w_per_len": 0.2249173098125689,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.6955223880597015,
+  "rear": true,
+  "rear_w_per_h": 0.7014925373134329
+ },
+ "loko_el_1970": {
+  "h_per_len": 0.2817089452603471,
+  "roof": 0.8127962085308057,
+  "w_per_len": 0.24306326304106549,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.5853018372703412,
+  "rear": true,
+  "rear_w_per_h": 0.5842105263157895
+ },
+ "loko_el_2015": {
+  "h_per_len": 0.21597222222222223,
+  "roof": 0.9228295819935691,
+  "w_per_len": 0.19172113289760348,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.640625,
+  "rear": true,
+  "rear_w_per_h": 0.6476190476190476
+ },
+ "loko_parni": {
+  "h_per_len": 0.2611036339165545,
+  "roof": 0.7835051546391752,
+  "w_per_len": 0.23585912486659552,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.632183908045977,
+  "rear": true,
+  "rear_w_per_h": 0.6981132075471698
+ },
+ "metro_vuz": {
+  "h_per_len": 0.20745762711864407,
+  "roof": 0.9738562091503268,
+  "w_per_len": 0.171225937183384,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.6666666666666666,
+  "rear": true,
+  "rear_w_per_h": 0.6884057971014492
+ },
+ "nakl_10t": {
+  "h_per_len": 0.36799410029498525,
+  "roof": 1.0,
+  "w_per_len": 0.38729763387297633,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.8732782369146006,
+  "rear": true,
+  "rear_w_per_h": 0.7292817679558011
+ },
+ "nakl_1900_povoz": {
+  "h_per_len": 0.3141891891891892,
+  "roof": 0.7870967741935484,
+  "w_per_len": 0.3074245939675174,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7652173913043478,
+  "rear": true,
+  "rear_w_per_h": 0.8157894736842105
+ },
+ "nakl_1935": {
+  "h_per_len": 0.3963963963963964,
+  "roof": 0.9863636363636363,
+  "w_per_len": 0.3270321361058601,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7534246575342466,
+  "rear": true,
+  "rear_w_per_h": 0.8083538083538083
+ },
+ "tahac_naves": {
+  "h_per_len": 0.25795531482735273,
+  "roof": 0.989501312335958,
+  "w_per_len": 0.2573932092004381,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.8011869436201781,
+  "rear": true,
+  "rear_w_per_h": 0.6568047337278107
+ },
+ "tram_1900_konka": {
+  "h_per_len": 0.32894736842105265,
+  "roof": 0.8547368421052631,
+  "w_per_len": 0.2962962962962963,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.6158038147138964,
+  "rear": true,
+  "rear_w_per_h": 0.6455331412103746
+ },
+ "tram_1910": {
+  "h_per_len": 0.43609671848013815,
+  "roof": 0.8613861386138614,
+  "w_per_len": 0.27920560747663553,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.5522388059701493,
+  "rear": true,
+  "rear_w_per_h": 0.5586034912718204
+ },
+ "tram_2015": {
+  "h_per_len": 0.12770970782280866,
+  "roof": 0.8081180811808117,
+  "w_per_len": 0.0852378011117974,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.6286919831223629,
+  "rear": true,
+  "rear_w_per_h": 0.6329113924050633
+ },
+ "tram_t3": {
+  "h_per_len": 0.29589778076664425,
+  "roof": 0.7977272727272727,
+  "w_per_len": 0.2411194833153929,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7037037037037037,
+  "rear": true,
+  "rear_w_per_h": 0.5372750642673522
+ },
+ "vrt_h145": {
+  "h_per_len": 0.37636080870917576,
+  "roof": 0.628099173553719,
+  "w_per_len": 0.7094211123723042,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 1.4497991967871486
+ },
+ "vrt_mi8": {
+  "h_per_len": 0.3472429210134128,
+  "roof": 0.5536480686695279,
+  "w_per_len": 0.8690058479532163,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.8772727272727273
+ },
+ "vuz_chladici": {
+  "h_per_len": 0.3063002680965147,
+  "roof": 0.9540481400437637,
+  "w_per_len": 0.2286902286902287,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.6571428571428571,
+  "rear": true,
+  "rear_w_per_h": 0.6592356687898089
+ },
+ "vuz_cisterna": {
+  "h_per_len": 0.31266846361185985,
+  "roof": 0.853448275862069,
+  "w_per_len": 0.2508551881413911,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.650887573964497,
+  "rear": true,
+  "rear_w_per_h": 0.650887573964497
+ },
+ "vuz_dobytek": {
+  "h_per_len": 0.33497884344146683,
+  "roof": 0.9957894736842106,
+  "w_per_len": 0.293491124260355,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7664670658682635,
+  "rear": true,
+  "rear_w_per_h": 0.7611940298507462
+ },
+ "vuz_klanicovy": {
+  "h_per_len": 0.286774628879892,
+  "roof": 0.9294117647058824,
+  "w_per_len": 0.28618421052631576,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7450331125827815,
+  "rear": true,
+  "rear_w_per_h": 0.7615894039735099
+ },
+ "vuz_kryty": {
+  "h_per_len": 0.3711495116453794,
+  "roof": 0.9939271255060729,
+  "w_per_len": 0.3041871921182266,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7379518072289156,
+  "rear": true,
+  "rear_w_per_h": 0.7349397590361446
+ },
+ "vuz_obili": {
+  "h_per_len": 0.3029689608636977,
+  "roof": 0.955456570155902,
+  "w_per_len": 0.2684268426842684,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7015873015873015,
+  "rear": true,
+  "rear_w_per_h": 0.7015873015873015
+ },
+ "vuz_osobni": {
+  "h_per_len": 0.20578345662407532,
+  "roof": 0.9738562091503268,
+  "w_per_len": 0.16512820512820514,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.6630434782608695,
+  "rear": true,
+  "rear_w_per_h": 0.6630434782608695
+ },
+ "vuz_postovni": {
+  "h_per_len": 0.20578345662407532,
+  "roof": 0.9771241830065359,
+  "w_per_len": 0.16274309109518936,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.6642335766423357,
+  "rear": true,
+  "rear_w_per_h": 0.6678832116788321
+ },
+ "vuz_vysypny_uhli": {
+  "h_per_len": 0.300944669365722,
+  "roof": 0.9372197309417041,
+  "w_per_len": 0.2711306256860593,
+  "top": true,
+  "front": true,
+  "front_w_per_h": 0.7763157894736842,
+  "rear": true,
+  "rear_w_per_h": 0.7637540453074434
+ }
+}

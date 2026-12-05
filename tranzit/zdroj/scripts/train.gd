@@ -480,8 +480,24 @@ func advance(dt: float) -> void:
 		_occupy(_car_tiles())
 		_arrive()
 
+var car_state: PackedInt32Array = PackedInt32Array()
+
+## Open wagons show their load: empty, part loaded, full.
+func _update_wagon_looks() -> void:
+	if car_state.size() != wagons.size():
+		car_state.resize(wagons.size()); car_state.fill(2)
+	if wagon.cargo[0] == "pass" or wagon.cargo[0] == "mail": return
+	for i in wagons.size():
+		var w: Dictionary = wagons[i]
+		var frac: float = 0.0 if w.load.is_empty() else float(w.load[1]) / maxf(float(wagon.cap), 1.0)
+		var st := 0 if frac < 0.05 else (1 if frac < 0.7 else 2)
+		if st != car_state[i] and n_locos + i < cars.size():
+			car_state[i] = st
+			cars[n_locos + i].mesh = Vehicles.mesh(Vehicles.load_variant(wagon.mesh, frac), colour)
+
 func _place_cars() -> void:
 	if cars.is_empty(): return
+	_update_wagon_looks()
 	var d := 0.0
 	for i in cars.size():
 		var L: float = float(loco.len) if i < n_locos else float(wagon.len)
@@ -506,6 +522,7 @@ func _arrive() -> void:
 		dwell = 2.0
 		return
 	var l := line()
+	if not l.stops.is_empty(): game.gather_station(l.stops[target % l.stops.size()])
 	if l.stops.is_empty(): return
 	var k: int = target % l.stops.size()
 	var si: int = l.stops[k]

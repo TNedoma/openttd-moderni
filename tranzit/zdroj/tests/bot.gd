@@ -358,6 +358,11 @@ func _test_blueprint(g: Game) -> void:
 	check(rails == 10 and roads == 7 and sigs == 1, "blueprint pasted rotated: %d rail tiles, %d road tiles, %d signal" % [rails, roads, sigs])
 	var back := Blueprint.rotated(Blueprint.rotated(Blueprint.rotated(rot)))
 	check(back.w == bp.w and back.runs.size() == bp.runs.size(), "four quarter turns give the same blueprint")
+	check(Blueprint.save(bp, "test sekce") and "test sekce" in Blueprint.saved(), "section saved for later")
+	var ld := Blueprint.load_saved("test sekce")
+	check(ld.runs.size() == bp.runs.size() and ld.signals.size() == 1 and ld.runs[0][1] == bp.runs[0][1] and Blueprint.cost(g, ld) == Blueprint.cost(g, bp), "saved section loads the same")
+	Blueprint.delete_saved("test sekce")
+	check(not ("test sekce" in Blueprint.saved()), "saved section deleted")
 
 func _test_heightmap() -> void:
 	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
@@ -977,7 +982,7 @@ func run(main) -> void:
 		Windows.vehicles(main); Windows.vehicles(main, "train", "age")
 		for v in Fleet.all(g).slice(0, 40): Windows.vehicle(main, v)
 		for gr in Windows.GRAPHS: Windows.graphs(main, gr[0])
-		Windows.news(main); Windows.cheats(main); Windows.league(main); Windows.goals(main)
+		Windows.news(main); Windows.cheats(main); Windows.league(main); Windows.goals(main); Windows.blueprints(main)
 		main._towns_window(); main._industry_window(); main._subsidy_window()
 		for q in [g.towns[0].center, Vector2i(2, 2), g.stops[0].tile, Vector2i(World.NX / 2, World.NZ / 2)]: main._show_info(q)
 		main._close_win()

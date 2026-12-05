@@ -34,6 +34,17 @@ static func sheet_meta(sheet: String) -> Dictionary:
 			if parsed is Dictionary: _meta = parsed
 	return _meta.get(sheet, {})
 
+## Freight vehicles look different empty, part loaded and full when the sheet has such variants
+## (name_prazdny, name_pul). Returns the mesh name to use for a load fraction 0..1.
+static func load_variant(name: String, frac: float) -> String:
+	if not name.contains("@") or frac >= 0.7: return name
+	var sheet := name.get_slice("@", 1)
+	var want: String = sheet + ("_prazdny" if frac < 0.05 else "_pul")
+	if not sheet_meta(want).is_empty(): return name.get_slice("@", 0) + "@" + want
+	# no half-loaded picture: show it empty until it is at least a third full
+	if frac >= 0.05 and frac < 0.35 and not sheet_meta(sheet + "_prazdny").is_empty(): return name.get_slice("@", 0) + "@" + sheet + "_prazdny"
+	return name
+
 static func _sheet_mat(path: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(path)

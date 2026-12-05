@@ -24,10 +24,15 @@ const WIN_LEAGUE := -9
 const WIN_MAP := -10
 const WIN_GOALS := -11
 const WIN_STARTSC := -12
+const WIN_BP := -13
 var sig_type := 1
 var help_panel: PanelContainer
 var minimap: Minimap
 var blueprint: Dictionary = {}
+var line_bar: PanelContainer
+var line_bar_label: Label
+var pending_model: Dictionary = {}     # vehicle chosen in a depot, bought when the new line is finished
+var sig_gap := 4
 
 var game: Game
 var rig: CameraRig
@@ -67,7 +72,7 @@ func _ready() -> void:
 	Settings.apply(get_viewport(), env, sun)
 	if DisplayServer.get_name() != "headless":
 		add_child(Sound.new())
-	var auto := "--test" in args or "--gallery" in args or "--shot" in args
+	var auto := "--test" in args or "--uiflow" in args or "--gallery" in args or "--shot" in args
 	if auto:
 		var seed_value := 7
 		for a in args:
@@ -78,6 +83,7 @@ func _ready() -> void:
 			if a.begins_with("--map="): gp["map"] = a.substr(6)
 			if a.begins_with("--climate="): gp["climate"] = int(a.substr(10))
 			if a.begins_with("--rivals="): gp["rivals"] = int(a.substr(9))
+			if a.begins_with("--year="): gp["year"] = int(a.substr(7))
 		_start_game(gp)
 	elif not pending_start.is_empty():
 		var ps := pending_start
@@ -179,6 +185,11 @@ func _start_game(p: Dictionary) -> void:
 	if Sound.inst != null: Sound.inst.game = game
 	_update_top()
 	set_tool(Tool.INFO)
+	if "--uiflow" in args:
+		var fb := preload("res://tests/uiflow.gd").new()
+		add_child(fb)
+		fb.run(self)
+		return
 	if "--test" in args:
 		var bot := preload("res://tests/bot.gd").new()
 		add_child(bot)
@@ -357,7 +368,7 @@ var CATS := [
 	["select", "select", "Výběr a informace (Esc)", []],
 	["road", "road", "Silniční doprava (Shift+F8)", [[Tool.ROAD, "road", "Silnice, 90 km/h, ve městě 50 – táhni myší, i šikmo (3)", "", 0], [Tool.ROAD, "road_dirt", "Prašná cesta, levná, 30 km/h", "", 1], [Tool.ROAD, "road_fast", "Rychlostní silnice, 130 km/h i ve městě (od roku 1955)", "", 2], [Tool.CONVROAD, "convert", "Přestavět silnici na naposledy zvolený typ (C)", ""], [Tool.ONEWAY, "oneway", "Jednosměrka (8) – táhni po silnici ve směru jízdy, klikem otáčíš", ""], [Tool.STOP, "bus_stop", "Autobusová zastávka průjezdná (6)", "", "bus"], [Tool.STOP, "bay", "Autobusová zastávka zálivová – na volné políčko vedle silnice", "", "bus_bay"], [Tool.STOP, "truck_stop", "Nákladní rampa průjezdná (7)", "", "truck"], [Tool.STOP, "bay", "Nákladní rampa zálivová – na volné políčko vedle silnice", "", "truck_bay"], [Tool.DEPOT, "depot", "Depo (5)", ""], [Tool.BRIDGE, "bridge", "Silniční most (B) – táhni přes údolí, řeku nebo cestu", ""], [Tool.TUNNEL, "tunnel", "Silniční tunel (T) – táhni skrz kopec", ""], [Tool.LINE, "bus", "Nová autobusová linka", "bus"], [Tool.LINE, "truck", "Nová nákladní linka", "truck"]]],
 	["rail", "train", "Železnice (Shift+F7)", [[Tool.RAIL, "rail", "Koleje – táhni myší, i šikmo (A)", "", "plain"], [Tool.RAIL, "rail_el", "Elektrizované koleje (pro elektrické lokomotivy)", "", "el"], [Tool.ELECTRIFY, "convert", "Elektrizovat trať tažením (C), s Ctrl trolej odstranit", ""], [Tool.WAYPOINT, "waypoint", "Průjezdný bod (8) – vlak jím projede bez zastavení, určuje trasu", ""], [Tool.STATION, "stop", "Nádraží i s kolejí – táhni v řadě (9)", ""], [Tool.RDEPOT, "depot", "Vlakové depo – klikni na kolej (doplňování paliva) (7)", ""], [Tool.SIGNAL, "signal_block", "Blokové návěstidlo (S)", "", 0], [Tool.SIGNAL, "signal_path", "Cestové návěstidlo", "", 1], [Tool.SIGNAL, "signal_oneway", "Jednosměrné cestové návěstidlo", "", 2], [HELP, "help", "Co znamenají jednotlivá návěstidla", ""], [Tool.BRIDGE, "bridge", "Železniční most (B) – táhni přes údolí, řeku nebo cestu", ""], [Tool.TUNNEL, "tunnel", "Železniční tunel (T) – táhni skrz kopec", ""], [Tool.LINE, "train", "Nová vlaková linka – klikej na nádraží", "train"]]],
-	["land", "terrain", "Úpravy krajiny (L)", [[Tool.LOWER, "lower", "Snížit terén (Q) – klikni na roh nebo táhni plochu", ""], [Tool.RAISE, "raise", "Zvýšit terén (W) – klikni na roh nebo táhni plochu", ""], [Tool.LEVEL, "level", "Srovnat terén (E) – táhni plochu, výška podle prvního rohu", ""], [Tool.BULLDOZE, "bulldoze", "Dynamit (D) – klikni nebo táhni plochu", ""], [Tool.BUYLAND, "buyland", "Koupit pozemek (U) – město tu nebude stavět", ""], [Tool.TREES, "trees", "Sázet stromy (I) – klikni nebo táhni plochu", ""], [Tool.SIGN, "sign", "Cedule s textem (O)", ""], [Tool.OBJECT, "transmitter", "Vysílač (P)", "", "vysilac"], [Tool.OBJECT, "lighthouse", "Maják", "", "majak"], [Tool.OBJECT, "hq", "Sídlo firmy", "", "sidlo"], [Tool.COPY, "convert", "Kopírovat stavby (Ctrl+C) – táhni plochu se silnicemi, kolejemi a návěstidly", ""], [Tool.PASTE, "level", "Vložit zkopírované stavby (Ctrl+V) – R otáčí, klik postaví", ""]]],
+	["land", "terrain", "Úpravy krajiny (L)", [[Tool.LOWER, "lower", "Snížit terén (Q) – klikni na roh nebo táhni plochu", ""], [Tool.RAISE, "raise", "Zvýšit terén (W) – klikni na roh nebo táhni plochu", ""], [Tool.LEVEL, "level", "Srovnat terén (E) – táhni plochu, výška podle prvního rohu", ""], [Tool.BULLDOZE, "bulldoze", "Dynamit (D) – klikni nebo táhni plochu", ""], [Tool.BUYLAND, "buyland", "Koupit pozemek (U) – město tu nebude stavět", ""], [Tool.TREES, "trees", "Sázet stromy (I) – klikni nebo táhni plochu", ""], [Tool.SIGN, "sign", "Cedule s textem (O)", ""], [Tool.OBJECT, "transmitter", "Vysílač (P)", "", "vysilac"], [Tool.OBJECT, "lighthouse", "Maják", "", "majak"], [Tool.OBJECT, "hq", "Sídlo firmy", "", "sidlo"], [Tool.COPY, "convert", "Kopírovat stavby (Ctrl+C) – táhni plochu se silnicemi, kolejemi a návěstidly", ""], [Tool.PASTE, "level", "Vložit zkopírované stavby (Ctrl+V) – R otáčí, klik postaví", ""], [WIN_BP, "lines", "Uložené sekce (Ctrl+B) – uložit zkopírovanou sekci a vkládat ji opakovaně", ""]]],
 	["tram", "tram", "Tramvaje", [[Tool.TRAM, "tram_track", "Tramvajová trať – po silnici i mimo ni, táhni myší", ""], [Tool.STOP, "stop", "Tramvajová zastávka na rovné trati", "", "tram"], [Tool.DEPOT, "depot", "Depo vedle tramvajové trati", ""], [Tool.LINE, "tram", "Nová tramvajová linka", "tram"]]],
 	["metro", "metro", "Metro – podzemní dráha (od roku 1900)", [[Tool.METRO, "tunnel", "Tunel metra – táhni myší, vede pod čímkoli, i šikmo. Velmi drahý.", ""], [Tool.STOP, "stop", "Stanice metra – na rovný úsek tunelu nebo na jeho konec", "", "metro"], [Tool.LINE, "metro", "Nová linka metra – klikej na stanice", "metro"], [Tool.BULLDOZE, "bulldoze", "Zrušit tunel nebo stanici metra – klikni", ""]]],
 	["ship", "ship", "Vodní doprava (Shift+F9)", [[Tool.CANAL, "canal", "Kanál (1) – táhni, na svahu vznikne plavební komora", ""], [Tool.RIVER, "river", "Řeka (7) – táhni", ""], [Tool.DOCK, "dock", "Přístav (5) – na břeh u vody", ""], [Tool.SDEPOT, "ship_depot", "Lodní depo (4) – na vodu", ""], [Tool.BUOY, "buoy", "Bóje (6) – loď kolem ní propluje, určuje trasu", ""], [Tool.BRIDGE, "aqueduct", "Akvadukt (8) – most pro kanál, táhni mezi dvěma kanály", ""], [Tool.LINE, "ship", "Nová lodní linka – klikej na přístavy a bóje", "ship"]]],
@@ -468,6 +479,18 @@ func _build_ui() -> void:
 		cb.toggled.connect(func(on): _set_view(key, on))
 		vv.add_child(cb); view_checks[key] = cb
 	root.add_child(view_panel)
+	line_bar = PanelContainer.new(); line_bar.add_theme_stylebox_override("panel", _panel_style(0.95))
+	line_bar.anchor_left = 0.5; line_bar.anchor_right = 0.5; line_bar.anchor_top = 1.0; line_bar.anchor_bottom = 1.0
+	line_bar.offset_left = -330; line_bar.offset_right = 330; line_bar.offset_top = -120; line_bar.offset_bottom = -64
+	line_bar.visible = false
+	var lbh := HBoxContainer.new(); line_bar.add_child(lbh)
+	line_bar_label = Label.new(); line_bar_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; line_bar_label.add_theme_font_size_override("font_size", 16)
+	lbh.add_child(line_bar_label)
+	var lbf := Button.new(); lbf.text = "Dokončit linku (Enter)"; lbf.focus_mode = Control.FOCUS_NONE; lbf.pressed.connect(_finish_line); lbh.add_child(lbf)
+	var lbc := Button.new(); lbc.text = "Zrušit"; lbc.focus_mode = Control.FOCUS_NONE
+	lbc.pressed.connect(func(): pending_model = {}; set_tool(Tool.INFO))
+	lbh.add_child(lbc)
+	root.add_child(line_bar)
 	minimap = Minimap.new(game, rig, _panel_style(0.92))
 	minimap.anchor_left = 1.0; minimap.anchor_right = 1.0; minimap.anchor_top = 1.0; minimap.anchor_bottom = 1.0
 	minimap.grow_horizontal = Control.GROW_DIRECTION_BEGIN; minimap.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -539,6 +562,7 @@ func _show_sub(cid: String) -> void:
 					if tv == WIN_LEAGUE: Windows.league(self); return
 					if tv == WIN_MAP: _toggle_minimap(); return
 					if tv == WIN_GOALS: Windows.goals(self); return
+					if tv == WIN_BP: Windows.blueprints(self); return
 					if tv == WIN_STARTSC:
 						if game.editor: game.start_scenario()
 						else: toast("Editor scénáře zapneš při zakládání nové hry.")
@@ -628,6 +652,8 @@ func toast(t: String) -> void:
 
 func set_tool(t: int) -> void:
 	tool = t
+	if t != Tool.LINE: pending_model = {}
+	call_deferred("_update_line_bar")
 	if cur_cat == "rail" or cur_cat == "road": link_way = cur_cat
 	elif cur_cat == "ship": link_way = "water"
 	drag_start = Vector2i(-1, -1)
@@ -659,7 +685,7 @@ func set_tool(t: int) -> void:
 		Tool.RAISE: "Zvýšit terén o 1 m: klikni na roh políčka nebo táhni plochu (%s za roh)." % Game.fmt_money(int(Game.TERRA_COST * game.cost_index())),
 		Tool.LOWER: "Snížit terén o 1 m: klikni na roh políčka nebo táhni plochu (%s za roh). Pod hladinou vznikne voda." % Game.fmt_money(int(Game.TERRA_COST * game.cost_index())),
 		Tool.COPY: "Kopírovat: táhni plochu. Zkopírují se silnice, koleje, tramvajové tratě a návěstidla. Pak je vlož jinde.",
-		Tool.PASTE: "Vložit: R otočí o čtvrt kruhu, klik postaví. Platíš běžnou cenu staveb.",
+		Tool.PASTE: "Vložit: R otočí o čtvrt kruhu, klik postaví, vkládat můžeš opakovaně. Ctrl+B = uložené sekce.",
 		Tool.LEVEL: "Srovnat terén: táhni plochu, srovná se na výšku rohu, kde začneš.",
 		Tool.TREES: "Sázet stromy: klikni nebo táhni plochu (%s za políčko). Opakovaně = hustší les." % Game.fmt_money(int(Game.TREE_COST * game.cost_index())),
 		Tool.BUYLAND: "Koupit pozemek (%s): město na něm nebude stavět. Prodáš ho bouráním." % Game.fmt_money(int(Game.LAND_COST * game.cost_index())),
@@ -667,7 +693,7 @@ func set_tool(t: int) -> void:
 		Tool.OBJECT: "%s: klikni na volné rovné políčko (%s)." % [Game.OBJECTS[obj_kind].name, Game.fmt_money(int(Game.OBJECTS[obj_kind].price * game.cost_index()))],
 		Tool.BRIDGE: "Most: táhni od jednoho konce ke druhému, rovně (sever–jih nebo východ–západ). Pak vybereš typ mostu.",
 		Tool.TUNNEL: "Tunel: táhni od jednoho portálu k druhému skrz kopec (%s za políčko). Nad tunelem musí být aspoň 4 m země." % Game.fmt_money(int(World.TUNNEL_PRICE * game.cost_index())),
-		Tool.SIGNAL: "%s: klikni na rovnou kolej, nebo táhni po trati (každé 4. políčko, %s za kus). Další klik mění směr. Nápověda: ikona ?" % [Game.SIGNAL_NAMES[sig_type], Game.fmt_money(int(Game.SIGNAL_COST * game.cost_index()))],
+		Tool.SIGNAL: "%s: klikni na kolej, nebo táhni po trati – návěstidla jdou za kolejí i do oblouku (každé %d. políčko, mezeru mění klávesy , a .). S Ctrl až k nejbližší výhybce nebo konci trati. %s za kus." % [Game.SIGNAL_NAMES[sig_type], sig_gap, Game.fmt_money(int(Game.SIGNAL_COST * game.cost_index()))],
 	}
 	lbl_hint.text = hints[t]
 	_update_grid()
@@ -878,7 +904,7 @@ func _unhandled_input(e: InputEvent) -> void:
 					blueprint = Blueprint.copy(game, drag_start, t)
 					if Blueprint.is_empty(blueprint): toast("V té ploše není nic ke zkopírování.")
 					else:
-						toast("Zkopírováno: %d úseků, %d návěstidel. Klikni, kam je vložit. R otáčí." % [blueprint.runs.size(), blueprint.signals.size()])
+						toast("Zkopírováno: %d úseků, %d návěstidel. Klikni, kam je vložit. R otáčí. Ctrl+B sekci uloží." % [blueprint.runs.size(), blueprint.signals.size()])
 						drag_start = Vector2i(-1, -1); set_tool(Tool.PASTE); return
 				elif tool == Tool.LEVEL:
 					var c0 := game.level_land(drag_start, t)
@@ -893,7 +919,7 @@ func _unhandled_input(e: InputEvent) -> void:
 					if t == drag_start:
 						game.build_signal(t, sig_type)
 					else:
-						var n := game.build_signals(game.world.plan_road(drag_start, t), sig_type)
+						var n := game.build_signals_along(drag_start, t, sig_type, sig_gap, Input.is_key_pressed(KEY_CTRL))
 						toast("Postaveno návěstidel: %d." % n)
 				elif tool == Tool.ROAD:
 					game.build_road(drag_start, t, road_kind)
@@ -923,6 +949,7 @@ func _key(e: InputEventKey) -> void:
 				if e.alt_pressed: Windows.cheats(self)
 				else: set_tool(Tool.COPY)
 			KEY_V: set_tool(Tool.PASTE)
+			KEY_B: Windows.blueprints(self)
 		return
 	if e.shift_pressed:
 		match k:
@@ -976,6 +1003,9 @@ func _key(e: InputEventKey) -> void:
 		KEY_MINUS, KEY_KP_SUBTRACT: rig.zoom(1.25)
 		KEY_ENTER, KEY_KP_ENTER: _finish_line()
 		_:
+			if tool == Tool.SIGNAL and (k == KEY_COMMA or k == KEY_PERIOD):
+				sig_gap = clampi(sig_gap + (1 if k == KEY_PERIOD else -1), 2, 20); set_tool(Tool.SIGNAL)
+				toast("Návěstidla každé %d. políčko." % sig_gap); return
 			if cur_cat == "rail":
 				match k:
 					KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: set_tool(Tool.RAIL)
@@ -1186,6 +1216,7 @@ func _screenshot() -> void:
 	toast("Snímek uložen: %s" % ProjectSettings.globalize_path(fn))
 
 func _click(t: Vector2i) -> void:
+	game.join_far = Input.is_key_pressed(KEY_CTRL)
 	if not game.world.inside(t.x, t.y):
 		return
 	match tool:
@@ -1233,19 +1264,46 @@ func _click(t: Vector2i) -> void:
 			var si: int = game.world.mstop.get(t, -1) if line_kind == "metro" else game.world.stop[game.world.idx(t.x, t.y)]
 			if si < 0:
 				toast("Klikni na zastávku.")
+			elif not line_draft.is_empty() and line_draft[line_draft.size() - 1] == si and line_draft.size() >= 2:
+				_finish_line(); return
 			elif line_draft.is_empty() or line_draft[line_draft.size() - 1] != si:
 				line_draft.append(si)
-				toast("Linka: %d zastávek. Další zastávka, nebo Enter pro dokončení." % line_draft.size())
+				toast("Linka: %d zastávek. Klikni na další, nebo linku dokonči (Enter, tlačítko dole, nebo znovu klik na poslední zastávku)." % line_draft.size())
+			_update_line_bar()
 		Tool.INFO:
 			_show_info(t)
 	_update_top()
 
+func _update_line_bar() -> void:
+	if line_bar == null: return
+	line_bar.visible = tool == Tool.LINE
+	if not line_bar.visible: return
+	var names: Array = []
+	for si in line_draft: names.append(str(game.stops[si].name))
+	var what: String = ("Vozidlo: %s. " % pending_model.name) if not pending_model.is_empty() else ""
+	line_bar_label.text = what + ("Klikej na zastávky v pořadí, jak má linka jet." if names.is_empty() else "%d: %s" % [names.size(), " → ".join(names)])
+
+## Enter finishes the line even when a button or a text field has the keyboard focus.
+func _input(e: InputEvent) -> void:
+	if game != null and tool == Tool.LINE and e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER):
+		var fo := get_viewport().gui_get_focus_owner()
+		if fo is LineEdit: return
+		get_viewport().set_input_as_handled()
+		_finish_line()
+
 func _finish_line() -> void:
 	if tool != Tool.LINE:
 		return
+	if line_draft.size() < 2:
+		toast("Linka potřebuje aspoň dvě zastávky. Klikni na další."); return
 	var li := game.create_line(line_draft, line_kind)
 	if li >= 0 and line_kind == "train":
-		toast("%s vytvořena. Vlak kup v okně Linky tlačítkem + vlak." % game.lines[li].name)
+		toast("%s vytvořena. Teď sestav vlak." % game.lines[li].name)
+		lines_panel.visible = true
+		_refresh_lines()
+		_train_dialog(li)
+	elif li >= 0 and not pending_model.is_empty():
+		if game.add_bus(li, pending_model): toast("%s vytvořena, %s vyjíždí." % [game.lines[li].name, pending_model.name])
 		lines_panel.visible = true
 		_refresh_lines()
 	elif li >= 0:
@@ -1255,11 +1313,20 @@ func _finish_line() -> void:
 		lines_panel.visible = true
 		_refresh_lines()
 	line_draft.clear()
+	if li >= 0:
+		pending_model = {}
+		set_tool(Tool.INFO)
+	_update_line_bar()
 
 func _show_info(t: Vector2i) -> void:
 	var w := game.world
 	var i := w.idx(t.x, t.y)
 	var txt := ""
+	if w.depot[i] >= 0 and not game.depots[w.depot[i]].get("dead", false):
+		Windows.depot(self, w.depot[i]); return
+	for dri in game.depots.size():
+		if game.depots[dri].get("rail", false) and game.depots[dri].tile == t and not game.depots[dri].get("dead", false):
+			Windows.depot(self, dri); return
 	if w.industry[i] >= 0:
 		var ind: Dictionary = game.industries[w.industry[i]]
 		var ty: Dictionary = Industry.TYPES[ind.kind]
@@ -1297,6 +1364,24 @@ func _show_info(t: Vector2i) -> void:
 		if w.is_water(t.x, t.y): txt += "\nVoda"
 	info_label.text = txt
 	info_panel.visible = txt != ""
+
+## The border of the area from which a stop collects passengers and cargo.
+func _reach_ring(pv: Preview, tiles: Array, cov: int) -> void:
+	var lo := Vector2i(1 << 30, 1 << 30); var hi := Vector2i(-(1 << 30), -(1 << 30))
+	for t in tiles:
+		lo = Vector2i(mini(lo.x, t.x), mini(lo.y, t.y)); hi = Vector2i(maxi(hi.x, t.x), maxi(hi.y, t.y))
+	lo -= Vector2i(cov, cov); hi += Vector2i(cov, cov)
+	var ring: Array = []
+	for x in range(lo.x, hi.x + 1):
+		for z in [lo.y, hi.y]:
+			if game.world.inside(x, z): ring.append(Vector2i(x, z))
+	for z in range(lo.y + 1, hi.y):
+		for x in [lo.x, hi.x]:
+			if game.world.inside(x, z): ring.append(Vector2i(x, z))
+	var was := pv.bad
+	pv.bad = false
+	pv.footprint(ring)
+	pv.bad = was
 
 func _update_ghost() -> void:
 	ghost_mesh.clear_surfaces()
@@ -1382,8 +1467,12 @@ func _update_ghost() -> void:
 				pv3.sig(t, sig_type, fk)
 			pv3.finish()
 		Tool.STOP:
-			var pv4 := Preview.new(ghost_mesh, w, w.road[w.idx(hover.x, hover.y)] == 0)
-			pv4.stop(hover); pv4.finish()
+			var pv4 := Preview.new(ghost_mesh, w, w.road[w.idx(hover.x, hover.y)] == 0 and stop_mode != "metro" and not stop_mode.ends_with("_bay"))
+			pv4.stop(hover)
+			var cv: int = Game.COVER + 2 if stop_mode == "metro" else Game.COVER
+			_reach_ring(pv4, [hover], cv)
+			pv4.finish()
+			lbl_hint.text = "V dosahu zastávky (%d políček na každou stranu): %d obyvatel. Zastávka hned vedle jiné tvojí se s ní spojí v jednu stanici, s Ctrl i na dálku do %d políček." % [cv, game.reach_preview([hover], cv), Game.STATION_SPREAD]
 		Tool.DEPOT:
 			var pv5 := Preview.new(ghost_mesh, w, not w.is_free(hover.x, hover.y))
 			pv5.depot(hover); pv5.finish()

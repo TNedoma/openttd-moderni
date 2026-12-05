@@ -76,6 +76,7 @@ func _lane_points(p: Array) -> PackedVector3Array:
 func _arrive() -> void:
 	var l := line()
 	if l.stops.is_empty(): return
+	game.gather_station(l.stops[target % l.stops.size()])
 	var s: Dictionary = game.stops[l.stops[target % l.stops.size()]]
 	if s.get("buoy", false) and tile == s.tile:
 		target = (target + 1) % l.stops.size()

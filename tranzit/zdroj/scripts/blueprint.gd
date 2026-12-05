@@ -90,3 +90,42 @@ static func paste(g: Game, bp: Dictionary, origin: Vector2i) -> int:
 			sig += 1
 	g.message.emit("Vloženo: %d úseků, %d návěstidel%s." % [built, sig, (", %d úseků se nevešlo" % failed) if failed > 0 else ""])
 	return built
+
+## ---------------------------------------------------------------- saved sections
+const DIR := "user://sekce"
+
+static func _file(name: String) -> String:
+	return "%s/%s.json" % [DIR, name.validate_filename().strip_edges()]
+
+static func saved() -> Array:
+	var out: Array = []
+	var d := DirAccess.open(DIR)
+	if d == null: return out
+	for f in d.get_files():
+		if f.ends_with(".json"): out.append(f.trim_suffix(".json"))
+	out.sort()
+	return out
+
+static func save(bp: Dictionary, name: String) -> bool:
+	if is_empty(bp) or name.strip_edges() == "": return false
+	DirAccess.make_dir_recursive_absolute(DIR)
+	var runs: Array = []
+	for r in bp.runs: runs.append([r[0], r[1].x, r[1].y, r[2].x, r[2].y, r[3]])
+	var sigs: Array = []
+	for s in bp.signals: sigs.append([s[0].x, s[0].y, s[1], s[2]])
+	var f := FileAccess.open(_file(name), FileAccess.WRITE)
+	if f == null: return false
+	f.store_string(JSON.stringify({"w": bp.w, "h": bp.h, "runs": runs, "signals": sigs}))
+	return true
+
+static func load_saved(name: String) -> Dictionary:
+	if not FileAccess.file_exists(_file(name)): return {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string(_file(name)))
+	if not (d is Dictionary) or not d.has("runs"): return {}
+	var bp := {"w": int(d.w), "h": int(d.h), "runs": [], "signals": []}
+	for r in d.runs: bp.runs.append([str(r[0]), Vector2i(int(r[1]), int(r[2])), Vector2i(int(r[3]), int(r[4])), int(r[5])])
+	for s in d.get("signals", []): bp.signals.append([Vector2i(int(s[0]), int(s[1])), int(s[2]), int(s[3])])
+	return bp
+
+static func delete_saved(name: String) -> void:
+	if FileAccess.file_exists(_file(name)): DirAccess.remove_absolute(_file(name))

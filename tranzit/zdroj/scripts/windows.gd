@@ -273,3 +273,126 @@ static func goals(m) -> void:
 			var pb := ProgressBar.new(); pb.custom_minimum_size = Vector2(160, 18); pb.max_value = 1.0; pb.value = clampf(float(pr[0]) / maxf(float(pr[1]), 1.0), 0.0, 1.0); pb.show_percentage = false
 			row.add_child(pb)
 			row.add_child(_label("  odměna %s" % Game.fmt_money(int(int(gl[2]) * g.cost_index())), 14, Color(0.75, 0.8, 0.86)))
+
+## ---------------------------------------------------------------- saved sections (blueprints)
+static func blueprints(m) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Uložené sekce", 700)
+	body.add_child(_label("Zkopírovanou sekci (Ctrl+C) si tu uložíš a vložíš ji kdykoli znovu, i v jiné hře.", 14, Color(0.75, 0.8, 0.86)))
+	var row := HBoxContainer.new(); body.add_child(row)
+	var le := LineEdit.new(); le.placeholder_text = "název sekce, třeba Nádraží 4 koleje"; le.custom_minimum_size = Vector2(340, 0); le.max_length = 40
+	row.add_child(le)
+	var sv := Button.new(); sv.text = "Uložit právě zkopírovanou sekci"
+	sv.disabled = Blueprint.is_empty(m.blueprint)
+	sv.tooltip_text = "Nejdřív něco zkopíruj (Ctrl+C)." if sv.disabled else "Uloží sekci tak, jak je teď otočená."
+	var do_save := func() -> void:
+		if Blueprint.save(m.blueprint, le.text): m.toast("Sekce uložena: %s" % le.text.strip_edges())
+		else: m.toast("Napiš název sekce.")
+		blueprints(m)
+	sv.pressed.connect(do_save)
+	le.text_submitted.connect(func(_t: String): do_save.call())
+	row.add_child(sv)
+	if not Blueprint.is_empty(m.blueprint):
+		body.add_child(_label("Ve schránce: %d úseků, %d návěstidel, %d × %d políček, cena asi %s" % [m.blueprint.runs.size(), m.blueprint.signals.size(), int(m.blueprint.w), int(m.blueprint.h), Game.fmt_money(Blueprint.cost(g, m.blueprint))], 14))
+	var names := Blueprint.saved()
+	body.add_child(_label("\nUložené sekce: %d" % names.size(), 17))
+	for n in names:
+		var bp := Blueprint.load_saved(n)
+		if bp.is_empty(): continue
+		var r := HBoxContainer.new(); body.add_child(r)
+		var l := _label("%s  –  %d × %d políček, %d úseků, asi %s" % [n, int(bp.w), int(bp.h), bp.runs.size(), Game.fmt_money(Blueprint.cost(g, bp))], 15)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.clip_text = true; r.add_child(l)
+		var nn: String = n
+		var use := Button.new(); use.text = "Vložit"
+		use.pressed.connect(func():
+			m.blueprint = Blueprint.load_saved(nn)
+			m._close_win(); m.set_tool(m.Tool.PASTE)
+			m.toast("Sekce %s: klikni, kam ji vložit. R otáčí." % nn))
+		r.add_child(use)
+		var del := Button.new(); del.text = "Smazat"
+		del.pressed.connect(func():
+			Blueprint.delete_saved(nn); blueprints(m))
+		r.add_child(del)
+
+## ---------------------------------------------------------------- depot: buy vehicles like in OpenTTD
+const KIND_NAMES := {"bus": "Autobusy", "truck": "Nákladní auta", "tram": "Tramvaje", "ship": "Lodě", "train": "Vlaky", "air": "Letadla", "metro": "Metro"}
+
+static func _kind_lines(g: Game, kind: String) -> Array:
+	var out: Array = []
+	for li in g.lines.size():
+		var l: Dictionary = g.lines[li]
+		if l.alive and l.kind == kind and int(l.get("owner", 0)) == 0: out.append(li)
+	return out
+
+static func _new_line(m, kind: String, model: Dictionary) -> void:
+	m._close_win()
+	m._set_param(m.Tool.LINE, kind)
+	m.set_tool(m.Tool.LINE)
+	m.pending_model = model
+	m._update_line_bar()
+	m.toast("Klikej na zastávky v pořadí, jak má linka jet. Pak dole stiskni Dokončit linku.")
+
+static func depot(m, di: int) -> void:
+	var g: Game = m.game
+	var dp: Dictionary = g.depots[di]
+	var kinds: Array = ["train"] if dp.get("rail", false) else (["ship"] if dp.get("ship", false) else ["bus", "truck", "tram"])
+	buy_window(m, "Vlakové depo" if dp.get("rail", false) else ("Lodní depo" if dp.get("ship", false) else "Depo"), kinds)
+
+static func buy_window(m, title: String, kinds: Array) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window(title, 820)
+	body.add_child(_label("Vyber vozidlo. Pak zvolíš linku, po které pojede, nebo naklikáš novou.", 14, Color(0.75, 0.8, 0.86)))
+	for kind in kinds:
+		body.add_child(_label("\n" + str(KIND_NAMES.get(kind, kind)), 19))
+		if kind == "train":
+			var lines := _kind_lines(g, "train")
+			var locos := Train.loco_models(g.year)
+			if locos.is_empty():
+				body.add_child(_label("V roce %d není žádná lokomotiva." % g.year, 15)); continue
+			var names: Array = []
+			for lm in locos: names.append("%s (%d km/h, %s)" % [lm.name, int(lm.vmax), Game.fmt_money(int(float(lm.price) * g.cost_index()))])
+			var ll := _label("Lokomotivy v roce %d: %s" % [g.year, ", ".join(names)], 14); ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			body.add_child(ll)
+			for li in lines:
+				var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b.text = "Sestavit vlak na linku: %s (%d vlaků)" % [g.lines[li].name, g.lines[li].buses.size()]
+				var lv: int = li
+				b.pressed.connect(func(): m._close_win(); m._train_dialog(lv))
+				body.add_child(b)
+			var nb := Button.new(); nb.text = "Nová vlaková linka – naklikat nádraží, pak sestavíš vlak"; nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			nb.pressed.connect(func(): _new_line(m, "train", {}))
+			body.add_child(nb)
+			continue
+		var models: Array = g.current_models(kind)
+		if models.is_empty():
+			body.add_child(_label("V roce %d zatím nic.%s" % [g.year, " Tramvaje potřebují tramvajovou trať." if kind == "tram" else ""], 14, Color(0.75, 0.8, 0.86))); continue
+		for mo in models:
+			var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.text = "%s  –  %s %d, %d km/h, %s" % [mo.name, "nosnost (t)" if mo.get("freight", false) or kind == "truck" else "míst", int(mo.cap), int(mo.speed), Game.fmt_money(int(float(mo.price) * g.cost_index()))]
+			var mv: Dictionary = mo; var kv: String = kind
+			b.pressed.connect(func(): pick_line(m, kv, mv, title, kinds))
+			body.add_child(b)
+
+static func pick_line(m, kind: String, model: Dictionary, title: String, kinds: Array) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("%s – kam pojede?" % model.name, 760)
+	var lines := _kind_lines(g, kind)
+	if lines.is_empty():
+		body.add_child(_label("Zatím nemáš žádnou linku tohoto druhu. Naklikej novou.", 15, Color(0.75, 0.8, 0.86)))
+	for li in lines:
+		var l: Dictionary = g.lines[li]
+		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var names: Array = []
+		for si in l.stops: names.append(str(g.stops[si].name))
+		b.text = "Koupit na linku %s (%d vozidel): %s" % [l.name, l.buses.size(), " → ".join(names)]
+		b.clip_text = true
+		var lv: int = li
+		b.pressed.connect(func():
+			if g.add_bus(lv, model):
+				Sound.play("cash"); m.toast("%s koupen na linku %s." % [model.name, g.lines[lv].name])
+			pick_line(m, kind, model, title, kinds))
+		body.add_child(b)
+	var nb := Button.new(); nb.text = "Nová linka – naklikat zastávky"; nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	nb.pressed.connect(func(): _new_line(m, kind, model))
+	body.add_child(nb)
+	var back := Button.new(); back.text = "← Zpět na výběr vozidla"; back.pressed.connect(func(): buy_window(m, title, kinds)); body.add_child(back)

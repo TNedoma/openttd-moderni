@@ -35,6 +35,17 @@ var profit_year := 0
 var mesh_node: MeshInstance3D
 var layer := "road"            # road or tram
 var pt_lim := PackedFloat32Array()
+var look_state := 2
+
+## Carts, trucks and barges show whether they carry anything.
+func _update_look() -> void:
+	if mesh_node == null or not model.has("mesh") or load.is_empty() and look_state == 0: return
+	if not (_freight() or bool(model.get("freight", false))): return
+	var frac := load_fraction()
+	var st := 0 if frac < 0.05 else (1 if frac < 0.7 else 2)
+	if st == look_state: return
+	look_state = st
+	mesh_node.mesh = Vehicles.mesh(Vehicles.load_variant(str(model.mesh), frac), line().colour)
 
 func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> void:
 	game = g; line_index = li; model = m; tile = start
@@ -185,6 +196,7 @@ func _lane_points(p: Array) -> PackedVector3Array:
 	return out
 
 func advance(dt: float) -> void:
+	_update_look()
 	if stopped: return
 	if broken > 0.0:
 		broken -= dt; return
@@ -265,6 +277,7 @@ func _arrive() -> void:
 	var l := line()
 	if l.stops.is_empty():
 		return
+	game.gather_station(l.stops[target % l.stops.size()])
 	if to_depot:
 		if tile == depot_goal:
 			_refuel(1.0); dwell = 1.5

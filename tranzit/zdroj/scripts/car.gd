@@ -6,9 +6,22 @@ var home := Vector2i.ZERO
 const KINDS := ["car0", "car1", "car2", "car0", "car1", "van", "truck_box", "car2"]
 const COLS := ["0.75,0.1,0.1", "0.9,0.9,0.92", "0.1,0.1,0.12", "0.55,0.57,0.6", "0.1,0.25,0.55", "0.2,0.45,0.25", "0.8,0.7,0.2", "0.35,0.36,0.4", "0.5,0.1,0.15"]
 
+## Street traffic looks like its time: cars of the current and the previous generation, carts before 1925.
+const ERAS := [[1900, "auto_1930"], [1955, "auto_1965"], [1985, "auto_1995"], [2012, "auto_2020"], [2040, "auto_2045"]]
+static func era_kind(year: int, kind: String, seed_value: int) -> String:
+	if year < 1925 and seed_value % 3 != 0: return "truck_flat@nakl_1900_povoz"
+	if kind == "van": return "van@dodavka" if year >= 1965 else "truck_box@nakl_1935"
+	if kind == "truck_box": return "truck_box@nakl_10t" if year >= 1965 else ("truck_box@nakl_1935" if year >= 1925 else "truck_flat@nakl_1900_povoz")
+	var e := 0
+	for i in ERAS.size():
+		if year >= int(ERAS[i][0]): e = i
+	if e > 0 and (seed_value / 3) % 5 < 2: e -= 1
+	return "%s@%s" % [kind, ERAS[e][1]]
+
 func setup_car(g: Game, town_center: Vector2i, start: Vector2i, seed_value: int) -> void:
 	game = g; home = town_center; tile = start
 	var kind: String = KINDS[seed_value % KINDS.size()]
+	kind = era_kind(g.year, kind, seed_value)
 	model = {"speed": 38.0 + (seed_value % 5) * 4.0}
 	if kind == "truck_box": model.speed = 34.0
 	mesh_node = MeshInstance3D.new()

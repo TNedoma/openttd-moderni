@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.21)
+TRANZIT – 3D dopravní hra (verze 0.22)
 ====================================================
 
 SPUŠTĚNÍ
@@ -267,8 +267,28 @@ NOVÉ VE VERZI 0.21
 - Informace o políčku (nástroj Výběr): výška, sklon, typ silnice a rychlost, trať,
   metro pod zemí, komu patří pozemek nebo zastávka.
 
+NOVÉ VE VERZI 0.22
+- Fotografické obrázky vozidel: 51 vozidel od koňky a parníku po Concorde a auto z roku 2045.
+  Autobusy, tramvaje, nákladní auta, lokomotivy, všechny vagony, metro, lodě, letadla, vrtulníky.
+  Auta v ulicích odpovídají době: do roku 1925 povozy, pak auta 30., 60., 90. let a novější.
+- Depo jako v OpenTTD: klikni na depo (nástroj Výběr). Otevře se nabídka vozidel pro daný rok.
+  Vybereš vozidlo a pak linku, po které pojede, nebo naklikáš novou. U vlakového depa
+  sestavíš vlak.
+- Plánování linky: dole je teď lišta se seznamem zastávek a tlačítky Dokončit linku a Zrušit.
+  Linku dokončíš i Enterem nebo druhým klikem na poslední zastávku.
+- Návěstidla tažením jdou za kolejí, i do oblouku. S Ctrl až k nejbližší výhybce nebo konci
+  trati. Mezeru mezi návěstidly měníš klávesami čárka a tečka.
+- Uložené sekce (Ctrl+B): zkopírovanou sekci pojmenuješ, uložíš a vkládáš opakovaně,
+  i v jiné hře.
+- Dosah zastávek: při stavbě vidíš rámeček, odkud zastávka sbírá cestující, a počet lidí
+  v dosahu. Zastávka 4 políčka, nádraží a přístav 5, metro 6, letiště 7.
+- Spojené stanice: zastávka, nádraží, přístav nebo letiště postavené hned vedle sebe tvoří
+  jednu stanici se společnými cestujícími a nákladem. S Ctrl se připojí i na dálku.
+  Stanice může být rozlehlá nejvýš 12 políček.
+- Otevřené vagony, povoz, nákladní auto a člun budou vypadat jinak prázdné a naložené.
+  Hra to už umí, obrázky prázdných přibydou v další verzi.
+
 CO ZATÍM CHYBÍ (další verze)
-Fotografické obrázky vozidel (jsou vygenerované, čekají na zařazení do hry),
 cestující s cílem cesty, mapa toků nákladu, další pohledová okna, hra po síti.
 
 MODELY BUDOV
