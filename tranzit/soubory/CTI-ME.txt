@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.30)
+TRANZIT – 3D dopravní hra (verze 0.31)
 ====================================================
 
 SPUŠTĚNÍ
@@ -375,6 +375,15 @@ NOVÉ VE VERZI 0.30
 - Letadla: křídla a vodorovné ocasní plochy mají správnou barvu, barvy ze směrovky se
   už neroztírají po okolí.
 - Hlavní menu, nová hra a nastavení mají stejný šedý vzhled jako okna ve hře.
+
+NOVÉ VE VERZI 0.31
+- Letadla a vrtulníky mají úplně nové modely. Každý stroj je složený ze skutečných dílů:
+  trup, křídla s profilem, ocasní plochy, motory se vstupem a tryskou, podvozek s koly.
+- Vrtule u DC-3 a L-410 se točí. Mi-8 má i ocasní rotor, H145 má ližiny.
+- DC-3 stojí na zemi na ostruhovém kole se zvednutou přídí, ve vzduchu letí rovně.
+- Na bocích trupu už není namalované křídlo a motor z obrázku. Okna pokračují i za křídlem.
+- Zmizely zelené a fialové okraje na křídlech a oknech.
+- Airbus H145 má správnou délku (11,7 m místo 13,6 m).
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.

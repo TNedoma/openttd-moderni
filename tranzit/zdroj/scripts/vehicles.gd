@@ -35,7 +35,7 @@ const REAL_LEN := {"auto_1930": 4.3, "auto_1965": 4.1, "auto_1995": 4.0, "auto_2
 	"bus_dalkovy": 12.5, "bus_patrovy": 13.5, "tram_1900_konka": 9.5, "tram_1910": 9.5, "tram_t3": 14.0, "tram_2015": 30.0, "metro_vuz": 19.0, "loko_parni": 20.0,
 	"loko_diesel_1965": 16.5, "loko_diesel_1980": 16.5, "loko_el_1970": 16.8, "loko_el_2015": 18.9, "jednotka_2030": 25.0, "vuz_osobni": 24.5, "vuz_postovni": 24.5,
 	"vuz_kryty": 10.0, "vuz_chladici": 12.0, "vuz_dobytek": 10.0, "vuz_vysypny_uhli": 12.5, "vuz_obili": 14.0, "vuz_klanicovy": 14.0, "vuz_cisterna": 12.5,
-	"let_dc3": 19.7, "let_l410": 14.4, "let_tu134": 37.1, "let_concorde": 61.7, "let_a320": 37.6, "let_b787": 56.7, "let_a380": 72.7, "vrt_mi8": 18.2, "vrt_h145": 13.6}
+	"let_dc3": 19.7, "let_l410": 14.4, "let_tu134": 37.1, "let_concorde": 61.7, "let_a320": 37.6, "let_b787": 56.7, "let_a380": 72.7, "vrt_mi8": 18.2, "vrt_h145": 11.7}
 
 static func class_width(base: String, sheet: String) -> float:
 	if sheet.begins_with("metro"): return 2.7
@@ -141,7 +141,11 @@ static func _load_vmesh(base: String, L: float, yz := -1.0) -> ArrayMesh:
 		if not mats.has(tex):
 			var m := StandardMaterial3D.new()
 			m.roughness = 0.7
-			if tex == 4: m.albedo_color = Color(0.07, 0.07, 0.08)
+			if tex >= 0x1000000:
+				m.albedo_color = Color8((tex >> 16) & 255, (tex >> 8) & 255, tex & 255); m.roughness = 0.5; m.metallic = 0.15
+			elif tex == 4: m.albedo_color = Color(0.07, 0.07, 0.08)
+			elif tex == 5:
+				m.albedo_color = Color(0.86, 0.87, 0.89); m.metallic = 0.35; m.roughness = 0.45
 			else:
 				var path: String = base + ["_side.png", "_top.png", "_front.png", "_rear.png"][tex]
 				if ResourceLoader.exists(path): m.albedo_texture = load(path)
@@ -149,6 +153,57 @@ static func _load_vmesh(base: String, L: float, yz := -1.0) -> ArrayMesh:
 			mats[tex] = m
 		am.surface_set_material(am.get_surface_count() - 1, mats[tex])
 	return am
+
+## Blades turning about an axis (0 x, 1 y, 2 z).
+static func _blades(n: int, radius: float, axis: int, chord: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nrm: Vector3 = [Vector3.RIGHT, Vector3.UP, Vector3.BACK][axis]
+	for i in n:
+		var a := TAU * i / n
+		var dir: Vector3 = [Vector3(0, cos(a), sin(a)), Vector3(cos(a), 0, sin(a)), Vector3(cos(a), sin(a), 0)][axis]
+		var side := nrm.cross(dir) * (radius * chord)
+		var p0 := dir * (radius * 0.08); var p1 := dir * radius; var pm := dir * (radius * 0.55)
+		for v in [p0 - side * 0.6, p0 + side * 0.6, pm + side, p0 - side * 0.6, pm + side, pm - side, pm - side, pm + side, p1 + side * 0.55, pm - side, p1 + side * 0.55, p1 - side * 0.55]:
+			st.set_normal(nrm); st.add_vertex(v)
+	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.13, 0.14, 0.16); mat.cull_mode = BaseMaterial3D.CULL_DISABLED; mat.roughness = 0.6
+	st.set_material(mat)
+	return st.commit()
+
+## Spinning parts the body model does not have: the rotors of a helicopter, the propellers of a plane.
+## Returns [[node, axis]]; the nodes belong under the node that shows the body.
+static func spinners(name: String, is_heli: bool, model_scale := 1.0) -> Array:
+	var out := []
+	var d := dims(name)
+	var L: float = d.x if d.x > 0.0 else length(name) * model_scale
+	var meta := sheet_meta(name.get_slice("@", 1)) if name.contains("@") and Settings.photo and d.x > 0.0 else {}
+	var yz: float = d.y / float(meta.w_per_len) if float(meta.get("w_per_len", 0.0)) > 0.0 else L
+	if is_heli:
+		var rotor := MeshInstance3D.new()
+		if meta.has("rotor"):
+			var r: Array = meta.rotor
+			rotor.mesh = _blades(int(r[4]), float(r[3]) * L, 1, 0.032)
+			rotor.position = Vector3(float(r[0]) * L, float(r[1]) * yz, 0.0)
+		else:
+			var H: float = d.z if d.z > 0.0 else L * 0.3
+			rotor.mesh = _blades(5 if L > 15.0 else 4, L * 0.48, 1, 0.035)
+			rotor.position = Vector3(L * 0.12, H * 0.97, 0.0)
+		out.append([rotor, Vector3.UP])
+		if meta.has("tail_rotor"):
+			var t: Array = meta.tail_rotor
+			var tr := MeshInstance3D.new()
+			tr.mesh = _blades(int(t[4]), float(t[3]) * L, 2, 0.09)
+			tr.position = Vector3(float(t[0]) * L, float(t[1]) * yz, float(t[2]) * yz)
+			out.append([tr, Vector3.BACK])
+		return out
+	if not meta.has("props"): return out
+	for p in meta.props:
+		var prop := MeshInstance3D.new()
+		prop.mesh = _blades(int(p[4]), float(p[3]) * yz, 0, 0.075)
+		prop.position = Vector3(float(p[0]) * L, float(p[1]) * yz, float(p[2]) * yz)
+		prop.rotation.z = float(meta.get("tilt", 0.0))
+		out.append([prop, Vector3.RIGHT])
+	return out
 
 static func sheet_mesh(sheet: String, L: float, flat := false, yz := -1.0) -> ArrayMesh:
 	var meta := sheet_meta(sheet)
