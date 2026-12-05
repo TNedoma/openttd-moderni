@@ -2,7 +2,10 @@ class_name World
 extends RefCounted
 ## Map data: terrain heights, roads, buildings, stops, depots. Tile size TS metres; x to the east, z to the south.
 
-const N := 160
+static var NX := 160
+static var NZ := 160
+static var climate := 0          # 0 inland, 1 coast, 2 siberia
+var preset_towns: Array = []      # from a custom map: {name, x, z, pop}
 const TS := 10.0
 const CH := 16          # chunk size in tiles
 const SEA := 0.0
@@ -31,20 +34,35 @@ var forest := FastNoiseLite.new()
 var farm := FastNoiseLite.new()
 var plots := FastNoiseLite.new()
 
-func _init(seed_value: int = 1) -> void:
+func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 	rng.seed = seed_value
-	heights.resize((N + 1) * (N + 1))
-	road.resize(N * N)
-	rail.resize(N * N)
-	building.resize(N * N); building.fill(-1)
-	stop.resize(N * N); stop.fill(-1)
-	depot.resize(N * N); depot.fill(-1)
+	var custom: String = opts.get("map", "")
+	var meta := {}
+	if custom != "":
+		meta = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s.json" % custom))
+		NX = int(meta.nx); NZ = int(meta.nz)
+		preset_towns = meta.towns
+	else:
+		NX = int(opts.get("nx", 160)); NZ = int(opts.get("nz", 160))
+	climate = int(opts.get("climate", 0))
+	heights.resize((NX + 1) * (NZ + 1))
+	road.resize(NX * NZ)
+	rail.resize(NX * NZ)
+	building.resize(NX * NZ); building.fill(-1)
+	stop.resize(NX * NZ); stop.fill(-1)
+	depot.resize(NX * NZ); depot.fill(-1)
 	forest.seed = seed_value + 99; forest.frequency = 0.045
 	farm.seed = seed_value + 5; farm.frequency = 0.02
 	plots.seed = seed_value + 31; plots.noise_type = FastNoiseLite.TYPE_CELLULAR
 	plots.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE; plots.frequency = 0.11
 	plots.cellular_jitter = 0.6
-	_generate_terrain(seed_value)
+	if custom != "":
+		var f := FileAccess.open("res://maps/%s_height.dat" % custom, FileAccess.READ)
+		var hmin := float(meta.hmin); var hr := float(meta.hrange)
+		for i in heights.size():
+			heights[i] = hmin + f.get_16() / 65535.0 * hr
+	else:
+		_generate_terrain(seed_value)
 
 func _generate_terrain(seed_value: int) -> void:
 	var n := FastNoiseLite.new()
@@ -54,30 +72,32 @@ func _generate_terrain(seed_value: int) -> void:
 	var n2 := FastNoiseLite.new()
 	n2.seed = seed_value + 17
 	n2.frequency = 0.035
-	for z in N + 1:
-		for x in N + 1:
+	var base: float = [9.0, 7.0, 11.0][climate]
+	var amp: float = [24.0, 26.0, 30.0][climate]
+	for z in NZ + 1:
+		for x in NX + 1:
 			var v := n.get_noise_2d(x, z)
-			var h := 9.0 + v * 24.0 + n2.get_noise_2d(x, z) * 2.0
-			# soften the plains so towns have room
+			var h := base + v * amp + n2.get_noise_2d(x, z) * 2.0
+			if climate == 1:
+				h += (0.55 - float(z) / NZ) * 26.0
 			if h > 2.0 and h < 14.0:
 				h = 2.0 + (h - 2.0) * 0.55
-			# edge of the map slopes into the sea a little
-			var edge: float = min(min(x, z), min(N - x, N - z))
+			var edge: float = min(min(x, z), min(NX - x, NZ - z))
 			if edge < 4:
 				h = lerp(-4.0, h, edge / 4.0)
-			heights[z * (N + 1) + x] = h
+			heights[z * (NX + 1) + x] = h
 
 func idx(x: int, z: int) -> int:
-	return z * N + x
+	return z * NX + x
 
 func inside(x: int, z: int) -> bool:
-	return x >= 0 and z >= 0 and x < N and z < N
+	return x >= 0 and z >= 0 and x < NX and z < NZ
 
 func corner(cx: int, cz: int) -> float:
-	return heights[clampi(cz, 0, N) * (N + 1) + clampi(cx, 0, N)]
+	return heights[clampi(cz, 0, NZ) * (NX + 1) + clampi(cx, 0, NX)]
 
 func set_corner(cx: int, cz: int, h: float) -> void:
-	heights[cz * (N + 1) + cx] = h
+	heights[cz * (NX + 1) + cx] = h
 	for dz in [-1, 0]:
 		for dx in [-1, 0]:
 			mark_dirty(cx + dx, cz + dz)
@@ -95,8 +115,8 @@ func is_water(x: int, z: int) -> bool:
 	return tile_min(x, z) < SEA + 0.3
 
 func height_at(wx: float, wz: float) -> float:
-	var fx := clampf(wx / TS, 0.0, N - 0.001)
-	var fz := clampf(wz / TS, 0.0, N - 0.001)
+	var fx := clampf(wx / TS, 0.0, NX - 0.001)
+	var fz := clampf(wz / TS, 0.0, NZ - 0.001)
 	var x := int(fx); var z := int(fz)
 	var tx := fx - x; var tz := fz - z
 	var h00 := corner(x, z); var h11 := corner(x + 1, z + 1)
@@ -112,7 +132,7 @@ func center(x: int, z: int) -> Vector3:
 	return Vector3(wx, height_at(wx, wz), wz)
 
 func mark_dirty(x: int, z: int) -> void:
-	if x < 0 or z < 0 or x >= N or z >= N:
+	if x < 0 or z < 0 or x >= NX or z >= NZ:
 		return
 	dirty_chunks[Vector2i(x / CH, z / CH)] = true
 
@@ -341,6 +361,6 @@ func forest_density(x: int, z: int) -> float:
 func field_id(x: int, z: int) -> int:
 	if not inside(x, z) or tile_max(x, z) - tile_min(x, z) > 1.6 or tile_min(x, z) < SEA + 1.6 or tile_max(x, z) > 20.0:
 		return -1
-	if farm.get_noise_2d(x, z) < 0.05 or forest_density(x, z) > 0.5:
+	if climate == 2 or farm.get_noise_2d(x, z) < 0.05 or forest_density(x, z) > 0.5:
 		return -1
 	return int(absf(plots.get_noise_2d(x, z)) * 97.0) % 5

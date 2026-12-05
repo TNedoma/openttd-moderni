@@ -12,6 +12,7 @@ const DEMOLISH_ROAD := 1500
 const RAIL_COST := 9000
 const COVER := 4                      # stop catchment radius in tiles
 const BUS_MODELS := [
+	{"name": "Koňský omnibus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": 0},
 	{"name": "Klasik 30", "from": 1930, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": 0},
 	{"name": "Městský 80", "from": 1972, "to": 2018, "cap": 70, "speed": 70.0, "price": 360000, "run": 30000, "mesh": 1},
 	{"name": "Kloubový 18", "from": 1990, "to": 2060, "cap": 120, "speed": 70.0, "price": 620000, "run": 42000, "mesh": 2},
@@ -37,6 +38,12 @@ var rng := RandomNumberGenerator.new()
 var headless := false
 var traffic := true
 
+var focus := Vector3.ZERO
+var view_dist := 300.0
+var lod_nodes := {}
+var pending: Array = []
+var stream_timer := 0.0
+const SUPER := 4                  # chunks per LOD block side
 var terrain_nodes := {}
 var road_nodes := {}
 var tree_nodes := {}
@@ -45,20 +52,26 @@ var bld_root := Node3D.new()
 var veh_root := Node3D.new()
 var obj_root := Node3D.new()
 
-func setup(seed_value: int, start_year: int, n_towns: int) -> void:
+func setup(seed_value: int, start_year: int, n_towns: int, opts: Dictionary = {}) -> void:
 	rng.seed = seed_value
 	year = start_year
-	world = World.new(seed_value)
+	world = World.new(seed_value, opts)
 	add_child(bld_root); add_child(veh_root); add_child(obj_root)
 	_make_water()
-	_place_towns(n_towns)
-	for i in 450:
-		for t in towns.size():
-			if i < 150 + t * 50:
-				_grow_town(t)
-	refresh_chunks(true)
-	if not headless and traffic:
-		spawn_traffic()
+	if world.preset_towns.is_empty():
+		_place_towns(n_towns)
+		for i in 260:
+			for t in towns.size():
+				if i < 50 + (t * 5 % 8) * 30:
+					_grow_town(t)
+	else:
+		for pt in world.preset_towns:
+			_found_town(Vector2i(int(pt.x), int(pt.z)), pt.name, int(pt.pop))
+	world.dirty_chunks.clear()
+	if not headless:
+		_build_lod()
+		if traffic:
+			spawn_traffic()
 
 func spawn_traffic() -> void:
 	var k := 0
@@ -76,25 +89,69 @@ func spawn_traffic() -> void:
 func _make_water() -> void:
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(World.N * World.TS + 4000, World.N * World.TS + 4000)
+	pm.size = Vector2(World.NX * World.TS + 8000, World.NZ * World.TS + 8000)
 	pm.subdivide_width = 4; pm.subdivide_depth = 4
 	mi.mesh = pm
 	mi.material_override = Mats.get_mat("water")
-	mi.position = Vector3(World.N * World.TS * 0.5, World.SEA, World.N * World.TS * 0.5)
+	mi.position = Vector3(World.NX * World.TS * 0.5, World.SEA, World.NZ * World.TS * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-func refresh_chunks(all := false) -> void:
-	var keys: Array = []
-	if all:
-		for cz in ceili(float(World.N) / World.CH):
-			for cx in ceili(float(World.N) / World.CH):
-				keys.append(Vector2i(cx, cz))
-	else:
-		keys = world.dirty_chunks.keys()
+## Rebuild loaded chunks that changed. Chunks outside the view are built when they come into view.
+func refresh_chunks(_all := false) -> void:
+	var keys: Array = world.dirty_chunks.keys()
 	world.dirty_chunks.clear()
 	for k in keys:
-		_rebuild_chunk(k)
+		if terrain_nodes.has(k):
+			_rebuild_chunk(k)
+
+func _build_lod() -> void:
+	var span := SUPER * World.CH
+	for sz in ceili(float(World.NZ) / span):
+		for sx in ceili(float(World.NX) / span):
+			var mi := MeshInstance3D.new()
+			mi.mesh = Meshes.terrain_lod(world, sx * span, sz * span, span, 4)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			lod_nodes[Vector2i(sx, sz)] = mi
+
+## Load chunks around the camera, unload distant ones.
+func _stream(delta: float) -> void:
+	stream_timer -= delta
+	var cs := World.CH * World.TS
+	if stream_timer <= 0.0:
+		stream_timer = 0.3
+		var r := clampi(int((view_dist * 1.25 + 260.0) / cs), 3, 13)
+		var c := Vector2i(int(focus.x / cs), int(focus.z / cs))
+		var maxx := ceili(float(World.NX) / World.CH); var maxz := ceili(float(World.NZ) / World.CH)
+		pending.clear()
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var k := c + Vector2i(dx, dz)
+				if k.x < 0 or k.y < 0 or k.x >= maxx or k.y >= maxz or dx * dx + dz * dz > r * r + 1:
+					continue
+				if not terrain_nodes.has(k):
+					pending.append([dx * dx + dz * dz, k])
+		pending.sort_custom(func(a, b): return a[0] < b[0])
+		for k in terrain_nodes.keys():
+			if absi(k.x - c.x) > r + 3 or absi(k.y - c.y) > r + 3:
+				for d in [terrain_nodes, road_nodes, tree_nodes]:
+					if d.has(k):
+						d[k].queue_free(); d.erase(k)
+		for sk in lod_nodes:
+			var full := true
+			for j in SUPER:
+				for i in SUPER:
+					var ck := Vector2i(sk.x * SUPER + i, sk.y * SUPER + j)
+					if ck.x < maxx and ck.y < maxz and not terrain_nodes.has(ck):
+						full = false
+			lod_nodes[sk].visible = not full
+	var budget := 3
+	while budget > 0 and not pending.is_empty():
+		var k2: Vector2i = pending.pop_front()[1]
+		if not terrain_nodes.has(k2):
+			_rebuild_chunk(k2)
+			budget -= 1
 
 func _rebuild_chunk(k: Vector2i) -> void:
 	for d in [terrain_nodes, road_nodes, tree_nodes]:
@@ -150,7 +207,7 @@ func _place_towns(n: int) -> void:
 	var tries := 0
 	while towns.size() < n and tries < 4000:
 		tries += 1
-		var c := Vector2i(rng.randi_range(10, World.N - 11), rng.randi_range(10, World.N - 11))
+		var c := Vector2i(rng.randi_range(10, World.NX - 11), rng.randi_range(10, World.NZ - 11))
 		var ok := true
 		for t in towns:
 			if (t.center - c).length() < 26:
@@ -178,6 +235,32 @@ func _place_towns(n: int) -> void:
 				path.append(p)
 			world.build_road_path(path)
 
+## Found a town from a custom map and grow it to its target population.
+func _found_town(c: Vector2i, tname: String, target: int) -> void:
+	if not world.can_have_road(c.x, c.y):
+		var found := false
+		for r in range(1, 9):
+			for dz in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if not found and world.can_have_road(c.x + dx, c.y + dz):
+						c = c + Vector2i(dx, dz); found = true
+		if not found:
+			return
+	var ti := towns.size()
+	towns.append({"name": tname, "center": c, "pop": 0, "served": 0, "grow_timer": 0.0, "buildings": [], "target": target})
+	var arm := clampi(1 + target / 60, 1, 4)
+	for k in 4:
+		var path: Array = [c]
+		for s in range(1, arm + 1):
+			var p: Vector2i = c + World.DIRS[k] * s
+			if not world.can_have_road(p.x, p.y):
+				break
+			path.append(p)
+		world.build_road_path(path)
+	var tries := 0
+	while towns[ti].pop < target and tries < target * 14 + 300:
+		_grow_town(ti); tries += 1
+
 func town_of(tile: Vector2i) -> int:
 	var best := -1; var bd := 1e9
 	for i in towns.size():
@@ -193,7 +276,7 @@ func _on_grid(t: Dictionary, p: Vector2i) -> bool:
 func _grow_town(ti: int) -> void:
 	var t: Dictionary = towns[ti]
 	var c: Vector2i = t.center
-	var radius := 4 + int(sqrt(float(t.pop)) / 3.0)
+	var radius := 4 + int(sqrt(float(t.pop)) / 2.2)
 	# collect town road tiles
 	var roads: Array = []
 	for dz in range(-radius, radius + 1):
@@ -243,7 +326,7 @@ func _grow_town(ti: int) -> void:
 
 func _pick_kind(t: Dictionary, dist: float) -> Array:
 	var pop: int = t.pop
-	var radius := 4.0 + sqrt(float(pop)) / 3.0
+	var radius := 4.0 + sqrt(float(pop)) / 2.2
 	var rd := dist / radius           # 0 centre .. 1 edge
 	var r := rng.randf()
 	if pop > 250 and r < 0.045:
@@ -262,10 +345,10 @@ func _try_upgrade(ti: int, lot: Vector2i, dist: float) -> bool:
 	var bi := world.building[world.idx(lot.x, lot.y)]
 	var b: Dictionary = world.buildings[bi]
 	var t: Dictionary = towns[ti]
-	if b.kind == "house" and t.pop > 500 and dist < (4.0 + sqrt(float(t.pop)) / 3.0) * 0.5 and rng.randf() < 0.4:
+	if b.kind == "house" and t.pop > 250 and dist < (4.0 + sqrt(float(t.pop)) / 2.2) * 0.45 and rng.randf() < 0.4:
 		_replace_building(bi, ["apartment", rng.randi_range(3, 5 + mini(t.pop / 1000, 5))])
 		return true
-	if b.kind == "apartment" and t.pop > 4000 and dist < (4.0 + sqrt(float(t.pop)) / 3.0) * 0.22 and rng.randf() < 0.15 and year >= 1965:
+	if b.kind == "apartment" and t.pop > 4000 and dist < (4.0 + sqrt(float(t.pop)) / 2.2) * 0.2 and rng.randf() < 0.15 and year >= 1965:
 		_replace_building(bi, ["office", rng.randi_range(10, 16 + mini(t.pop / 2000, 10))])
 		return true
 	return false
@@ -579,6 +662,8 @@ func abs_day() -> int:
 
 func _process(delta: float) -> void:
 	step(delta * speed)
+	if not headless:
+		_stream(delta)
 	if not world.dirty_chunks.is_empty():
 		refresh_chunks()
 

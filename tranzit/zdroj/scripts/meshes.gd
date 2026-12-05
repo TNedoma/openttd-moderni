@@ -9,8 +9,8 @@ static func terrain_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var x0 := cx * World.CH; var z0 := cz * World.CH
 	var noise := FastNoiseLite.new(); noise.frequency = 0.08; noise.seed = 3
-	for z in range(z0, mini(z0 + World.CH, World.N)):
-		for x in range(x0, mini(x0 + World.CH, World.N)):
+	for z in range(z0, mini(z0 + World.CH, World.NZ)):
+		for x in range(x0, mini(x0 + World.CH, World.NX)):
 			var p00 := Vector3(x * TS, w.corner(x, z), z * TS)
 			var p10 := Vector3((x + 1) * TS, w.corner(x + 1, z), z * TS)
 			var p01 := Vector3(x * TS, w.corner(x, z + 1), (z + 1) * TS)
@@ -30,21 +30,58 @@ static func terrain_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 	st.set_material(Mats.get_mat("terrain"))
 	return st.commit()
 
+## Coarse terrain for distant land: one quad per `step` tiles.
+static func terrain_lod(w: World, x0: int, z0: int, span: int, step: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var noise := FastNoiseLite.new(); noise.frequency = 0.08; noise.seed = 3
+	var x1 := mini(x0 + span, World.NX); var z1 := mini(z0 + span, World.NZ)
+	for z in range(z0, z1, step):
+		for x in range(x0, x1, step):
+			var xa := mini(x + step, World.NX); var za := mini(z + step, World.NZ)
+			var p00 := Vector3(x * TS, w.corner(x, z) - 0.8, z * TS)
+			var p10 := Vector3(xa * TS, w.corner(xa, z) - 0.8, z * TS)
+			var p01 := Vector3(x * TS, w.corner(x, za) - 0.8, za * TS)
+			var p11 := Vector3(xa * TS, w.corner(xa, za) - 0.8, za * TS)
+			var mx := mini(x + step / 2, World.NX - 1); var mz := mini(z + step / 2, World.NZ - 1)
+			var fid := w.field_id(mx, mz)
+			var bi := w.building[w.idx(mx, mz)]
+			var shade := 1.0 - 0.4 * clampf((w.forest_density(mx, mz) - 0.45) * 4.0, 0.0, 1.0)
+			for t in [[p00, p10, p11], [p00, p11, p01]]:
+				var n: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]).normalized()
+				for v in t:
+					var col := _ground_colour(v + Vector3(0, 0.8, 0), n, noise) * shade * 0.82
+					if fid >= 0: col = FIELD_COLOURS[fid] * 0.82
+					if bi >= 0 or w.road[w.idx(mx, mz)] != 0: col = Color(0.55, 0.54, 0.52)
+					col.a = 1.0
+					st.set_normal(n); st.set_color(col); st.add_vertex(v)
+	st.set_material(Mats.get_mat("terrain"))
+	return st.commit()
+
 const FIELD_COLOURS := [Color(0.62, 0.55, 0.27), Color(0.33, 0.5, 0.17), Color(0.4, 0.31, 0.2), Color(0.7, 0.66, 0.16), Color(0.47, 0.58, 0.25)]
 
 static func _ground_colour(v: Vector3, n: Vector3, noise: FastNoiseLite) -> Color:
 	var k := noise.get_noise_2d(v.x * 0.1, v.z * 0.1) * 0.5 + 0.5
 	var grass := Color(0.30, 0.45, 0.18).lerp(Color(0.42, 0.52, 0.22), k)
+	var sand := Color(0.70, 0.64, 0.48)
+	var rock := Color(0.45, 0.43, 0.40)
+	if World.climate == 1:
+		grass = Color(0.5, 0.5, 0.22).lerp(Color(0.62, 0.56, 0.3), k)
+		sand = Color(0.85, 0.78, 0.58); rock = Color(0.62, 0.55, 0.45)
+	elif World.climate == 2:
+		grass = Color(0.86, 0.88, 0.92).lerp(Color(0.95, 0.96, 0.98), k)
+		if v.y < 6.0:
+			grass = grass.lerp(Color(0.38, 0.42, 0.3), clampf((6.0 - v.y) / 5.0, 0.0, 0.7) * k)
+		sand = Color(0.72, 0.74, 0.76); rock = Color(0.4, 0.4, 0.42)
 	if v.y < World.SEA + 0.8:
-		grass = Color(0.70, 0.64, 0.48)
+		grass = sand
 	elif v.y < World.SEA + 1.6:
-		grass = grass.lerp(Color(0.70, 0.64, 0.48), 0.5)
+		grass = grass.lerp(sand, 0.5)
 	if n.y < 0.82:
-		grass = grass.lerp(Color(0.45, 0.43, 0.40), clampf((0.82 - n.y) * 5.0, 0.0, 1.0))
-	if v.y > 26.0:
-		grass = grass.lerp(Color(0.5, 0.49, 0.47), clampf((v.y - 26.0) / 6.0, 0.0, 0.8))
+		grass = grass.lerp(rock, clampf((0.82 - n.y) * 5.0, 0.0, 1.0))
+	if v.y > 30.0 and World.climate != 2:
+		grass = grass.lerp(Color(0.5, 0.49, 0.47), clampf((v.y - 30.0) / 8.0, 0.0, 0.8))
 	return grass
-
 
 static var _tree_meshes: Array = []
 
@@ -133,8 +170,8 @@ static func trees_chunk(w: World, cx: int, cz: int) -> Array:
 	var xf := [[], [], [], [], []]
 	var cols := [[], [], [], [], []]
 	var x0 := cx * World.CH; var z0 := cz * World.CH
-	for z in range(z0, mini(z0 + World.CH, World.N)):
-		for x in range(x0, mini(x0 + World.CH, World.N)):
+	for z in range(z0, mini(z0 + World.CH, World.NZ)):
+		for x in range(x0, mini(x0 + World.CH, World.NX)):
 			if not w.is_free(x, z) or w.is_water(x, z) or w.corner_used(x, z):
 				continue
 			var fid := w.field_id(x, z)
@@ -157,6 +194,8 @@ static func trees_chunk(w: World, cx: int, cz: int) -> Array:
 				var s := 0.75 + 0.7 * float((hh / 7) % 100) / 100.0
 				var sp := 0
 				var conif := clampf((elev - 12.0) / 10.0, 0.05, 0.9)
+				if World.climate == 2: conif = 0.92
+				elif World.climate == 1: conif = 0.35
 				var r := float((hh / 13) % 1000) / 1000.0
 				if r < conif: sp = 1
 				elif r > 0.9: sp = 2

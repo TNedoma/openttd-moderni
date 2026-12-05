@@ -88,8 +88,8 @@ static func road_chunk(w: World, cx: int, cz: int, lamps: Array) -> ArrayMesh:
 	var b := MeshBuilder.new()
 	var x0 := cx * World.CH; var z0 := cz * World.CH
 	var any := false
-	for z in range(z0, mini(z0 + World.CH, World.N)):
-		for x in range(x0, mini(x0 + World.CH, World.N)):
+	for z in range(z0, mini(z0 + World.CH, World.NZ)):
+		for x in range(x0, mini(x0 + World.CH, World.NX)):
 			var m := w.road[w.idx(x, z)]
 			if m == 0:
 				continue
@@ -223,8 +223,8 @@ static func rail_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 	var b := MeshBuilder.new()
 	var x0 := cx * World.CH; var z0 := cz * World.CH
 	var any := false
-	for z in range(z0, mini(z0 + World.CH, World.N)):
-		for x in range(x0, mini(x0 + World.CH, World.N)):
+	for z in range(z0, mini(z0 + World.CH, World.NZ)):
+		for x in range(x0, mini(x0 + World.CH, World.NX)):
 			var m := w.rail[w.idx(x, z)]
 			if m == 0:
 				continue

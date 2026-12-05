@@ -14,6 +14,10 @@ var _seed_edit: LineEdit
 var _year: SpinBox
 var _towns: SpinBox
 var _diff: OptionButton
+var _map: OptionButton
+var _size: OptionButton
+var _climate: OptionButton
+const SIZES := [[128, 128, "Malá 128 × 128"], [192, 192, "Střední 192 × 192"], [256, 256, "Velká 256 × 256"], [512, 256, "Široká 512 × 256"], [512, 512, "Obří 512 × 512"]]
 
 func _init(ingame := false) -> void:
 	in_game = ingame
@@ -91,18 +95,32 @@ func show_main() -> void:
 func show_new_game() -> void:
 	var vb := _panel()
 	_title(vb, "Nová hra", 32)
+	_map = OptionButton.new()
+	_map.add_item("Náhodná mapa"); _map.add_item("Česká republika (1024 × 595)")
+	_row(vb, "Mapa", _map)
+	_size = OptionButton.new()
+	for sz in SIZES: _size.add_item(sz[2])
+	_size.selected = 1
+	_row(vb, "Velikost mapy", _size)
+	_climate = OptionButton.new()
+	for cn in ["Vnitrozemí", "Přímoří / Středomoří", "Sibiř"]: _climate.add_item(cn)
+	_row(vb, "Krajina", _climate)
 	_seed_edit = LineEdit.new(); _seed_edit.text = str(randi() % 100000)
 	_row(vb, "Číslo mapy (seed)", _seed_edit)
-	_year = SpinBox.new(); _year.min_value = 1930; _year.max_value = 2050; _year.value = 1990
+	_year = SpinBox.new(); _year.min_value = 1900; _year.max_value = 2050; _year.value = 1990
 	_row(vb, "Počáteční rok", _year)
-	_towns = SpinBox.new(); _towns.min_value = 3; _towns.max_value = 12; _towns.value = 8
+	_towns = SpinBox.new(); _towns.min_value = 3; _towns.max_value = 60; _towns.value = 10
+	_map.item_selected.connect(func(i):
+		for c in [_size, _climate, _towns, _seed_edit]:
+			c.set("disabled", i == 1); c.set("editable", i != 1)
+	)
 	_row(vb, "Počet měst", _towns)
 	_diff = OptionButton.new()
 	for d in ["Lehká (10 mil. Kč)", "Normální (3 mil. Kč)", "Těžká (1 mil. Kč)"]:
 		_diff.add_item(d)
 	_diff.selected = 1
 	_row(vb, "Obtížnost", _diff)
-	var note := Label.new(); note.text = "Vytvoření mapy trvá pár sekund."
+	var note := Label.new(); note.text = "Vytvoření mapy trvá pár sekund, u velkých map déle."
 	note.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8)); note.add_theme_font_size_override("font_size", 15)
 	vb.add_child(note)
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 12); vb.add_child(hb)
@@ -111,7 +129,8 @@ func show_new_game() -> void:
 
 func _on_start() -> void:
 	var sv := int(_seed_edit.text) if _seed_edit.text.is_valid_int() else int(hash(_seed_edit.text) % 100000)
-	var params := {"seed": sv, "year": int(_year.value), "towns": int(_towns.value), "money": [10000000, 3000000, 1000000][_diff.selected]}
+	var params := {"seed": sv, "year": int(_year.value), "towns": int(_towns.value), "money": [10000000, 3000000, 1000000][_diff.selected],
+		"nx": SIZES[_size.selected][0], "nz": SIZES[_size.selected][1], "climate": _climate.selected, "map": "cz" if _map.selected == 1 else ""}
 	var vb := _panel()
 	_title(vb, "Vytvářím mapu...", 28)
 	await get_tree().process_frame

@@ -25,10 +25,10 @@ func _connect(g: Game, a: Vector2i, b: Vector2i) -> bool:
 	if g.world.road_path_ok(p1):
 		g.build_road(a, b); return true
 	# other L orientation
-	var mid := Vector2i(a.x, b.y)
-	var p2 := g.world.plan_road(a, mid); var p3 := g.world.plan_road(mid, b)
-	if g.world.road_path_ok(p2) and g.world.road_path_ok(p3):
-		g.build_road(a, mid); g.build_road(mid, b); return true
+	for mid in [Vector2i(a.x, b.y), Vector2i(b.x, a.y)]:
+		var p2 := g.world.plan_road(a, mid); var p3 := g.world.plan_road(mid, b)
+		if g.world.road_path_ok(p2) and g.world.road_path_ok(p3):
+			g.build_road(a, mid); g.build_road(mid, b); return true
 	return false
 
 ## Returns [line index, stop a, stop b] or [] on failure.
@@ -38,7 +38,7 @@ func build_demo(main) -> Array:
 	for i in g.towns.size():
 		for j in range(i + 1, g.towns.size()):
 			var a: Vector2i = g.towns[i].center; var b: Vector2i = g.towns[j].center
-			if (a - b).length() > 60:
+			if (a - b).length() > 90:
 				continue
 			if not _connect(g, a, b):
 				continue
@@ -97,6 +97,15 @@ func _demo_rail(g: Game, a: Vector2i) -> void:
 func run(main) -> void:
 	var g: Game = main.game
 	check(g.towns.size() >= 4, "towns generated: %d" % g.towns.size())
+	if not g.world.preset_towns.is_empty():
+		var ok_pop := 0
+		for t in g.towns:
+			if t.pop >= t.target * 0.7: ok_pop += 1
+		check(ok_pop > g.towns.size() * 0.9, "custom map: %d of %d towns reached their size, map %dx%d" % [ok_pop, g.towns.size(), World.NX, World.NZ])
+		var praha: Dictionary = g.towns[0]
+		check(praha.name == "Praha" and praha.pop > 900, "Praha has %d inhabitants" % praha.pop)
+		print("TEST INFO total population ", g.total_pop())
+		_finish(); return
 	var pop0 := g.total_pop()
 	check(pop0 > 200, "initial population %d" % pop0)
 	var big := 0
@@ -161,7 +170,7 @@ func run(main) -> void:
 	check(g.world.road[g.world.idx(bt.x, bt.y)] == had, "road under a bus is protected")
 	# a line with unconnected stops is refused
 	var lone := -1
-	for x in range(2, World.N - 2):
+	for x in range(2, World.NX - 2):
 		var tt := Vector2i(x, 3)
 		if g.world.can_have_road(tt.x, tt.y) and g.world.can_have_road(tt.x + 1, tt.y) and g.world.can_have_road(tt.x - 1, tt.y):
 			g.build_road(tt - Vector2i(1, 0), tt + Vector2i(1, 0)); lone = g.build_stop(tt); break
@@ -169,8 +178,8 @@ func run(main) -> void:
 		check(g.create_line([res[1], lone]) < 0, "line between unconnected stops refused")
 	# diagonal road: build one on free land and drive a path over it
 	var dg := false
-	for x in range(6, World.N - 12, 3):
-		for z in range(6, World.N - 12, 3):
+	for x in range(6, World.NX - 12, 3):
+		for z in range(6, World.NZ - 12, 3):
 			if dg: break
 			var p0 := Vector2i(x, z); var p1 := Vector2i(x + 5, z + 5)
 			var path := g.world.plan_road(p0, p1)

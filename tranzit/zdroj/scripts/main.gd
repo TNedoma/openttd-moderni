@@ -40,7 +40,11 @@ func _ready() -> void:
 		for a in args:
 			if a.begins_with("--seed="):
 				seed_value = int(a.substr(7))
-		_start_game({"seed": seed_value, "year": 1990, "towns": 8, "money": 3000000})
+		var gp := {"seed": seed_value, "year": 1990, "towns": 8, "money": 3000000}
+		for a in args:
+			if a.begins_with("--map="): gp["map"] = a.substr(6)
+			if a.begins_with("--climate="): gp["climate"] = int(a.substr(10))
+		_start_game(gp)
 	else:
 		_open_menu(false)
 		if "--menushot" in args:
@@ -95,10 +99,12 @@ func _start_game(p: Dictionary) -> void:
 	game.traffic = Settings.traffic
 	game.money = int(p.money)
 	add_child(game)
-	game.setup(int(p.seed), int(p.year), int(p.towns))
+	game.setup(int(p.seed), int(p.year), int(p.towns), p)
 	rig = CameraRig.new(); rig.game = game
 	add_child(rig)
-	var c: Vector2i = game.towns[0].center if not game.towns.is_empty() else Vector2i(World.N / 2, World.N / 2)
+	var c: Vector2i = game.towns[0].center if not game.towns.is_empty() else Vector2i(World.NX / 2, World.NZ / 2)
+	for t in game.towns:
+		if t.pop > game.towns[game.town_of(c)].pop: c = t.center
 	rig.look_at_point(game.world.center(c.x, c.y), 240.0)
 	ghost.mesh = ghost_mesh
 	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -128,21 +134,28 @@ func _shot() -> void:
 		game.step(0.05)
 	game.refresh_chunks()
 	var home: Dictionary = game.towns[0]
-	if not game.lines.is_empty():
+	for tt in game.towns:
+		if tt.pop > home.pop: home = tt
+	if not game.lines.is_empty() and game.world.preset_towns.is_empty():
 		home = game.towns[game.town_of(game.stops[game.lines[0].stops[0]].tile)]
 	var hc := game.world.center(home.center.x, home.center.y)
 	ui.visible = false
-	var views := [[hc, 230.0, 34.0, 30.0], [hc + Vector3(15, 0, 10), 70.0, 24.0, -50.0], [hc + Vector3(-20, 0, -5), 38.0, 16.0, 120.0]]
+	var views := [[hc, 230.0, 34.0, 30.0], [hc + Vector3(15, 0, 10), 70.0, 24.0, -50.0], [hc, 2400.0, 60.0, 0.0]]
+	if "--few" in args: views = [[hc, 320.0, 36.0, 30.0], [hc, 2500.0, 62.0, 0.0]]
 	if bot.rail_spot != Vector3.ZERO:
 		views.append([bot.rail_spot, 60.0, 18.0, 25.0])
 	if not game.buses.is_empty():
 		views.append([game.buses[0].position, 40.0, 20.0, -40.0])
-	views.append([game.world.center(World.N / 2, World.N / 2), 1300.0, 55.0, 20.0])
+	views.append([game.world.center(World.NX / 2, World.NZ / 2), 1300.0, 55.0, 20.0])
 	game.speed = 0.0
 	for i in views.size():
 		rig.yaw = deg_to_rad(views[i][3]); rig.pitch = deg_to_rad(views[i][2])
 		rig.look_at_point(views[i][0], views[i][1])
-		await get_tree().create_timer(2.5).timeout
+		game.focus = rig.target; game.view_dist = rig.dist
+		for w8 in 60:
+			await get_tree().process_frame
+			if game.pending.is_empty() and w8 > 8: break
+		await get_tree().create_timer(1.5).timeout
 		get_viewport().get_texture().get_image().save_png("/tmp/tz_%d.png" % i)
 	get_tree().quit()
 
@@ -482,6 +495,7 @@ func _update_ghost() -> void:
 func _process(delta: float) -> void:
 	if game == null:
 		return
+	game.focus = rig.target; game.view_dist = rig.dist
 	if toast_time > 0.0:
 		toast_time -= delta
 		if toast_time <= 0.0:

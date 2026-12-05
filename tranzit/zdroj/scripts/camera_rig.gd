@@ -21,7 +21,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
 			dist = maxf(18.0, dist * 0.88); _apply()
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
-			dist = minf(1400.0, dist * 1.13); _apply()
+			dist = minf(2600.0, dist * 1.13); _apply()
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			_pan_drag = e.pressed
 		elif e.button_index == MOUSE_BUTTON_MIDDLE:
@@ -55,8 +55,7 @@ func _pan(v: Vector2) -> void:
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
 	target += right * v.x - fwd * v.y
-	var lim := World.N * World.TS
-	target.x = clampf(target.x, 0, lim); target.z = clampf(target.z, 0, lim)
+	target.x = clampf(target.x, 0, World.NX * World.TS); target.z = clampf(target.z, 0, World.NZ * World.TS)
 	_apply()
 
 func _apply() -> void:
