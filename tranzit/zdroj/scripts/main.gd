@@ -1,7 +1,7 @@
 extends Node3D
 ## Tranzit: scene setup, tools, input and UI.
 
-enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE }
+enum Tool { INFO, ROAD, STOP, DEPOT, LINE, BULLDOZE, RAIL }
 
 var game: Game
 var rig: CameraRig
@@ -52,6 +52,10 @@ func _ready() -> void:
 		var bot := preload("res://tests/bot.gd").new()
 		add_child(bot)
 		bot.run(self)
+	elif "--gallery" in args:
+		var gal := preload("res://tests/gallery.gd").new()
+		add_child(gal)
+		gal.run(self)
 	elif "--shot" in args:
 		_shot()
 	else:
@@ -65,23 +69,23 @@ func _shot() -> void:
 	for i in 400:
 		game.step(0.05)
 	game.refresh_chunks()
-	var big: Dictionary = game.towns[0]
-	for t in game.towns:
-		if t.pop > big.pop: big = t
-	rig.yaw = deg_to_rad(30); rig.pitch = deg_to_rad(36)
-	rig.look_at_point(game.world.center(big.center.x, big.center.y), 260.0)
-	await get_tree().create_timer(3.0).timeout
-	get_viewport().get_texture().get_image().save_png("/tmp/tranzit_shot1.png")
+	var home: Dictionary = game.towns[0]
+	if not game.lines.is_empty():
+		home = game.towns[game.town_of(game.stops[game.lines[0].stops[0]].tile)]
+	var hc := game.world.center(home.center.x, home.center.y)
+	ui.visible = false
+	var views := [[hc, 230.0, 34.0, 30.0], [hc + Vector3(15, 0, 10), 70.0, 24.0, -50.0], [hc + Vector3(-20, 0, -5), 38.0, 16.0, 120.0]]
+	if bot.rail_spot != Vector3.ZERO:
+		views.append([bot.rail_spot, 60.0, 18.0, 25.0])
 	if not game.buses.is_empty():
-		var bus: Node3D = game.buses[0]
-		rig.pitch = deg_to_rad(22); rig.yaw = deg_to_rad(-40)
-		rig.look_at_point(bus.position, 45.0)
-		game.speed = 0.0
-	await get_tree().create_timer(2.0).timeout
-	get_viewport().get_texture().get_image().save_png("/tmp/tranzit_shot2.png")
-	rig.pitch = deg_to_rad(55); rig.yaw = deg_to_rad(20); rig.look_at_point(game.world.center(World.N / 2, World.N / 2), 1300.0)
-	await get_tree().create_timer(2.0).timeout
-	get_viewport().get_texture().get_image().save_png("/tmp/tranzit_shot3.png")
+		views.append([game.buses[0].position, 40.0, 20.0, -40.0])
+	views.append([game.world.center(World.N / 2, World.N / 2), 1300.0, 55.0, 20.0])
+	game.speed = 0.0
+	for i in views.size():
+		rig.yaw = deg_to_rad(views[i][3]); rig.pitch = deg_to_rad(views[i][2])
+		rig.look_at_point(views[i][0], views[i][1])
+		await get_tree().create_timer(2.5).timeout
+		get_viewport().get_texture().get_image().save_png("/tmp/tz_%d.png" % i)
 	get_tree().quit()
 
 func _setup_environment() -> void:
@@ -97,7 +101,7 @@ func _setup_environment() -> void:
 	sky.sky_material = sm
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 0.7
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.ssao_enabled = true
@@ -116,9 +120,9 @@ func _setup_environment() -> void:
 	var we := WorldEnvironment.new(); we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, -35, 0)
-	sun.light_energy = 1.25
-	sun.light_color = Color(1.0, 0.96, 0.9)
+	sun.rotation_degrees = Vector3(-42, -40, 0)
+	sun.light_energy = 1.12
+	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 700.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -162,7 +166,7 @@ func _build_ui() -> void:
 	bot.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); bot.position = Vector2(-430, -64)
 	root.add_child(bot)
 	var tb := HBoxContainer.new(); tb.add_theme_constant_override("separation", 8); bot.add_child(tb)
-	for t in [[Tool.INFO, "Výběr (Esc)"], [Tool.ROAD, "Silnice (R)"], [Tool.STOP, "Zastávka (Z)"], [Tool.DEPOT, "Depo (P)"], [Tool.LINE, "Nová linka (L)"], [Tool.BULLDOZE, "Bourat (B)"]]:
+	for t in [[Tool.INFO, "Výběr (Esc)"], [Tool.ROAD, "Silnice (R)"], [Tool.RAIL, "Koleje (T)"], [Tool.STOP, "Zastávka (Z)"], [Tool.DEPOT, "Depo (P)"], [Tool.LINE, "Nová linka (L)"], [Tool.BULLDOZE, "Bourat (B)"]]:
 		var b := Button.new(); b.text = t[1]; b.toggle_mode = true
 		var tv: int = t[0]
 		b.pressed.connect(func(): set_tool(tv))
@@ -214,7 +218,8 @@ func set_tool(t: int) -> void:
 		Tool.STOP: "Zastávka: klikni na rovný úsek silnice (%s). Obsluhuje okolí 4 políček." % Game.fmt_money(Game.STOP_COST),
 		Tool.DEPOT: "Depo: klikni na volný pozemek vedle silnice (%s)." % Game.fmt_money(Game.DEPOT_COST),
 		Tool.LINE: "Nová linka: klikej na zastávky v pořadí, Enter nebo pravé tlačítko linku vytvoří.",
-		Tool.BULLDOZE: "Bourání: klikni na silnici, zastávku nebo budovu.",
+		Tool.BULLDOZE: "Bourání: klikni na silnici, koleje, zastávku nebo budovu.",
+		Tool.RAIL: "Koleje: táhni levým tlačítkem (%s za políčko). Vlaky přijdou v další verzi." % Game.fmt_money(Game.RAIL_COST),
 	}
 	lbl_hint.text = hints[t]
 
@@ -291,6 +296,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_ESCAPE: set_tool(Tool.INFO); info_panel.visible = false
 			KEY_R: set_tool(Tool.ROAD)
 			KEY_Z: set_tool(Tool.STOP)
+			KEY_T: set_tool(Tool.RAIL)
 			KEY_P: set_tool(Tool.DEPOT)
 			KEY_L: set_tool(Tool.LINE)
 			KEY_B: set_tool(Tool.BULLDOZE)
@@ -304,9 +310,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		var t := _pick_tile(e.position)
 		if e.pressed:
 			_click(t)
-		elif tool == Tool.ROAD and drag_start.x >= 0:
+		elif (tool == Tool.ROAD or tool == Tool.RAIL) and drag_start.x >= 0:
 			if t.x >= 0:
-				game.build_road(drag_start, t)
+				if tool == Tool.ROAD:
+					game.build_road(drag_start, t)
+				else:
+					game.build_rail(drag_start, t)
 			drag_start = Vector2i(-1, -1)
 			_update_ghost()
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed and tool == Tool.LINE and line_draft.size() >= 2:
@@ -316,7 +325,7 @@ func _click(t: Vector2i) -> void:
 	if not game.world.inside(t.x, t.y):
 		return
 	match tool:
-		Tool.ROAD:
+		Tool.ROAD, Tool.RAIL:
 			drag_start = t
 		Tool.STOP:
 			if game.build_stop(t) >= 0:
@@ -373,7 +382,11 @@ func _update_ghost() -> void:
 	ghost_mesh.clear_surfaces()
 	var tiles: Array = []
 	var ok := true
-	if tool == Tool.ROAD and drag_start.x >= 0 and hover.x >= 0:
+	if tool == Tool.RAIL and drag_start.x >= 0 and hover.x >= 0:
+		tiles = game.world.plan_road(drag_start, hover)
+		ok = game.world.rail_path_ok(tiles)
+		lbl_hint.text = "Koleje: %d políček" % tiles.size()
+	elif tool == Tool.ROAD and drag_start.x >= 0 and hover.x >= 0:
 		tiles = game.world.plan_road(drag_start, hover)
 		ok = game.world.road_path_ok(tiles)
 		lbl_hint.text = "Silnice: %d políček, cena %s" % [tiles.size(), Game.fmt_money(game.road_cost(drag_start, hover))]

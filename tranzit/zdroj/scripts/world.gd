@@ -12,23 +12,38 @@ const DIR_S := 4        # +z
 const DIR_W := 8        # -x
 const DIRS := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 const BITS := [1, 2, 4, 8]
+## All eight directions: N E S W, then NE SE SW NW. Bit k of a mask = connection toward DIRS8[k].
+const DIRS8 := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
+const BITS8 := [1, 2, 4, 8, 16, 32, 64, 128]
+const OPP8 := [2, 3, 0, 1, 6, 7, 4, 5]
+const CARDINAL := 15
 
 var heights := PackedFloat32Array()     # (N+1)^2 corner heights
 var road := PackedByteArray()           # connection mask per tile
+var rail := PackedByteArray()           # rail connection mask per tile
 var building := PackedInt32Array()      # building index or -1
 var stop := PackedInt32Array()          # stop index or -1
 var depot := PackedInt32Array()         # depot index or -1
 var buildings: Array = []               # Dictionary per building
 var dirty_chunks := {}                  # Vector2i -> true
 var rng := RandomNumberGenerator.new()
+var forest := FastNoiseLite.new()
+var farm := FastNoiseLite.new()
+var plots := FastNoiseLite.new()
 
 func _init(seed_value: int = 1) -> void:
 	rng.seed = seed_value
 	heights.resize((N + 1) * (N + 1))
 	road.resize(N * N)
+	rail.resize(N * N)
 	building.resize(N * N); building.fill(-1)
 	stop.resize(N * N); stop.fill(-1)
 	depot.resize(N * N); depot.fill(-1)
+	forest.seed = seed_value + 99; forest.frequency = 0.045
+	farm.seed = seed_value + 5; farm.frequency = 0.02
+	plots.seed = seed_value + 31; plots.noise_type = FastNoiseLite.TYPE_CELLULAR
+	plots.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE; plots.frequency = 0.11
+	plots.cellular_jitter = 0.6
 	_generate_terrain(seed_value)
 
 func _generate_terrain(seed_value: int) -> void:
@@ -105,7 +120,7 @@ func is_free(x: int, z: int) -> bool:
 	if not inside(x, z):
 		return false
 	var i := idx(x, z)
-	return road[i] == 0 and building[i] < 0 and depot[i] < 0
+	return road[i] == 0 and rail[i] == 0 and building[i] < 0 and depot[i] < 0
 
 func can_have_road(x: int, z: int) -> bool:
 	if not inside(x, z) or is_water(x, z):
@@ -113,40 +128,62 @@ func can_have_road(x: int, z: int) -> bool:
 	var i := idx(x, z)
 	if building[i] >= 0 or depot[i] >= 0:
 		return false
+	var rl := rail[i]
+	if rl != 0 and rl != (DIR_N | DIR_S) and rl != (DIR_E | DIR_W):
+		return false
 	return tile_max(x, z) - tile_min(x, z) < 4.5
 
 func can_build_lot(x: int, z: int) -> bool:
-	return is_free(x, z) and not is_water(x, z) and tile_max(x, z) - tile_min(x, z) < 5.0
+	return is_free(x, z) and not corner_used(x, z) and not is_water(x, z) and tile_max(x, z) - tile_min(x, z) < 5.0
 
 func flatten(x: int, z: int) -> void:
 	var h := maxf(tile_h(x, z), SEA + 0.6)
 	for c in [Vector2i(x, z), Vector2i(x + 1, z), Vector2i(x, z + 1), Vector2i(x + 1, z + 1)]:
 		set_corner(c.x, c.y, h)
 
-## Connect two neighbouring tiles with a road. Returns false if not possible.
-func connect_tiles(a: Vector2i, b: Vector2i) -> bool:
-	var d := b - a
-	var k := DIRS.find(d)
-	if k < 0 or not can_have_road(a.x, a.y) or not can_have_road(b.x, b.y):
-		return false
-	road[idx(a.x, a.y)] |= BITS[k]
-	road[idx(b.x, b.y)] |= BITS[(k + 2) % 4]
-	mark_dirty(a.x, a.y); mark_dirty(b.x, b.y)
+## A diagonal link between a and b squeezes past the two tiles sharing its corner.
+func diagonal_clear(a: Vector2i, b: Vector2i) -> bool:
+	for t in [Vector2i(a.x, b.y), Vector2i(b.x, a.y)]:
+		if inside(t.x, t.y) and (building[idx(t.x, t.y)] >= 0 or depot[idx(t.x, t.y)] >= 0):
+			return false
 	return true
 
-## Build a straight or L-shaped road from a to b. Returns number of new tiles (or -1 if blocked).
+## True if a diagonal road or rail passes one of this tile's corners.
+func corner_used(x: int, z: int) -> bool:
+	for c in [[1, 0, 128 | 64], [-1, 0, 16 | 32]]:
+		var px: int = x + c[0]
+		if inside(px, z) and ((road[idx(px, z)] | rail[idx(px, z)]) & int(c[2])) != 0:
+			return true
+	return false
+
+## Connect two neighbouring tiles (8 directions) with a road. Returns false if not possible.
+func connect_tiles(a: Vector2i, b: Vector2i) -> bool:
+	var k := DIRS8.find(b - a)
+	if k < 0 or not can_have_road(a.x, a.y) or not can_have_road(b.x, b.y):
+		return false
+	if k >= 4 and not diagonal_clear(a, b):
+		return false
+	road[idx(a.x, a.y)] |= BITS8[k]
+	road[idx(b.x, b.y)] |= BITS8[OPP8[k]]
+	mark_dirty(a.x, a.y); mark_dirty(b.x, b.y)
+	if k >= 4:
+		mark_dirty(a.x, b.y); mark_dirty(b.x, a.y)
+	return true
+
+## Path for dragging from a to b: diagonal first, then straight (8 directions).
 func plan_road(a: Vector2i, b: Vector2i) -> Array:
 	var path: Array = [a]
 	var p := a
-	while p.x != b.x:
-		p = p + Vector2i(signi(b.x - p.x), 0); path.append(p)
-	while p.y != b.y:
-		p = p + Vector2i(0, signi(b.y - p.y)); path.append(p)
+	while p != b:
+		p = p + Vector2i(signi(b.x - p.x), signi(b.y - p.y)); path.append(p)
 	return path
 
 func road_path_ok(path: Array) -> bool:
-	for p in path:
+	for i in path.size():
+		var p: Vector2i = path[i]
 		if not can_have_road(p.x, p.y):
+			return false
+		if i > 0 and (p - path[i - 1]).x != 0 and (p - path[i - 1]).y != 0 and not diagonal_clear(path[i - 1], p):
 			return false
 	return true
 
@@ -165,10 +202,10 @@ func build_road_path(path: Array) -> int:
 func remove_road(x: int, z: int) -> bool:
 	if not inside(x, z) or road[idx(x, z)] == 0 or stop[idx(x, z)] >= 0:
 		return false
-	for k in 4:
-		var n: Vector2i = Vector2i(x, z) + DIRS[k]
+	for k in 8:
+		var n: Vector2i = Vector2i(x, z) + DIRS8[k]
 		if inside(n.x, n.y):
-			road[idx(n.x, n.y)] &= ~BITS[(k + 2) % 4]
+			road[idx(n.x, n.y)] &= ~BITS8[OPP8[k]]
 			mark_dirty(n.x, n.y)
 	road[idx(x, z)] = 0
 	mark_dirty(x, z)
@@ -177,9 +214,9 @@ func remove_road(x: int, z: int) -> bool:
 func road_neighbors(p: Vector2i) -> Array:
 	var out: Array = []
 	var m := road[idx(p.x, p.y)]
-	for k in 4:
-		if m & BITS[k]:
-			out.append(p + DIRS[k])
+	for k in 8:
+		if m & BITS8[k]:
+			out.append(p + DIRS8[k])
 	return out
 
 ## A* over the road network (binary heap). Returns tile list from a to b inclusive, or [] if unreachable.
@@ -206,10 +243,11 @@ func find_path(a: Vector2i, b: Vector2i) -> Array:
 		for nb in road_neighbors(cur):
 			if not inside(nb.x, nb.y) or closed.has(nb):
 				continue
-			var ng: float = g[cur] + 1.0
+			var ng: float = g[cur] + (1.0 if nb.x == cur.x or nb.y == cur.y else 1.41)
 			if ng < g.get(nb, INF):
 				came[nb] = cur; g[nb] = ng
-				_heap_push(heap, [ng + abs(nb.x - b.x) + abs(nb.y - b.y), nb])
+				var hx: int = absi(nb.x - b.x); var hz: int = absi(nb.y - b.y)
+				_heap_push(heap, [ng + maxi(hx, hz) + 0.41 * mini(hx, hz), nb])
 	return []
 
 func _heap_push(h: Array, item: Array) -> void:
@@ -234,3 +272,75 @@ func _heap_pop(h: Array) -> Array:
 			if m == i: break
 			var t = h[m]; h[m] = h[i]; h[i] = t; i = m
 	return top
+
+# ------------------------------------------------------------------ rails
+
+func can_have_rail(x: int, z: int) -> bool:
+	if not inside(x, z) or is_water(x, z):
+		return false
+	var i := idx(x, z)
+	if building[i] >= 0 or depot[i] >= 0 or stop[i] >= 0:
+		return false
+	# level crossings only over straight roads
+	var r := road[i]
+	if r != 0 and r != (DIR_N | DIR_S) and r != (DIR_E | DIR_W):
+		return false
+	return tile_max(x, z) - tile_min(x, z) < 3.0
+
+func rail_path_ok(path: Array) -> bool:
+	for i in path.size():
+		var p: Vector2i = path[i]
+		if not can_have_rail(p.x, p.y):
+			return false
+		var r := road[idx(p.x, p.y)]
+		if r != 0:
+			# must cross the road at a right angle
+			var d: Vector2i = (path[i + 1] - p) if i + 1 < path.size() else (p - path[i - 1] if i > 0 else Vector2i(1, 0))
+			if d.x != 0 and d.y != 0:
+				return false
+			if (d.x != 0 and r != (DIR_N | DIR_S)) or (d.y != 0 and r != (DIR_E | DIR_W)):
+				return false
+			if i > 0 and i + 1 < path.size() and (path[i + 1] - p) != (p - path[i - 1]):
+				return false
+		if i > 0 and (p - path[i - 1]).x != 0 and (p - path[i - 1]).y != 0 and not diagonal_clear(path[i - 1], p):
+			return false
+	return true
+
+func build_rail_path(path: Array) -> int:
+	var added := 0
+	for i in path.size():
+		var p: Vector2i = path[i]
+		if rail[idx(p.x, p.y)] == 0:
+			added += 1
+		if i > 0:
+			var k := DIRS8.find(p - path[i - 1])
+			rail[idx(path[i - 1].x, path[i - 1].y)] |= BITS8[k]
+			rail[idx(p.x, p.y)] |= BITS8[OPP8[k]]
+			mark_dirty(path[i - 1].x, p.y); mark_dirty(p.x, path[i - 1].y)
+		mark_dirty(p.x, p.y)
+	return added
+
+func remove_rail(x: int, z: int) -> bool:
+	if not inside(x, z) or rail[idx(x, z)] == 0:
+		return false
+	for k in 8:
+		var n: Vector2i = Vector2i(x, z) + DIRS8[k]
+		if inside(n.x, n.y):
+			rail[idx(n.x, n.y)] &= ~BITS8[OPP8[k]]
+			mark_dirty(n.x, n.y)
+	rail[idx(x, z)] = 0
+	mark_dirty(x, z)
+	return true
+
+# ------------------------------------------------------------------ scenery
+
+func forest_density(x: int, z: int) -> float:
+	return forest.get_noise_2d(x, z) * 0.5 + 0.5
+
+## Field type 0..4 for farm land, -1 elsewhere.
+func field_id(x: int, z: int) -> int:
+	if not inside(x, z) or tile_max(x, z) - tile_min(x, z) > 1.6 or tile_min(x, z) < SEA + 1.6 or tile_max(x, z) > 20.0:
+		return -1
+	if farm.get_noise_2d(x, z) < 0.05 or forest_density(x, z) > 0.5:
+		return -1
+	return int(absf(plots.get_noise_2d(x, z)) * 97.0) % 5

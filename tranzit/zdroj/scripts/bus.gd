@@ -24,7 +24,7 @@ var mesh_node: MeshInstance3D
 func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> void:
 	game = g; line_index = li; model = m; tile = start
 	mesh_node = MeshInstance3D.new()
-	mesh_node.mesh = Meshes.bus_mesh(m.mesh, colour)
+	mesh_node.mesh = Vehicles.mesh("bus%d" % m.mesh, colour)
 	add_child(mesh_node)
 	position = game.world.center(start.x, start.y)
 	_plan()
@@ -61,7 +61,7 @@ func _plan() -> void:
 	seg = 0; seg_pos = 0.0
 
 func _right(d: Vector2i) -> Vector3:
-	return Vector3(-d.y, 0, d.x)
+	return Vector3(-d.y, 0, d.x).normalized()
 
 func _lane_points(p: Array) -> PackedVector3Array:
 	var w := game.world
@@ -73,31 +73,28 @@ func _lane_points(p: Array) -> PackedVector3Array:
 		var din: Vector2i
 		if i > 0:
 			din = t - p[i - 1]
-		elif prev_tile.x > -900 and (t - prev_tile).abs().x + (t - prev_tile).abs().y == 1:
+		elif prev_tile.x > -900 and maxi(absi(t.x - prev_tile.x), absi(t.y - prev_tile.y)) == 1:
 			din = t - prev_tile
 		else:
 			din = (p[1] - t) if p.size() > 1 else Vector2i(1, 0)
 		var dout: Vector2i = (p[i + 1] - t) if i + 1 < p.size() else din
-		var entry := c - Vector3(din.x, 0, din.y) * TS * 0.5 + _right(din) * LANE
-		var exitp := c + Vector3(dout.x, 0, dout.y) * TS * 0.5 + _right(dout) * LANE
+		var rin := _right(din); var rout := _right(dout)
+		var entry := c - Vector3(din.x, 0, din.y) * TS * 0.5 + rin * LANE
+		var exitp := c + Vector3(dout.x, 0, dout.y) * TS * 0.5 + rout * LANE
 		if i == 0:
-			entry = c + _right(din) * LANE
-			if dout != din:
-				entry = c + _right(dout) * LANE - Vector3(dout.x, 0, dout.y) * 0.5
+			entry = c + rout * LANE
 		if i + 1 == p.size():
-			exitp = c + _right(din) * LANE
-		var ctrl := c + _right(din) * LANE + _right(dout) * LANE
-		if din == dout:
-			ctrl = (entry + exitp) * 0.5
-		elif din == -dout:
-			ctrl = c
-		var n := 1 if din == dout else 5
+			exitp = c + rin * LANE
+		var dotr := rin.dot(rout)
+		var ctrl := c
+		if dotr > -0.9:
+			ctrl = c + (rin + rout) * LANE / (1.0 + dotr)
+		var n := 1 if din == dout else 6
 		if i == 0:
 			out.append(entry)
 		for k in range(1, n + 1):
 			var s := float(k) / n
-			var q := entry.lerp(ctrl, s).lerp(ctrl.lerp(exitp, s), s)
-			out.append(q)
+			out.append(entry.lerp(ctrl, s).lerp(ctrl.lerp(exitp, s), s))
 	for i in out.size():
 		out[i].y = w.height_at(out[i].x, out[i].z) + 0.06
 	return out

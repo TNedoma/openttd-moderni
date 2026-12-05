@@ -62,8 +62,37 @@ func build_demo(main) -> Array:
 				continue
 			for k in 3:
 				g.add_bus(li)
+			_demo_rail(g, a)
 			return [li, sa, sb]
 	return []
+
+var rail_spot := Vector3.ZERO
+
+func _demo_rail(g: Game, a: Vector2i) -> void:
+	# a piece of track with a parked train next to the town, for screenshots
+	for off in [7, -7, 9, -9, 11, -11]:
+		var p0 := a + Vector2i(-9, off); var p1 := a + Vector2i(9, off)
+		var path := g.world.plan_road(p0, p1)
+		if not g.world.rail_path_ok(path):
+			continue
+		var free := true
+		for p in path:
+			if g.world.building[g.world.idx(p.x, p.y)] >= 0: free = false
+		if not free: continue
+		g.build_rail(p0, p1)
+		var names := ["loco_electric", "coach", "coach", "coach"]
+		var x: float = (a.x + 3) * World.TS
+		var zc: float = (a.y + off + 0.5) * World.TS
+		for n in names:
+			var L: float = Vehicles.length(n)
+			var mi := MeshInstance3D.new()
+			mi.mesh = Vehicles.mesh(n, "0.1,0.35,0.7")
+			x -= L * 0.5
+			mi.position = Vector3(x, g.world.height_at(x, zc) + 0.6, zc)
+			x -= L * 0.5 + 0.8
+			g.obj_root.add_child(mi)
+		rail_spot = Vector3((a.x - 1) * World.TS, g.world.height_at((a.x - 1) * World.TS, zc), zc)
+		return
 
 func run(main) -> void:
 	var g: Game = main.game
@@ -138,6 +167,23 @@ func run(main) -> void:
 			g.build_road(tt - Vector2i(1, 0), tt + Vector2i(1, 0)); lone = g.build_stop(tt); break
 	if lone >= 0:
 		check(g.create_line([res[1], lone]) < 0, "line between unconnected stops refused")
+	# diagonal road: build one on free land and drive a path over it
+	var dg := false
+	for x in range(6, World.N - 12, 3):
+		for z in range(6, World.N - 12, 3):
+			if dg: break
+			var p0 := Vector2i(x, z); var p1 := Vector2i(x + 5, z + 5)
+			var path := g.world.plan_road(p0, p1)
+			var free := true
+			for q in path:
+				if not g.world.is_free(q.x, q.y): free = false
+			if not free or not g.world.road_path_ok(path): continue
+			g.build_road(p0, p1)
+			var fp := g.world.find_path(p0, p1)
+			check(fp.size() == 6, "diagonal road built and routed (%d tiles)" % fp.size())
+			check((g.world.road[g.world.idx(x + 1, z + 1)] & (32 | 128)) == (32 | 128), "diagonal connection bits set")
+			dg = true
+	check(dg, "found a place for a diagonal road")
 	_finish()
 
 func _finish() -> void:

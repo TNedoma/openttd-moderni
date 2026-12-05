@@ -15,14 +15,22 @@ static func terrain_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 			var p10 := Vector3((x + 1) * TS, w.corner(x + 1, z), z * TS)
 			var p01 := Vector3(x * TS, w.corner(x, z + 1), (z + 1) * TS)
 			var p11 := Vector3((x + 1) * TS, w.corner(x + 1, z + 1), (z + 1) * TS)
+			var fid := w.field_id(x, z)
+			var shade := 1.0 - 0.28 * clampf((w.forest_density(x, z) - 0.45) * 4.0, 0.0, 1.0)
 			for t in [[p00, p10, p11], [p00, p11, p01]]:
 				var n: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]).normalized()
 				for v in t:
 					st.set_normal(n)
-					st.set_color(_ground_colour(v, n, noise))
+					var col := _ground_colour(v, n, noise) * shade * 0.82
+					if fid >= 0:
+						col = FIELD_COLOURS[fid] * (0.8 + 0.05 * float((x + z * 3) % 3))
+					col.a = 1.0
+					st.set_color(col)
 					st.add_vertex(v)
 	st.set_material(Mats.get_mat("terrain"))
 	return st.commit()
+
+const FIELD_COLOURS := [Color(0.62, 0.55, 0.27), Color(0.33, 0.5, 0.17), Color(0.4, 0.31, 0.2), Color(0.7, 0.66, 0.16), Color(0.47, 0.58, 0.25)]
 
 static func _ground_colour(v: Vector3, n: Vector3, noise: FastNoiseLite) -> Color:
 	var k := noise.get_noise_2d(v.x * 0.1, v.z * 0.1) * 0.5 + 0.5
@@ -37,137 +45,153 @@ static func _ground_colour(v: Vector3, n: Vector3, noise: FastNoiseLite) -> Colo
 		grass = grass.lerp(Color(0.5, 0.49, 0.47), clampf((v.y - 26.0) / 6.0, 0.0, 0.8))
 	return grass
 
-## Roads: each tile is a 5x5 grid of 2 m cells; cells are asphalt or sidewalk.
-static func road_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
+
+static var _tree_meshes: Array = []
+
+## Three species: 0 broadleaf, 1 conifer, 2 birch.
+static func tree_meshes() -> Array:
+	if not _tree_meshes.is_empty():
+		return _tree_meshes
+	var rng := RandomNumberGenerator.new(); rng.seed = 5
+	# broadleaf
 	var b := MeshBuilder.new()
-	var x0 := cx * World.CH; var z0 := cz * World.CH
-	var any := false
-	for z in range(z0, mini(z0 + World.CH, World.N)):
-		for x in range(x0, mini(x0 + World.CH, World.N)):
-			var m := w.road[w.idx(x, z)]
-			if m == 0:
-				continue
-			any = true
-			_road_tile(b, w, x, z, m)
-	if not any:
-		return null
-	return b.commit()
-
-static func _is_asphalt(m: int, i: int, j: int) -> bool:
-	if i >= 1 and i <= 3 and j >= 1 and j <= 3:
-		return true
-	if j == 0 and i >= 1 and i <= 3: return (m & World.DIR_N) != 0
-	if j == 4 and i >= 1 and i <= 3: return (m & World.DIR_S) != 0
-	if i == 4 and j >= 1 and j <= 3: return (m & World.DIR_E) != 0
-	if i == 0 and j >= 1 and j <= 3: return (m & World.DIR_W) != 0
-	return false
-
-static func _road_tile(b: MeshBuilder, w: World, x: int, z: int, m: int) -> void:
-	var C := TS / 5.0
-	var SW := 0.16; var AS := 0.05
-	for j in 5:
-		for i in 5:
-			var ax := x * TS + i * C; var az := z * TS + j * C
-			var asph := _is_asphalt(m, i, j)
-			var off := AS if asph else SW
-			var mat := "asphalt" if asph else "sidewalk"
-			var p := [Vector3(ax, 0, az + C), Vector3(ax + C, 0, az + C), Vector3(ax + C, 0, az), Vector3(ax, 0, az)]
-			for k in 4:
-				p[k].y = w.height_at(p[k].x, p[k].z) + off
-			b.quad(mat, p[0], p[1], p[2], p[3])
-			if not asph:
-				# curbs toward neighbouring asphalt cells
-				for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
-					var ni: int = i + d[0]; var nj: int = j + d[1]
-					if ni < 0 or nj < 0 or ni > 4 or nj > 4 or not _is_asphalt(m, ni, nj):
-						continue
-					var e0: Vector3; var e1: Vector3
-					if d[0] == 1: e0 = Vector3(ax + C, 0, az); e1 = Vector3(ax + C, 0, az + C)
-					elif d[0] == -1: e0 = Vector3(ax, 0, az + C); e1 = Vector3(ax, 0, az)
-					elif d[1] == 1: e0 = Vector3(ax + C, 0, az + C); e1 = Vector3(ax, 0, az + C)
-					else: e0 = Vector3(ax, 0, az); e1 = Vector3(ax + C, 0, az)
-					var h0 := w.height_at(e0.x, e0.z); var h1 := w.height_at(e1.x, e1.z)
-					b.quad("curb", Vector3(e0.x, h0 + AS, e0.z), Vector3(e1.x, h1 + AS, e1.z), Vector3(e1.x, h1 + SW, e1.z), Vector3(e0.x, h0 + SW, e0.z))
-	# centre line dashes on straight pieces
-	var cxw := (x + 0.5) * TS; var czw := (z + 0.5) * TS
-	var straight_ns := m == (World.DIR_N | World.DIR_S)
-	var straight_ew := m == (World.DIR_E | World.DIR_W)
-	if straight_ns or straight_ew:
-		for k in [-1, 1]:
-			var t0: float = k * TS * 0.25 - 1.0; var t1: float = k * TS * 0.25 + 1.0
-			var q: Array
-			if straight_ns:
-				q = [Vector3(cxw - 0.08, 0, czw + t1), Vector3(cxw + 0.08, 0, czw + t1), Vector3(cxw + 0.08, 0, czw + t0), Vector3(cxw - 0.08, 0, czw + t0)]
-			else:
-				q = [Vector3(cxw + t0, 0, czw + 0.08), Vector3(cxw + t1, 0, czw + 0.08), Vector3(cxw + t1, 0, czw - 0.08), Vector3(cxw + t0, 0, czw - 0.08)]
-			for n in 4:
-				q[n].y = w.height_at(q[n].x, q[n].z) + AS + 0.02
-			b.quad("marking", q[0], q[1], q[2], q[3])
-
-static var _tree_mesh: ArrayMesh
+	b.tube("trunk", Vector3.ZERO, Vector3(0, 3.0, 0), 0.3, 0.2, 7)
+	for k in 4:
+		var c := Vector3(rng.randf_range(-0.9, 0.9), 3.6 + k * 0.9, rng.randf_range(-0.9, 0.9))
+		_blob(b, c, 2.3 - k * 0.3, Color(0.75, 0.8, 0.7).lerp(Color(1, 1, 0.95), k / 3.0), rng)
+	_tree_meshes.append(b.commit())
+	# conifer
+	b = MeshBuilder.new()
+	b.tube("trunk", Vector3.ZERO, Vector3(0, 2.0, 0), 0.24, 0.2, 6)
+	for k in 4:
+		var y0 := 1.4 + k * 2.0
+		b.tube("leaf", Vector3(0, y0, 0), Vector3(0, y0 + 3.2, 0), 2.3 - k * 0.48, 0.15, 9, Color(0.55, 0.68, 0.6).lerp(Color(0.75, 0.9, 0.78), k / 3.0))
+	_tree_meshes.append(b.commit())
+	# birch
+	b = MeshBuilder.new()
+	b.tube("birch", Vector3.ZERO, Vector3(0, 5.5, 0), 0.16, 0.1, 6)
+	for k in 3:
+		var c2 := Vector3(rng.randf_range(-0.4, 0.4), 5.0 + k * 1.4, rng.randf_range(-0.4, 0.4))
+		_blob(b, c2, 1.5 - k * 0.25, Color(1.0, 1.1, 0.75), rng)
+	_tree_meshes.append(b.commit())
+	return _tree_meshes
 
 static func tree_mesh() -> ArrayMesh:
-	if _tree_mesh != null:
-		return _tree_mesh
-	var b := MeshBuilder.new()
-	b.cylinder("trunk", Vector3.ZERO, 0.22, 2.6, 6)
-	# foliage: stacked irregular octahedra
-	var rng := RandomNumberGenerator.new(); rng.seed = 5
-	for k in 3:
-		var c := Vector3(rng.randf_range(-0.4, 0.4), 3.2 + k * 1.1, rng.randf_range(-0.4, 0.4))
-		var r := 2.0 - k * 0.45
-		var col := Color(0.12, 0.25, 0.08).lerp(Color(0.22, 0.36, 0.12), k / 2.0)
-		_blob(b, c, r, col, rng)
-	_tree_mesh = b.commit()
-	return _tree_mesh
+	return tree_meshes()[0]
 
 static func _blob(b: MeshBuilder, c: Vector3, r: float, col: Color, rng: RandomNumberGenerator) -> void:
-	var seg := 7
-	var rings := 4
+	var seg := 8
+	var rings := 5
 	var pts := []
 	for i in rings + 1:
 		var row := []
 		var phi := PI * i / rings
 		for j in seg:
 			var th := TAU * j / seg
-			var rr := r * rng.randf_range(0.85, 1.1)
+			var rr := r * rng.randf_range(0.82, 1.12)
 			row.append(c + Vector3(sin(phi) * cos(th) * rr, cos(phi) * rr * 0.85, sin(phi) * sin(th) * rr))
 		pts.append(row)
 	for i in rings:
 		for j in seg:
-			var a: Vector3 = pts[i][j]; var bb: Vector3 = pts[i][(j + 1) % seg]
-			var cc: Vector3 = pts[i + 1][(j + 1) % seg]; var d: Vector3 = pts[i + 1][j]
-			var shade := 0.85 + 0.25 * (1.0 - float(i) / rings)
-			b.quad("leaf", a, bb, cc, d, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * shade)
+			var shade := 0.72 + 0.4 * (1.0 - float(i) / rings)
+			b.squad("leaf", pts[i][j], pts[i][(j + 1) % seg], pts[i + 1][(j + 1) % seg], pts[i + 1][j], col * shade)
 
-## Trees for a chunk: deterministic positions on free land tiles.
-static func trees_chunk(w: World, cx: int, cz: int, forest: FastNoiseLite) -> MultiMesh:
-	var xf := []
+static var _bush: ArrayMesh
+static var _rock: ArrayMesh
+static func bush_mesh() -> ArrayMesh:
+	if _bush == null:
+		var b := MeshBuilder.new()
+		var rng := RandomNumberGenerator.new(); rng.seed = 11
+		_blob(b, Vector3(0, 0.6, 0), 1.0, Color(0.9, 1.0, 0.85), rng)
+		_blob(b, Vector3(0.8, 0.45, 0.3), 0.7, Color(0.8, 0.95, 0.8), rng)
+		_bush = b.commit()
+	return _bush
+
+static func rock_mesh() -> ArrayMesh:
+	if _rock == null:
+		var b := MeshBuilder.new()
+		var rng := RandomNumberGenerator.new(); rng.seed = 21
+		var pts := []
+		for i in 4:
+			var row := []
+			for j in 6:
+				var th := TAU * j / 6.0; var phi := PI * i / 3.0
+				var rr := rng.randf_range(0.7, 1.2)
+				row.append(Vector3(sin(phi) * cos(th) * rr * 1.3, cos(phi) * rr * 0.7 + 0.3, sin(phi) * sin(th) * rr))
+			pts.append(row)
+		for i in 3:
+			for j in 6:
+				b.quad("rock", pts[i][j], pts[i][(j + 1) % 6], pts[i + 1][(j + 1) % 6], pts[i + 1][j])
+		_rock = b.commit()
+	return _rock
+
+const LEAF_TINTS := [Color(0.2, 0.38, 0.13), Color(0.26, 0.44, 0.15), Color(0.17, 0.33, 0.12), Color(0.33, 0.47, 0.16), Color(0.22, 0.4, 0.2)]
+const CONIFER_TINTS := [Color(0.1, 0.25, 0.14), Color(0.13, 0.29, 0.15), Color(0.09, 0.22, 0.13)]
+
+## Vegetation for a chunk. Returns MultiMeshes: [broadleaf, conifer, birch, bush, rock].
+static func trees_chunk(w: World, cx: int, cz: int) -> Array:
+	var xf := [[], [], [], [], []]
+	var cols := [[], [], [], [], []]
 	var x0 := cx * World.CH; var z0 := cz * World.CH
 	for z in range(z0, mini(z0 + World.CH, World.N)):
 		for x in range(x0, mini(x0 + World.CH, World.N)):
-			if not w.is_free(x, z) or w.is_water(x, z):
+			if not w.is_free(x, z) or w.is_water(x, z) or w.corner_used(x, z):
 				continue
-			var dens := forest.get_noise_2d(x, z) * 0.5 + 0.5
+			var fid := w.field_id(x, z)
+			var dens := w.forest_density(x, z)
 			var h := hash(Vector2i(x, z))
+			var elev := w.tile_h(x, z)
+			var steep := w.tile_max(x, z) - w.tile_min(x, z)
 			var count := 0
-			if dens > 0.62: count = 3 + (h % 3)
-			elif dens > 0.5: count = 1 + (h % 2)
-			elif h % 23 == 0: count = 1
+			if fid >= 0:
+				# field edges get an occasional lone tree or hedge bush
+				if w.field_id(x + 1, z) != fid and h % 5 == 0: count = 1
+			elif dens > 0.62: count = 4 + (h % 3)
+			elif dens > 0.5: count = 1 + (h % 3)
+			elif h % 17 == 0: count = 1
+			if elev < World.SEA + 1.2: count = 0
 			for k in count:
 				var hh := hash(Vector3i(x, z, k))
-				var px := (x + 0.15 + 0.7 * float(hh % 997) / 997.0) * TS
-				var pz := (z + 0.15 + 0.7 * float((hh / 997) % 991) / 991.0) * TS
-				var s := 0.8 + 0.6 * float((hh / 7) % 100) / 100.0
-				var t := Transform3D(Basis(Vector3.UP, float(hh % 628) / 100.0).scaled(Vector3(s, s * (0.9 + 0.3 * float(hh % 10) / 10.0), s)), Vector3(px, w.height_at(px, pz) - 0.1, pz))
-				xf.append(t)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = tree_mesh()
-	mm.instance_count = xf.size()
-	for i in xf.size():
-		mm.set_instance_transform(i, xf[i])
-	return mm
+				var px := (x + 0.1 + 0.8 * float(hh % 997) / 997.0) * TS
+				var pz := (z + 0.1 + 0.8 * float((hh / 997) % 991) / 991.0) * TS
+				var s := 0.75 + 0.7 * float((hh / 7) % 100) / 100.0
+				var sp := 0
+				var conif := clampf((elev - 12.0) / 10.0, 0.05, 0.9)
+				var r := float((hh / 13) % 1000) / 1000.0
+				if r < conif: sp = 1
+				elif r > 0.9: sp = 2
+				if fid >= 0 and k == 0 and hh % 2 == 0: sp = 3
+				var tint: Color = CONIFER_TINTS[(hh / 3) % 3] if sp == 1 else LEAF_TINTS[(hh / 3) % 5]
+				tint = tint * (0.9 + 0.25 * float((hh / 11) % 100) / 100.0)
+				xf[sp].append(Transform3D(Basis(Vector3.UP, float(hh % 628) / 100.0).scaled(Vector3(s, s * (0.9 + 0.35 * float(hh % 10) / 10.0), s)), Vector3(px, w.height_at(px, pz) - 0.1, pz)))
+				cols[sp].append(tint)
+			# undergrowth and rocks
+			if fid < 0:
+				if h % 7 == 1 and dens > 0.35:
+					var bx := (x + 0.5 + 0.3 * sin(float(h))) * TS; var bz := (z + 0.5 + 0.3 * cos(float(h))) * TS
+					var bs := 0.7 + float(h % 50) / 60.0
+					xf[3].append(Transform3D(Basis(Vector3.UP, float(h % 628) / 100.0).scaled(Vector3(bs, bs, bs)), Vector3(bx, w.height_at(bx, bz) - 0.1, bz)))
+					cols[3].append(LEAF_TINTS[h % 5] * 0.9)
+				if (steep > 3.0 and h % 3 == 0) or h % 61 == 0:
+					var rx := (x + 0.3 + 0.4 * float(h % 89) / 89.0) * TS; var rz := (z + 0.3 + 0.4 * float(h % 83) / 83.0) * TS
+					var rs := 0.6 + float(h % 40) / 25.0
+					xf[4].append(Transform3D(Basis(Vector3.UP, float(h % 628) / 100.0).scaled(Vector3(rs, rs, rs)), Vector3(rx, w.height_at(rx, rz) - 0.2, rz)))
+					cols[4].append(Color(1, 1, 1) * (0.8 + float(h % 30) / 100.0))
+	var meshes: Array = tree_meshes() + [bush_mesh(), rock_mesh()]
+	var out: Array = []
+	for sp in 5:
+		if xf[sp].is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = meshes[sp]
+		mm.instance_count = xf[sp].size()
+		for i in xf[sp].size():
+			mm.set_instance_transform(i, xf[sp][i])
+			mm.set_instance_color(i, cols[sp][i])
+		out.append(mm)
+	return out
 
 const PLASTER := ["0.93,0.91,0.86", "0.95,0.93,0.88", "0.88,0.84,0.76", "0.82,0.80,0.78", "0.90,0.80,0.68", "0.78,0.56,0.45", "0.86,0.88,0.90", "0.72,0.74,0.70"]
 const AWNING := ["0.75,0.15,0.12", "0.12,0.35,0.6", "0.15,0.5,0.3", "0.85,0.6,0.1"]

@@ -11,6 +11,14 @@ static func _noise_tex(freq: float, size: int = 256, seamless := true) -> NoiseT
 	t.noise = n
 	return t
 
+## Bright, low-contrast noise so vertex colours stay readable.
+static func _ground_tex(freq: float, floor_v: float) -> NoiseTexture2D:
+	var t := _noise_tex(freq, 512)
+	var g := Gradient.new()
+	g.set_color(0, Color(floor_v, floor_v, floor_v)); g.set_color(1, Color(1, 1, 1))
+	t.color_ramp = g
+	return t
+
 static func get_mat(name: String) -> Material:
 	if _cache.has(name):
 		return _cache[name]
@@ -30,15 +38,15 @@ static func _make(name: String) -> Material:
 			var m := _std(Color.WHITE, 0.95)
 			m.cull_mode = BaseMaterial3D.CULL_BACK
 			m.vertex_color_use_as_albedo = true
-			m.albedo_texture = _noise_tex(0.02)
-			m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(0.04, 0.04, 0.04)
+			m.albedo_texture = _ground_tex(0.012, 0.86)
+			m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(0.011, 0.011, 0.011)
 			m.detail_enabled = true
-			m.detail_albedo = _noise_tex(0.08)
+			m.detail_albedo = _ground_tex(0.15, 0.8)
 			m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
 			m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
 			return m
 		"asphalt":
-			var m := _std(Color(0.23, 0.235, 0.25), 0.9)
+			var m := _std(Color(0.3, 0.305, 0.32), 0.88)
 			m.albedo_texture = _noise_tex(0.3, 128)
 			m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(0.15, 0.15, 0.15)
 			return m
@@ -47,6 +55,22 @@ static func _make(name: String) -> Material:
 			m.albedo_texture = _paving_tex()
 			m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(0.5, 0.5, 0.5)
 			return m
+		"gravel":
+			var gm := _std(Color(0.52, 0.5, 0.45), 0.95)
+			gm.albedo_texture = _noise_tex(0.5, 128)
+			gm.uv1_triplanar = true; gm.uv1_world_triplanar = true; gm.uv1_scale = Vector3(0.4, 0.4, 0.4)
+			return gm
+		"ballast":
+			var bm := _std(Color(0.5, 0.47, 0.44), 0.95)
+			bm.albedo_texture = _noise_tex(0.6, 128)
+			bm.uv1_triplanar = true; bm.uv1_world_triplanar = true; bm.uv1_scale = Vector3(0.6, 0.6, 0.6)
+			return bm
+		"sleeper":
+			return _std(Color(0.3, 0.24, 0.19), 0.9)
+		"rail":
+			return _std(Color(0.55, 0.56, 0.6), 0.3, 0.9)
+		"lamp_pole":
+			return _std(Color(0.25, 0.27, 0.3), 0.5, 0.6)
 		"marking":
 			return _std(Color(0.93, 0.93, 0.9), 0.6)
 		"curb":
@@ -60,9 +84,16 @@ static func _make(name: String) -> Material:
 		"trunk":
 			return _std(Color(0.33, 0.25, 0.18), 0.95)
 		"leaf":
-			var m := _std(Color.WHITE, 0.9)
-			m.vertex_color_use_as_albedo = true
-			return m
+			var lsh := Shader.new()
+			lsh.code = LEAF_SHADER
+			var lm := ShaderMaterial.new(); lm.shader = lsh
+			return lm
+		"rock":
+			var rk := _std(Color(0.5, 0.49, 0.47), 0.95)
+			rk.vertex_color_use_as_albedo = true
+			return rk
+		"birch":
+			return _std(Color(0.85, 0.85, 0.8), 0.9)
 		"roof_flat":
 			return _std(Color(0.42, 0.43, 0.45), 0.9)
 		"roof_tile":
@@ -78,7 +109,7 @@ static func _make(name: String) -> Material:
 			m.albedo_texture = _curtain_tex()
 			return m
 		"bus_glass":
-			return _std(Color(0.08, 0.11, 0.15), 0.05, 0.4)
+			return _std(Color(0.05, 0.08, 0.11), 0.03, 0.75)
 		"tyre":
 			return _std(Color(0.07, 0.07, 0.07), 0.9)
 		"metal":
@@ -95,6 +126,11 @@ static func _make(name: String) -> Material:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			return m
+	if name.begins_with("light_"):
+		var lc: Color = {"light_white": Color(1, 0.97, 0.85), "light_red": Color(1, 0.1, 0.08), "light_amber": Color(1, 0.6, 0.1), "light_cyan": Color(0.2, 0.9, 1.0)}.get(name, Color.WHITE)
+		var lm := _std(lc, 0.3)
+		lm.emission_enabled = true; lm.emission = lc; lm.emission_energy_multiplier = 1.6
+		return lm
 	if name.begins_with("glass_curtain:"):
 		var c := name.substr(14).split(",")
 		var m := _std(Color(float(c[0]), float(c[1]), float(c[2])), 0.08, 0.35)
@@ -109,7 +145,9 @@ static func _make(name: String) -> Material:
 		return m
 	if name.begins_with("paint:"):
 		var c := name.substr(6).split(",")
-		return _std(Color(float(c[0]), float(c[1]), float(c[2])), 0.35, 0.25)
+		var pm := _std(Color(float(c[0]), float(c[1]), float(c[2])), 0.32, 0.3)
+		pm.clearcoat_enabled = true; pm.clearcoat = 0.6; pm.clearcoat_roughness = 0.15
+		return pm
 	if name.begins_with("plain:"):
 		var c := name.substr(6).split(",")
 		return _std(Color(float(c[0]), float(c[1]), float(c[2])), 0.8)
@@ -185,6 +223,24 @@ static func _paving_tex() -> ImageTexture:
 			img.set_pixel(x, y, Color(v, v, v))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+const LEAF_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley;
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float sway = sin(TIME * 1.3 + wpos.x * 0.21 + wpos.z * 0.17) * 0.035 + sin(TIME * 2.9 + wpos.x * 0.7) * 0.012;
+	VERTEX.x += sway * VERTEX.y;
+	VERTEX.z += sway * 0.6 * VERTEX.y;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.15;
+	BACKLIGHT = vec3(0.12, 0.2, 0.05);
+}
+"""
 
 const WATER_SHADER := """
 shader_type spatial;

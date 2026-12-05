@@ -9,6 +9,7 @@ const ROAD_COST := 4000
 const STOP_COST := 15000
 const DEPOT_COST := 60000
 const DEMOLISH_ROAD := 1500
+const RAIL_COST := 9000
 const COVER := 4                      # stop catchment radius in tiles
 const BUS_MODELS := [
 	{"name": "Klasik 30", "from": 1930, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": 0},
@@ -24,6 +25,7 @@ var stops: Array = []          # {tile, waiting, name, node, accepts, served_day
 var depots: Array = []         # {tile, entrance, node}
 var lines: Array = []          # {name, colour, stops: [stop ids], buses: []}
 var buses: Array = []          # Bus nodes
+var cars: Array = []           # ambient traffic
 var money := 3000000
 var year := 1990
 var day_of_year := 0
@@ -46,7 +48,6 @@ func setup(seed_value: int, start_year: int, n_towns: int) -> void:
 	rng.seed = seed_value
 	year = start_year
 	world = World.new(seed_value)
-	forest.seed = seed_value + 99; forest.frequency = 0.045
 	add_child(bld_root); add_child(veh_root); add_child(obj_root)
 	_make_water()
 	_place_towns(n_towns)
@@ -55,6 +56,19 @@ func setup(seed_value: int, start_year: int, n_towns: int) -> void:
 			if i < 150 + t * 50:
 				_grow_town(t)
 	refresh_chunks(true)
+	if not headless:
+		spawn_traffic()
+
+func spawn_traffic() -> void:
+	var k := 0
+	for t in towns:
+		var n := clampi(int(t.pop / 350) + 2, 2, 14)
+		for i in n:
+			var car := Car.new()
+			car.setup_car(self, t.center, t.center, k * 13 + i * 5 + 1)
+			k += 1
+			veh_root.add_child(car)
+			cars.append(car)
 
 # ------------------------------------------------------------------ visuals
 
@@ -88,13 +102,34 @@ func _rebuild_chunk(k: Vector2i) -> void:
 	var t := MeshInstance3D.new()
 	t.mesh = Meshes.terrain_chunk(world, k.x, k.y)
 	add_child(t); terrain_nodes[k] = t
-	var rm := Meshes.road_chunk(world, k.x, k.y)
-	if rm != null:
-		var r := MeshInstance3D.new(); r.mesh = rm
+	var lamps: Array = []
+	var rm := Ways.road_chunk(world, k.x, k.y, lamps)
+	var railm := Ways.rail_chunk(world, k.x, k.y)
+	if rm != null or railm != null:
+		var r := Node3D.new()
+		if rm != null:
+			var rmi := MeshInstance3D.new(); rmi.mesh = rm
+			rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			r.add_child(rmi)
+		if railm != null:
+			var rli := MeshInstance3D.new(); rli.mesh = railm
+			r.add_child(rli)
+		if not lamps.is_empty():
+			var lm := MultiMesh.new()
+			lm.transform_format = MultiMesh.TRANSFORM_3D
+			lm.mesh = Ways.lamp_mesh()
+			lm.instance_count = lamps.size()
+			for li in lamps.size():
+				lm.set_instance_transform(li, lamps[li])
+			var lmi := MultiMeshInstance3D.new(); lmi.multimesh = lm
+			r.add_child(lmi)
 		add_child(r); road_nodes[k] = r
-	var mm := MultiMeshInstance3D.new()
-	mm.multimesh = Meshes.trees_chunk(world, k.x, k.y, forest)
-	add_child(mm); tree_nodes[k] = mm
+	var veg := Node3D.new()
+	for mmesh in Meshes.trees_chunk(world, k.x, k.y):
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mmesh
+		veg.add_child(mmi)
+	add_child(veg); tree_nodes[k] = veg
 
 # ------------------------------------------------------------------ towns
 
@@ -207,23 +242,29 @@ func _grow_town(ti: int) -> void:
 
 func _pick_kind(t: Dictionary, dist: float) -> Array:
 	var pop: int = t.pop
+	var radius := 4.0 + sqrt(float(pop)) / 3.0
+	var rd := dist / radius           # 0 centre .. 1 edge
 	var r := rng.randf()
-	if pop > 3000 and dist < 3 and r < 0.25 and year >= 1965:
+	if pop > 250 and r < 0.045:
+		return ["park", 1]
+	if pop > 1200 and rd > 0.7 and r < 0.16:
+		return ["industry", 1]
+	if pop > 3000 and rd < 0.25 and r < 0.35 and year >= 1965:
 		return ["office", rng.randi_range(8, 12 + mini(pop / 1500, 14))]
-	if pop > 400 and dist < 6 and r < 0.4:
+	if pop > 400 and rd < 0.45 and r < 0.4:
 		return ["shop", rng.randi_range(2, 3)]
-	if pop > 200 and dist < 8 and r < 0.65:
-		return ["apartment", rng.randi_range(3, 4 + mini(pop / 800, 6))]
+	if pop > 300 and rd < 0.6 and r < 0.7:
+		return ["apartment", rng.randi_range(3, 4 + mini(pop / 1200, 5))]
 	return ["house", rng.randi_range(1, 2)]
 
 func _try_upgrade(ti: int, lot: Vector2i, dist: float) -> bool:
 	var bi := world.building[world.idx(lot.x, lot.y)]
 	var b: Dictionary = world.buildings[bi]
 	var t: Dictionary = towns[ti]
-	if b.kind == "house" and t.pop > 400 and dist < 6 and rng.randf() < 0.45:
+	if b.kind == "house" and t.pop > 500 and dist < (4.0 + sqrt(float(t.pop)) / 3.0) * 0.5 and rng.randf() < 0.4:
 		_replace_building(bi, ["apartment", rng.randi_range(3, 5 + mini(t.pop / 1000, 5))])
 		return true
-	if b.kind == "apartment" and t.pop > 4000 and dist < 3 and rng.randf() < 0.15 and year >= 1965:
+	if b.kind == "apartment" and t.pop > 4000 and dist < (4.0 + sqrt(float(t.pop)) / 3.0) * 0.22 and rng.randf() < 0.15 and year >= 1965:
 		_replace_building(bi, ["office", rng.randi_range(10, 16 + mini(t.pop / 2000, 10))])
 		return true
 	return false
@@ -234,6 +275,7 @@ func _pop_of(kind: String, floors: int) -> int:
 		"apartment": return floors * 16
 		"shop": return floors * 6
 		"office": return floors * 20
+		"park", "industry": return 0
 	return 5
 
 func _add_building(ti: int, lot: Vector2i, face_dir: int, kf: Array) -> void:
@@ -242,7 +284,9 @@ func _add_building(ti: int, lot: Vector2i, face_dir: int, kf: Array) -> void:
 	var bi := world.buildings.size()
 	world.buildings.append(b)
 	world.building[world.idx(lot.x, lot.y)] = bi
-	world.mark_dirty(lot.x, lot.y)
+	for ddz in range(-1, 2):
+		for ddx in range(-1, 2):
+			world.mark_dirty(lot.x + ddx, lot.y + ddz)
 	towns[ti].pop += b.pop
 	towns[ti].buildings.append(bi)
 	_make_building_node(bi)
@@ -305,6 +349,21 @@ func build_road(a: Vector2i, b: Vector2i) -> bool:
 	if not spend(newt * ROAD_COST + 0):
 		return false
 	world.build_road_path(path)
+	refresh_chunks()
+	return true
+
+func build_rail(a: Vector2i, b: Vector2i) -> bool:
+	var path := world.plan_road(a, b)
+	if not world.rail_path_ok(path):
+		message.emit("Koleje tudy postavit nejdou (voda, budova, svah nebo šikmé křížení se silnicí).")
+		return false
+	var newt := 0
+	for p in path:
+		if world.rail[world.idx(p.x, p.y)] == 0:
+			newt += 1
+	if not spend(newt * RAIL_COST):
+		return false
+	world.build_rail_path(path)
 	refresh_chunks()
 	return true
 
@@ -411,6 +470,10 @@ func bulldoze(t: Vector2i) -> void:
 	var i := world.idx(t.x, t.y)
 	if world.stop[i] >= 0:
 		remove_stop(world.stop[i]); message.emit("Zastávka zbourána."); return
+	if world.rail[i] != 0:
+		if spend(DEMOLISH_ROAD) and world.remove_rail(t.x, t.y):
+			refresh_chunks()
+		return
 	if world.road[i] != 0:
 		for bus in buses:
 			if bus.uses_tile(t):
@@ -527,6 +590,8 @@ func step(dt: float) -> void:
 		_new_day()
 	for bus in buses:
 		bus.advance(dt)
+	for car in cars:
+		car.advance(dt)
 
 func _new_day() -> void:
 	day_of_year += 1

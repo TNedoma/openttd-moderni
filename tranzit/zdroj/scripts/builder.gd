@@ -3,6 +3,7 @@ extends RefCounted
 ## Collects triangles per material and produces an ArrayMesh.
 
 var tools := {}   # material name -> SurfaceTool
+var smooth := {}  # material name -> SurfaceTool with generated smooth normals
 
 func _st(mat: String) -> SurfaceTool:
 	if not tools.has(mat):
@@ -70,8 +71,80 @@ func cylinder(mat: String, c: Vector3, r: float, h: float, seg := 10, axis := 1)
 		tri(mat, c + up, c + p1 + up, c + p0 + up)
 		tri(mat, c, c + p0, c + p1)
 
+func _sm(mat: String) -> SurfaceTool:
+	if not smooth.has(mat):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		smooth[mat] = st
+	return smooth[mat]
+
+func stri(mat: String, a: Vector3, b: Vector3, c: Vector3, col := Color.WHITE) -> void:
+	var st := _sm(mat)
+	for v in [a, c, b]:
+		st.set_color(col); st.set_uv(Vector2.ZERO); st.add_vertex(v)
+
+func squad(mat: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col := Color.WHITE) -> void:
+	stri(mat, a, b, c, col); stri(mat, a, c, d, col)
+
+## Cross-section of a rounded rectangle at x. w half width, y0..y1, rt/rb top/bottom corner radius.
+func _ring(x: float, w: float, y0: float, y1: float, rt: float, rb: float, seg: int) -> Array:
+	var pts: Array = []
+	rt = minf(rt, minf(w, (y1 - y0) * 0.5)); rb = minf(rb, minf(w, (y1 - y0) * 0.5))
+	for c in 4:
+		var r := rt if c < 2 else rb
+		var cz: float = [w - r, -(w - r), -(w - r), w - r][c]
+		var cy: float = [y1 - r, y1 - r, y0 + r, y0 + r][c]
+		for k in seg + 1:
+			var a := (c + float(k) / seg) * PI * 0.5
+			pts.append(Vector3(x, cy + r * sin(a), cz + r * cos(a)))
+	return pts
+
+## Smooth lofted body along x. Stations: [x, half_width, y0, y1, r_top, r_bottom, z_offset(optional)].
+func hull(mat: String, stations: Array, seg := 3, col := Color.WHITE, cap := true) -> void:
+	var rings: Array = []
+	for s in stations:
+		var ring := _ring(s[0], s[1], s[2], s[3], s[4], s[5], seg)
+		if s.size() > 6:
+			for i in ring.size():
+				ring[i] += Vector3(0, 0, s[6])
+		rings.append(ring)
+	var n: int = rings[0].size()
+	for i in rings.size() - 1:
+		for j in n:
+			var j2 := (j + 1) % n
+			squad(mat, rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j], col)
+	if cap:
+		for e in [0, rings.size() - 1]:
+			var c := Vector3.ZERO
+			for p in rings[e]: c += p
+			c /= n
+			for j in n:
+				var st := _st(mat)
+				var a: Vector3 = rings[e][j]; var b2: Vector3 = rings[e][(j + 1) % n]
+				var nn := Vector3(-1 if e == 0 else 1, 0, 0)
+				for v in [c, a, b2]:
+					st.set_normal(nn); st.set_uv(Vector2.ZERO); st.set_color(col); st.add_vertex(v)
+
+## Smooth cylinder between two points.
+func tube(mat: String, a: Vector3, b: Vector3, r0: float, r1 := -1.0, seg := 12, col := Color.WHITE) -> void:
+	if r1 < 0.0: r1 = r0
+	var ax := (b - a).normalized()
+	var u := ax.cross(Vector3.UP if absf(ax.y) < 0.9 else Vector3.RIGHT).normalized()
+	var v := ax.cross(u)
+	for i in seg:
+		var a0 := TAU * i / seg; var a1 := TAU * (i + 1) / seg
+		var d0 := u * cos(a0) + v * sin(a0); var d1 := u * cos(a1) + v * sin(a1)
+		squad(mat, a + d0 * r0, a + d1 * r0, b + d1 * r1, b + d0 * r1, col)
+		tri(mat, a, a + d1 * r0, a + d0 * r0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
+		tri(mat, b, b + d0 * r1, b + d1 * r1, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
+
 func commit() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
+	for mat in smooth:
+		var sst: SurfaceTool = smooth[mat]
+		sst.generate_normals()
+		sst.set_material(Mats.get_mat(mat))
+		sst.commit(mesh)
 	for mat in tools:
 		var st: SurfaceTool = tools[mat]
 		st.set_material(Mats.get_mat(mat))
