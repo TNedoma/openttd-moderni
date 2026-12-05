@@ -9,23 +9,23 @@ const PASSENGER_KG := 80.0
 
 ## kind: steam / diesel / electric. mass t, power kW, vmax km/h, tank (l or kg), use per km at 500 t, fuel price Kč per unit
 const LOCOS := [
-	{"name": "Parní lokomotiva 423", "from": 1800, "to": 1962, "fuel": "coal", "mass": 95.0, "power": 750.0, "vmax": 70.0, "tank": 8000.0, "use": 14.0, "fprice": 4.0, "price": 900000, "run": 90000, "mesh": "loco_steam", "len": 16.0},
-	{"name": "Dieselová lokomotiva 751", "from": 1955, "to": 9999, "fuel": "diesel", "mass": 75.0, "power": 1100.0, "vmax": 100.0, "tank": 4000.0, "use": 2.6, "fprice": 38.0, "price": 2600000, "run": 110000, "mesh": "loco_diesel", "len": 17.0},
-	{"name": "Dieselová lokomotiva 754", "from": 1978, "to": 9999, "fuel": "diesel", "mass": 74.0, "power": 1460.0, "vmax": 120.0, "tank": 4000.0, "use": 3.0, "fprice": 38.0, "price": 3800000, "run": 120000, "mesh": "loco_diesel", "len": 17.0},
-	{"name": "Elektrická lokomotiva 163", "from": 1965, "to": 9999, "fuel": "electric", "mass": 85.0, "power": 3060.0, "vmax": 120.0, "tank": 0.0, "use": 14.0, "fprice": 5.5, "price": 4600000, "run": 100000, "mesh": "loco_electric", "len": 17.0},
-	{"name": "Elektrická lokomotiva 380", "from": 2010, "to": 9999, "fuel": "electric", "mass": 86.0, "power": 6400.0, "vmax": 200.0, "tank": 0.0, "use": 16.0, "fprice": 5.5, "price": 9800000, "run": 130000, "mesh": "loco_electric", "len": 17.0},
+	{"name": "Parní lokomotiva 423", "from": 1800, "to": 1962, "fuel": "coal", "mass": 95.0, "power": 750.0, "vmax": 70.0, "tank": 8000.0, "use": 14.0, "fprice": 4.0, "price": 900000, "run": 90000, "mesh": "loco_steam@loko_parni", "len": 16.0},
+	{"name": "Dieselová lokomotiva 751", "from": 1955, "to": 9999, "fuel": "diesel", "mass": 75.0, "power": 1100.0, "vmax": 100.0, "tank": 4000.0, "use": 2.6, "fprice": 38.0, "price": 2600000, "run": 110000, "mesh": "loco_diesel@loko_diesel_1965", "len": 17.0},
+	{"name": "Dieselová lokomotiva 754", "from": 1978, "to": 9999, "fuel": "diesel", "mass": 74.0, "power": 1460.0, "vmax": 120.0, "tank": 4000.0, "use": 3.0, "fprice": 38.0, "price": 3800000, "run": 120000, "mesh": "loco_diesel@loko_diesel_1980", "len": 17.0},
+	{"name": "Elektrická lokomotiva 163", "from": 1965, "to": 9999, "fuel": "electric", "mass": 85.0, "power": 3060.0, "vmax": 120.0, "tank": 0.0, "use": 14.0, "fprice": 5.5, "price": 4600000, "run": 100000, "mesh": "loco_electric@loko_el_1970", "len": 17.0},
+	{"name": "Elektrická lokomotiva 380", "from": 2010, "to": 9999, "fuel": "electric", "mass": 86.0, "power": 6400.0, "vmax": 200.0, "tank": 0.0, "use": 16.0, "fprice": 5.5, "price": 9800000, "run": 130000, "mesh": "loco_electric@loko_el_2015", "len": 17.0},
 ]
 ## tare t, cap (seats or tonnes), cargo list, vmax
 const WAGONS := [
-	{"name": "Osobní vůz", "tare": 42.0, "cap": 80, "cargo": ["pass"], "vmax": 160.0, "price": 420000, "mesh": "coach", "len": 24.0},
-	{"name": "Poštovní vůz", "tare": 38.0, "cap": 20, "cargo": ["mail"], "vmax": 160.0, "price": 380000, "mesh": "coach", "len": 24.0},
-	{"name": "Krytý vůz (zboží, potraviny)", "tare": 14.0, "cap": 26, "cargo": ["goods", "food"], "vmax": 100.0, "price": 160000, "mesh": "wagon_box", "len": 14.0},
-	{"name": "Chladicí vůz (ryby)", "tare": 20.0, "cap": 20, "cargo": ["fish"], "vmax": 100.0, "price": 220000, "mesh": "wagon_box", "len": 14.0},
-	{"name": "Vůz na dobytek", "tare": 13.0, "cap": 12, "cargo": ["livestock"], "vmax": 90.0, "price": 150000, "mesh": "wagon_box", "len": 14.0},
-	{"name": "Výsypný vůz (uhlí, ruda)", "tare": 25.0, "cap": 55, "cargo": ["coal", "ore"], "vmax": 100.0, "price": 210000, "mesh": "wagon_hopper", "len": 14.0},
-	{"name": "Vůz na obilí", "tare": 22.0, "cap": 58, "cargo": ["grain"], "vmax": 100.0, "price": 230000, "mesh": "wagon_hopper", "len": 14.0},
-	{"name": "Klanicový vůz (dřevo, ocel)", "tare": 24.0, "cap": 56, "cargo": ["wood", "steel"], "vmax": 100.0, "price": 190000, "mesh": "wagon_hopper", "len": 14.0},
-	{"name": "Cisternový vůz (ropa)", "tare": 23.0, "cap": 57, "cargo": ["oil"], "vmax": 100.0, "price": 240000, "mesh": "wagon_tank", "len": 14.0},
+	{"name": "Osobní vůz", "tare": 42.0, "cap": 80, "cargo": ["pass"], "vmax": 160.0, "price": 420000, "mesh": "coach@vuz_osobni", "len": 24.0},
+	{"name": "Poštovní vůz", "tare": 38.0, "cap": 20, "cargo": ["mail"], "vmax": 160.0, "price": 380000, "mesh": "coach@vuz_postovni", "len": 24.0},
+	{"name": "Krytý vůz (zboží, potraviny)", "tare": 14.0, "cap": 26, "cargo": ["goods", "food"], "vmax": 100.0, "price": 160000, "mesh": "wagon_box@vuz_kryty", "len": 14.0},
+	{"name": "Chladicí vůz (ryby)", "tare": 20.0, "cap": 20, "cargo": ["fish"], "vmax": 100.0, "price": 220000, "mesh": "wagon_box@vuz_chladici", "len": 14.0},
+	{"name": "Vůz na dobytek", "tare": 13.0, "cap": 12, "cargo": ["livestock"], "vmax": 90.0, "price": 150000, "mesh": "wagon_box@vuz_dobytek", "len": 14.0},
+	{"name": "Výsypný vůz (uhlí, ruda)", "tare": 25.0, "cap": 55, "cargo": ["coal", "ore"], "vmax": 100.0, "price": 210000, "mesh": "wagon_hopper@vuz_vysypny_uhli", "len": 14.0},
+	{"name": "Vůz na obilí", "tare": 22.0, "cap": 58, "cargo": ["grain"], "vmax": 100.0, "price": 230000, "mesh": "wagon_hopper@vuz_obili", "len": 14.0},
+	{"name": "Klanicový vůz (dřevo, ocel)", "tare": 24.0, "cap": 56, "cargo": ["wood", "steel"], "vmax": 100.0, "price": 190000, "mesh": "wagon_hopper@vuz_klanicovy", "len": 14.0},
+	{"name": "Cisternový vůz (ropa)", "tare": 23.0, "cap": 57, "cargo": ["oil"], "vmax": 100.0, "price": 240000, "mesh": "wagon_tank@vuz_cisterna", "len": 14.0},
 ]
 
 var game: Game

@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.19)
+TRANZIT – 3D dopravní hra (verze 0.20)
 ====================================================
 
 SPUŠTĚNÍ
@@ -250,6 +250,14 @@ NOVÉ VE VERZI 0.19
 - Mapa světa (M, nebo v nabídce Firma). Čtyři režimy: Terén, Doprava (silnice, koleje,
   tramvaje, metro, vozidla), Města a Firmy (stanice a vozidla v barvě firmy).
   Klikem nebo tažením po mapě přesuneš pohled.
+
+NOVÉ VE VERZI 0.20
+- Cíle firmy (nabídka Firma): 14 cílů, například přepravit 100 000 cestujících,
+  mít zastávku v 8 městech nebo být první v žebříčku. Za každý je peněžní odměna.
+- Vlastní výšková mapa: ulož černobílý obrázek jako vyska.png do složky s hrou
+  a v nové hře zvol Mapa: Vlastní výšková mapa. Černá je moře, bílá hory.
+- Mapu světa jde uložit jako velký obrázek (tlačítko Uložit na mapě).
+- Hra je připravená na fotografické obrázky vozidel. Přibydou v další verzi.
 
 CO ZATÍM CHYBÍ (další verze)
 Podzemní metro, počítačoví protihráči, úplatky samosprávě, kopírování staveb,

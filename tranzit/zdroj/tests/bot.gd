@@ -297,6 +297,9 @@ func _test_rivals(g: Game) -> void:
 		g.bulldoze(g.stops[si].tile)
 		check(g.stops[si].alive, "player cannot demolish a rival's stop")
 	check(g.value_of(1) != 0 and g.pending_news.size() >= 0, "league values computed")
+	var gm := g.money
+	g.check_goals()
+	check(g.goals_done.size() > 0 and g.money >= gm, "company goals reached and rewarded: %d" % g.goals_done.size())
 
 func _test_metro(g: Game) -> void:
 	g.money += 400000000
@@ -355,6 +358,19 @@ func _test_blueprint(g: Game) -> void:
 	check(rails == 10 and roads == 7 and sigs == 1, "blueprint pasted rotated: %d rail tiles, %d road tiles, %d signal" % [rails, roads, sigs])
 	var back := Blueprint.rotated(Blueprint.rotated(Blueprint.rotated(rot)))
 	check(back.w == bp.w and back.runs.size() == bp.runs.size(), "four quarter turns give the same blueprint")
+
+func _test_heightmap() -> void:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	for z in 64:
+		for x in 64:
+			var v := x / 63.0
+			img.set_pixel(x, z, Color(v, v, v))
+	img.save_png("user://test_vyska.png")
+	var nx := World.NX; var nz := World.NZ
+	var w := World.new(1, {"nx": 48, "nz": 48, "heightmap": ProjectSettings.globalize_path("user://test_vyska.png")})
+	var ok: bool = w.is_water(0, 20) and not w.is_water(40, 20) and w.tile_h(46, 20) > w.tile_h(20, 20) + 30.0
+	World.NX = nx; World.NZ = nz
+	check(ok, "terrain loaded from a heightmap picture")
 
 func _airport_site(g: Game, c: Vector2i, kind: int) -> Vector2i:
 	var w := g.world
@@ -939,6 +955,7 @@ func run(main) -> void:
 	_test_metro(g)
 	_test_company(g)
 	_test_rivals(g)
+	_test_heightmap()
 	if OS.has_environment("AISIM"):
 		for y in 8:
 			for i in 3650: g.step(0.1)
@@ -954,7 +971,7 @@ func run(main) -> void:
 		Windows.vehicles(main); Windows.vehicles(main, "train", "age")
 		for v in Fleet.all(g).slice(0, 40): Windows.vehicle(main, v)
 		for gr in Windows.GRAPHS: Windows.graphs(main, gr[0])
-		Windows.news(main); Windows.cheats(main); Windows.league(main)
+		Windows.news(main); Windows.cheats(main); Windows.league(main); Windows.goals(main)
 		main._towns_window(); main._industry_window(); main._subsidy_window()
 		main._close_win()
 		for tl in [main.Tool.COPY, main.Tool.PASTE, main.Tool.METRO, main.Tool.INFO]: main.set_tool(tl)

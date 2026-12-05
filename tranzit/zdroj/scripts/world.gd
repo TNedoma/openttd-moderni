@@ -112,6 +112,8 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 		for i in heights.size():
 			heights[i] = hmin + f.get_16() / 65535.0 * hr
 		smooth_heights(2)
+	elif str(opts.get("heightmap", "")) != "" and _load_heightmap(str(opts.heightmap)):
+		pass
 	else:
 		_generate_terrain(seed_value)
 
@@ -177,6 +179,20 @@ func earthwork(path: Array, passes := 3) -> void:
 					mark_dirty(c.x + dx, c.y + dz)
 
 ## Box blur of the corner heights: gentler, more realistic slopes (a few metres per tile at most).
+## Terrain from a greyscale picture (OpenTTD heightmap): black is sea, white is 130 m high.
+func _load_heightmap(path: String) -> bool:
+	var img := Image.new()
+	if img.load(path) != OK: return false
+	img.convert(Image.FORMAT_RGB8)
+	img.resize(NX + 1, NZ + 1, Image.INTERPOLATE_BILINEAR)
+	for z in NZ + 1:
+		for x in NX + 1:
+			var c := img.get_pixel(x, z)
+			var lum := c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+			heights[z * (NX + 1) + x] = (lum - 0.07) * 140.0 if lum > 0.07 else (lum - 0.07) * 60.0
+	smooth_heights(2)
+	return true
+
 func smooth_heights(passes: int) -> void:
 	var W := NX + 1; var H := NZ + 1
 	for p in passes:

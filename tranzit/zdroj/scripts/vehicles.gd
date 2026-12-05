@@ -18,12 +18,85 @@ static func length(name: String) -> float:
 		"truck_box": 9.0, "truck_tank": 9.0, "truck_flat": 9.0, "tram_old": 14.0, "tram_horse": 13.0, "tram_modern": 30.0,
 		"loco_steam": 16.0, "loco_diesel": 17.0, "loco_electric": 17.0, "coach": 24.0, "wagon_box": 14.0, "wagon_tank": 14.0, "wagon_hopper": 14.0,
 		"emu_head": 25.0, "emu_mid": 24.0, "metro": 19.0, "ship_cargo": 70.0, "ship_ferry": 40.0, "plane_prop": 14.0, "plane_jet": 38.0, "heli": 18.0}
-	return L.get(name, 10.0)
+	return L.get(name.get_slice("@", 0), 10.0)
+
+## ------------------------------------------------------------------ photo vehicles
+## A model can name a photo sheet after "@" (for example "bus1@bus_1975"). The sheet was cut into
+## side, top, front and rear views (tools/sheets.py); the vehicle is a box wearing those views.
+static var _meta := {}
+static var _meta_loaded := false
+
+static func sheet_meta(sheet: String) -> Dictionary:
+	if not _meta_loaded:
+		_meta_loaded = true
+		if FileAccess.file_exists("res://assets/veh/meta.json"):
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://assets/veh/meta.json"))
+			if parsed is Dictionary: _meta = parsed
+	return _meta.get(sheet, {})
+
+static func _sheet_mat(path: String) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(path)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.75
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+static func _quad(am: ArrayMesh, mat: Material, v: Array, uv: Array, n: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in [0, 1, 2, 0, 2, 3]:
+		st.set_normal(n); st.set_uv(uv[i]); st.add_vertex(v[i])
+	st.set_material(mat)
+	st.commit(am)
+
+static func sheet_mesh(sheet: String, L: float, flat := false) -> ArrayMesh:
+	var meta := sheet_meta(sheet)
+	var base := "res://assets/veh/%s" % sheet
+	if meta.is_empty() or not ResourceLoader.exists(base + "_side.png"): return null
+	var H: float = L * float(meta.h_per_len)
+	var W: float = L * float(meta.get("w_per_len", 0.0))
+	if W <= 0.0: W = H * float(meta.get("front_w_per_h", 0.8))
+	var hl := L * 0.5; var hw := W * 0.5
+	var am := ArrayMesh.new()
+	var side := _sheet_mat(base + "_side.png")
+	var UV := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+	var UVM := [Vector2(1, 1), Vector2(0, 1), Vector2(0, 0), Vector2(1, 0)]
+	if flat:
+		# aircraft: the fuselage as a profile in the middle, the wings as the top view
+		_quad(am, side, [Vector3(-hl, 0, 0), Vector3(hl, 0, 0), Vector3(hl, H, 0), Vector3(-hl, H, 0)], UV, Vector3(0, 0, 1))
+		if meta.get("top", false):
+			var y := H * 0.42
+			_quad(am, _sheet_mat(base + "_top.png"), [Vector3(-hl, y, hw), Vector3(hl, y, hw), Vector3(hl, y, -hw), Vector3(-hl, y, -hw)], UV, Vector3(0, 1, 0))
+		return am
+	# the side view faces +z as drawn; the other side is mirrored so the front stays in front
+	_quad(am, side, [Vector3(-hl, 0, hw), Vector3(hl, 0, hw), Vector3(hl, H, hw), Vector3(-hl, H, hw)], UV, Vector3(0, 0, 1))
+	_quad(am, side, [Vector3(hl, 0, -hw), Vector3(-hl, 0, -hw), Vector3(-hl, H, -hw), Vector3(hl, H, -hw)], UVM, Vector3(0, 0, -1))
+	if meta.get("top", false):
+		var yt := H * clampf(float(meta.get("roof", 1.0)), 0.5, 1.0) * 0.98
+		_quad(am, _sheet_mat(base + "_top.png"), [Vector3(-hl, yt, hw), Vector3(hl, yt, hw), Vector3(hl, yt, -hw), Vector3(-hl, yt, -hw)], UV, Vector3(0, 1, 0))
+	var xf := hl * 0.985
+	if meta.get("front", false):
+		var fm := _sheet_mat(base + "_front.png")
+		_quad(am, fm, [Vector3(xf, 0, hw), Vector3(xf, 0, -hw), Vector3(xf, H, -hw), Vector3(xf, H, hw)], UV, Vector3(1, 0, 0))
+		var rm: StandardMaterial3D = _sheet_mat(base + "_rear.png") if meta.get("rear", false) else fm
+		_quad(am, rm, [Vector3(-xf, 0, -hw), Vector3(-xf, 0, hw), Vector3(-xf, H, hw), Vector3(-xf, H, -hw)], UV, Vector3(-1, 0, 0))
+	return am
 
 static func mesh(name: String, colour := "0.85,0.2,0.15") -> ArrayMesh:
 	var key := name + "/" + colour
 	if _cache.has(key):
 		return _cache[key]
+	if name.contains("@"):
+		var base_name := name.get_slice("@", 0)
+		var sm: ArrayMesh = null
+		if Settings.photo:
+			sm = sheet_mesh(name.get_slice("@", 1), length(base_name), base_name.begins_with("plane") or base_name == "heli")
+		if sm == null: sm = mesh(base_name, colour)
+		_cache[key] = sm
+		return sm
 	var b := MeshBuilder.new()
 	var body := "paint:" + colour
 	match name:

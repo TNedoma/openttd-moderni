@@ -239,3 +239,21 @@ static func league(m) -> void:
 		place += 1
 	if g.companies.size() == 1:
 		body.add_child(_label("Hraješ bez konkurence. Konkurenty zvolíš při zakládání nové hry.", 14, Color(0.75, 0.8, 0.86)))
+
+## ---------------------------------------------------------------- goals
+static func goals(m) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Cíle firmy", 700)
+	body.add_child(_label("Splněno %d z %d. Za každý cíl dostaneš odměnu." % [g.goals_done.size(), Game.GOALS.size()], 15, Color(0.75, 0.8, 0.86)))
+	for gl in Game.GOALS:
+		var done: bool = g.goals_done.has(gl[0])
+		var row := HBoxContainer.new(); body.add_child(row)
+		var l := _label(("✔ " if done else "○ ") + str(gl[1]), 16, Color(0.55, 0.9, 0.55) if done else Color(1, 1, 1))
+		l.custom_minimum_size = Vector2(360, 0); row.add_child(l)
+		if done:
+			row.add_child(_label("splněno v roce %d" % int(g.goals_done[gl[0]]), 14, Color(0.75, 0.8, 0.86)))
+		else:
+			var pr: Array = g.goal_progress(gl[0])
+			var pb := ProgressBar.new(); pb.custom_minimum_size = Vector2(160, 18); pb.max_value = 1.0; pb.value = clampf(float(pr[0]) / maxf(float(pr[1]), 1.0), 0.0, 1.0); pb.show_percentage = false
+			row.add_child(pb)
+			row.add_child(_label("  odměna %s" % Game.fmt_money(int(int(gl[2]) * g.cost_index())), 14, Color(0.75, 0.8, 0.86)))

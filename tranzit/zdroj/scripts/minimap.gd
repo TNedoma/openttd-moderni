@@ -28,6 +28,8 @@ func _init(g: Game, r: CameraRig, style: StyleBox) -> void:
 		var mk: String = m[0]
 		b.pressed.connect(func(): set_mode(mk))
 		hb.add_child(b); buttons[mk] = b
+	var sv := Button.new(); sv.text = "Uložit"; sv.tooltip_text = "Uloží mapu celého světa jako obrázek do složky se snímky."; sv.add_theme_font_size_override("font_size", 12)
+	sv.pressed.connect(save_png); hb.add_child(sv)
 	var aspect := float(World.NZ) / float(World.NX)
 	tex_rect.custom_minimum_size = Vector2(size_px, size_px * aspect)
 	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -39,6 +41,15 @@ func _init(g: Game, r: CameraRig, style: StyleBox) -> void:
 	img = Image.create(World.NX, World.NZ, false, Image.FORMAT_RGB8)
 	tex = ImageTexture.create_from_image(img)
 	tex_rect.texture = tex
+
+func save_png() -> void:
+	DirAccess.make_dir_recursive_absolute("user://snimky")
+	var fn := "user://snimky/mapa-%s.png" % Time.get_datetime_string_from_system().replace(":", "-")
+	var big: Image = img.duplicate()
+	var k := clampi(4096 / maxi(World.NX, World.NZ), 1, 8)
+	big.resize(World.NX * k, World.NZ * k, Image.INTERPOLATE_NEAREST)
+	big.save_png(fn)
+	game.message.emit("Mapa uložena: %s" % ProjectSettings.globalize_path(fn))
 
 func set_mode(m: String) -> void:
 	mode = m

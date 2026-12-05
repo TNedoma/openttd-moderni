@@ -110,6 +110,8 @@ func show_new_game() -> void:
 	_title(vb, "Nová hra", 32)
 	_map = OptionButton.new()
 	_map.add_item("Náhodná mapa"); _map.add_item("Česká republika (1024 × 595)")
+	_map.add_item("Vlastní výšková mapa (soubor vyska.png vedle hry)")
+	_map.tooltip_text = "Vlastní mapa: ulož černobílý obrázek jako vyska.png do složky s hrou. Černá je moře, bílá hory. Velikost mapy zvolíš níž."
 	_row(vb, "Mapa", _map)
 	_size = OptionButton.new()
 	for sz in SIZES: _size.add_item(sz[2])
@@ -146,10 +148,16 @@ func show_new_game() -> void:
 	var back := _button(hb, "Zpět", show_main); back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var go := _button(hb, "Spustit hru", _on_start); go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+static func heightmap_path() -> String:
+	return OS.get_executable_path().get_base_dir().path_join("vyska.png")
+
 func _on_start() -> void:
+	if _map.selected == 2 and not FileAccess.file_exists(heightmap_path()):
+		_map.selected = 0
+		_seed_edit.placeholder_text = "vyska.png nenalezena"
 	var sv := int(_seed_edit.text) if _seed_edit.text.is_valid_int() else int(hash(_seed_edit.text) % 100000)
 	var params := {"seed": sv, "year": int(_year.value), "towns": int(_towns.value), "money": [10000000, 3000000, 1000000][_diff.selected], "rivals": _rivals.selected,
-		"nx": SIZES[_size.selected][0], "nz": SIZES[_size.selected][1], "climate": _climate.selected, "map": "cz" if _map.selected == 1 else ""}
+		"nx": SIZES[_size.selected][0], "nz": SIZES[_size.selected][1], "climate": _climate.selected, "map": "cz" if _map.selected == 1 else "", "heightmap": heightmap_path() if _map.selected == 2 else ""}
 	var vb := _panel()
 	_title(vb, "Vytvářím mapu...", 28)
 	await get_tree().process_frame

@@ -15,15 +15,15 @@ const COVER := 4                      # stop catchment radius in tiles
 ## Aircraft. size: smallest airport the type can use (0 small .. 4 intercontinental); heli lands on heliports too.
 ## fuel_l_km: litres of fuel per kilometre (DC-3 about 380 l/h at 270 km/h, A320 about 3 000 l/h at 830 km/h).
 const PLANE_MODELS := [
-	{"name": "Douglas DC-3", "range": 2400, "runway": 1000, "kind": "air", "from": 1936, "to": 1975, "cap": 28, "mail": 1, "speed": 300.0, "size": 0, "price": 18000000, "run": 900000, "fuel_l_km": 1.4, "mesh": "plane_prop", "scale": 0.8},
-	{"name": "L-410 Turbolet", "range": 1400, "runway": 600, "kind": "air", "from": 1971, "to": 9999, "cap": 19, "mail": 1, "speed": 300.0, "size": 0, "price": 25000000, "run": 1100000, "fuel_l_km": 1.3, "mesh": "plane_prop", "scale": 0.75},
-	{"name": "Tupolev Tu-134", "range": 3000, "runway": 2200, "kind": "air", "from": 1967, "to": 2000, "cap": 80, "mail": 3, "speed": 850.0, "size": 2, "price": 90000000, "run": 4200000, "fuel_l_km": 4.2, "mesh": "plane_jet", "scale": 0.8},
-	{"name": "Concorde", "range": 7200, "runway": 3600, "noise": 6, "kind": "air", "from": 1976, "to": 2003, "cap": 100, "mail": 1, "speed": 2150.0, "size": 4, "price": 1200000000, "run": 60000000, "fuel_l_km": 11.9, "mesh": "plane_jet", "scale": 1.6},
-	{"name": "Airbus A320", "range": 6100, "runway": 2100, "kind": "air", "from": 1988, "to": 9999, "cap": 180, "mail": 5, "speed": 830.0, "size": 2, "price": 180000000, "run": 7000000, "fuel_l_km": 3.4, "mesh": "plane_jet", "scale": 1.0},
-	{"name": "Boeing 787", "range": 14000, "runway": 2800, "kind": "air", "from": 2011, "to": 9999, "cap": 290, "mail": 10, "speed": 900.0, "size": 3, "price": 420000000, "run": 14000000, "fuel_l_km": 7.0, "mesh": "plane_jet", "scale": 1.25},
-	{"name": "Airbus A380", "range": 15000, "runway": 3000, "kind": "air", "from": 2007, "to": 9999, "cap": 520, "mail": 15, "speed": 900.0, "size": 4, "price": 900000000, "run": 26000000, "fuel_l_km": 14.0, "mesh": "plane_jet", "scale": 1.6},
-	{"name": "Mil Mi-8 (vrtulník)", "range": 600, "runway": 0, "kind": "air", "heli": true, "from": 1967, "to": 9999, "cap": 24, "mail": 1, "speed": 230.0, "size": 0, "price": 22000000, "run": 1300000, "fuel_l_km": 3.8, "mesh": "heli", "scale": 1.0},
-	{"name": "Airbus H145 (vrtulník)", "range": 650, "runway": 0, "kind": "air", "heli": true, "from": 2014, "to": 9999, "cap": 9, "mail": 0, "speed": 240.0, "size": 0, "price": 30000000, "run": 1200000, "fuel_l_km": 1.3, "mesh": "heli", "scale": 0.8},
+	{"name": "Douglas DC-3", "range": 2400, "runway": 1000, "kind": "air", "from": 1936, "to": 1975, "cap": 28, "mail": 1, "speed": 300.0, "size": 0, "price": 18000000, "run": 900000, "fuel_l_km": 1.4, "mesh": "plane_prop@let_dc3", "scale": 0.8},
+	{"name": "L-410 Turbolet", "range": 1400, "runway": 600, "kind": "air", "from": 1971, "to": 9999, "cap": 19, "mail": 1, "speed": 300.0, "size": 0, "price": 25000000, "run": 1100000, "fuel_l_km": 1.3, "mesh": "plane_prop@let_l410", "scale": 0.75},
+	{"name": "Tupolev Tu-134", "range": 3000, "runway": 2200, "kind": "air", "from": 1967, "to": 2000, "cap": 80, "mail": 3, "speed": 850.0, "size": 2, "price": 90000000, "run": 4200000, "fuel_l_km": 4.2, "mesh": "plane_jet@let_tu134", "scale": 0.8},
+	{"name": "Concorde", "range": 7200, "runway": 3600, "noise": 6, "kind": "air", "from": 1976, "to": 2003, "cap": 100, "mail": 1, "speed": 2150.0, "size": 4, "price": 1200000000, "run": 60000000, "fuel_l_km": 11.9, "mesh": "plane_jet@let_concorde", "scale": 1.6},
+	{"name": "Airbus A320", "range": 6100, "runway": 2100, "kind": "air", "from": 1988, "to": 9999, "cap": 180, "mail": 5, "speed": 830.0, "size": 2, "price": 180000000, "run": 7000000, "fuel_l_km": 3.4, "mesh": "plane_jet@let_a320", "scale": 1.0},
+	{"name": "Boeing 787", "range": 14000, "runway": 2800, "kind": "air", "from": 2011, "to": 9999, "cap": 290, "mail": 10, "speed": 900.0, "size": 3, "price": 420000000, "run": 14000000, "fuel_l_km": 7.0, "mesh": "plane_jet@let_b787", "scale": 1.25},
+	{"name": "Airbus A380", "range": 15000, "runway": 3000, "kind": "air", "from": 2007, "to": 9999, "cap": 520, "mail": 15, "speed": 900.0, "size": 4, "price": 900000000, "run": 26000000, "fuel_l_km": 14.0, "mesh": "plane_jet@let_a380", "scale": 1.6},
+	{"name": "Mil Mi-8 (vrtulník)", "range": 600, "runway": 0, "kind": "air", "heli": true, "from": 1967, "to": 9999, "cap": 24, "mail": 1, "speed": 230.0, "size": 0, "price": 22000000, "run": 1300000, "fuel_l_km": 3.8, "mesh": "heli@vrt_mi8", "scale": 1.0},
+	{"name": "Airbus H145 (vrtulník)", "range": 650, "runway": 0, "kind": "air", "heli": true, "from": 2014, "to": 9999, "cap": 9, "mail": 0, "speed": 240.0, "size": 0, "price": 30000000, "run": 1200000, "fuel_l_km": 1.3, "mesh": "heli@vrt_h145", "scale": 0.8},
 ]
 ## Airports: w x h tiles with the runway along h. size: largest aircraft class; noise for town limits.
 const AIRPORTS := [
@@ -37,31 +37,31 @@ const AIRPORTS := [
 	{"name": "Heliport na střeše", "runway": 0, "w": 1, "h": 1, "size": -1, "noise": 1, "from": 1975, "price": 2500000, "hangar": false},
 ]
 const BUS_MODELS := [
-	{"name": "Koňský omnibus", "kind": "bus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": "bus0", "fuel": [0, 0]},
-	{"name": "Klasik 30", "kind": "bus", "from": 1925, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": "bus0", "fuel": [180, 0.28]},
-	{"name": "Městský 80", "kind": "bus", "from": 1972, "to": 2018, "cap": 70, "speed": 70.0, "price": 360000, "run": 30000, "mesh": "bus1", "fuel": [250, 0.3]},
-	{"name": "Kloubový 18", "kind": "bus", "from": 1990, "to": 2060, "cap": 120, "speed": 70.0, "price": 620000, "run": 42000, "mesh": "bus2", "fuel": [300, 0.38]},
-	{"name": "eBus Aero", "kind": "bus", "from": 2020, "to": 9999, "cap": 95, "speed": 85.0, "price": 720000, "run": 26000, "mesh": "bus3", "fuel": [0, 0]},
-	{"name": "Dálkový autobus", "kind": "bus", "from": 1958, "to": 9999, "cap": 45, "speed": 100.0, "price": 520000, "run": 34000, "mesh": "icbus", "fuel": [400, 0.27]},
-	{"name": "Patrový dálkový autobus", "kind": "bus", "from": 2005, "to": 9999, "cap": 80, "speed": 100.0, "price": 950000, "run": 46000, "mesh": "icbus2", "fuel": [500, 0.33]},
-	{"name": "Koňka", "kind": "tram", "from": 1800, "to": 1925, "cap": 30, "speed": 12.0, "price": 40000, "run": 9000, "mesh": "tram_horse", "fuel": [0, 0]},
-	{"name": "Elektrická tramvaj", "kind": "tram", "from": 1897, "to": 1965, "cap": 45, "speed": 35.0, "price": 160000, "run": 16000, "mesh": "tram_old", "fuel": [0, 0]},
-	{"name": "Podzemní dráha 1900", "kind": "metro", "from": 1900, "to": 1955, "cap": 240, "speed": 45.0, "price": 2600000, "run": 110000, "mesh": "tram_old", "fuel": [0, 0], "scale": 1.5},
-	{"name": "Metro Ečs", "kind": "metro", "from": 1950, "to": 1995, "cap": 520, "speed": 80.0, "price": 6500000, "run": 180000, "mesh": "tram_old", "fuel": [0, 0], "scale": 1.8},
-	{"name": "Metro 81-71", "kind": "metro", "from": 1978, "to": 2025, "cap": 760, "speed": 80.0, "price": 9500000, "run": 210000, "mesh": "tram_modern", "fuel": [0, 0], "scale": 1.8},
-	{"name": "Metro M1", "kind": "metro", "from": 2000, "to": 9999, "cap": 1000, "speed": 90.0, "price": 16000000, "run": 240000, "mesh": "tram_modern", "fuel": [0, 0], "scale": 1.9},
-	{"name": "Automatické metro bez řidiče", "kind": "metro", "from": 2032, "to": 9999, "cap": 1100, "speed": 100.0, "price": 21000000, "run": 170000, "mesh": "tram_modern", "fuel": [0, 0], "scale": 1.9},
-	{"name": "Tatra T3", "kind": "tram", "from": 1962, "to": 2020, "cap": 110, "speed": 55.0, "price": 420000, "run": 26000, "mesh": "tram_old", "fuel": [0, 0]},
-	{"name": "Škoda 15T", "kind": "tram", "from": 2009, "to": 9999, "cap": 220, "speed": 60.0, "price": 1400000, "run": 38000, "mesh": "tram_modern", "fuel": [0, 0]},
-	{"name": "Parník", "kind": "ship", "from": 1800, "to": 1960, "cap": 120, "speed": 18.0, "price": 1200000, "run": 90000, "mesh": "ship_ferry", "scale": 0.35, "fuel": [0, 0]},
-	{"name": "Nákladní člun", "kind": "ship", "freight": true, "from": 1800, "to": 9999, "cap": 150, "speed": 12.0, "price": 700000, "run": 50000, "mesh": "ship_cargo", "scale": 0.25, "fuel": [0, 0]},
-	{"name": "Motorová nákladní loď", "kind": "ship", "freight": true, "from": 1930, "to": 9999, "cap": 300, "speed": 20.0, "price": 2600000, "run": 140000, "mesh": "ship_cargo", "scale": 0.4, "fuel": [0, 0]},
-	{"name": "Osobní loď", "kind": "ship", "from": 1950, "to": 9999, "cap": 250, "speed": 28.0, "price": 3400000, "run": 160000, "mesh": "ship_ferry", "scale": 0.45, "fuel": [0, 0]},
-	{"name": "Rychlý katamarán", "kind": "ship", "from": 1995, "to": 9999, "cap": 300, "speed": 55.0, "price": 9000000, "run": 300000, "mesh": "ship_ferry", "scale": 0.5, "fuel": [0, 0]},
-	{"name": "Koňský povoz (2 t)", "kind": "truck", "from": 1800, "to": 1930, "cap": 2, "speed": 10.0, "price": 12000, "run": 6000, "mesh": "truck_flat", "fuel": [0, 0]},
-	{"name": "Dodávka 3,5 t", "kind": "truck", "from": 1922, "to": 9999, "cap": 2, "speed": 80.0, "price": 140000, "run": 14000, "mesh": "van", "fuel": [70, 0.1]},
-	{"name": "Nákladní auto 10 t", "kind": "truck", "from": 1932, "to": 9999, "cap": 6, "speed": 75.0, "price": 380000, "run": 26000, "mesh": "truck_box", "fuel": [300, 0.24]},
-	{"name": "Tahač s návěsem 40 t", "kind": "truck", "from": 1962, "to": 9999, "cap": 25, "speed": 80.0, "price": 1150000, "run": 52000, "mesh": "semi", "fuel": [800, 0.3]},
+	{"name": "Koňský omnibus", "kind": "bus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": "bus0@bus_1900_omnibus", "fuel": [0, 0]},
+	{"name": "Klasik 30", "kind": "bus", "from": 1925, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": "bus0@bus_1930", "fuel": [180, 0.28]},
+	{"name": "Městský 80", "kind": "bus", "from": 1972, "to": 2018, "cap": 70, "speed": 70.0, "price": 360000, "run": 30000, "mesh": "bus1@bus_1975", "fuel": [250, 0.3]},
+	{"name": "Kloubový 18", "kind": "bus", "from": 1990, "to": 2060, "cap": 120, "speed": 70.0, "price": 620000, "run": 42000, "mesh": "bus2@bus_kloubovy", "fuel": [300, 0.38]},
+	{"name": "eBus Aero", "kind": "bus", "from": 2020, "to": 9999, "cap": 95, "speed": 85.0, "price": 720000, "run": 26000, "mesh": "bus3@bus_2025_elektro", "fuel": [0, 0]},
+	{"name": "Dálkový autobus", "kind": "bus", "from": 1958, "to": 9999, "cap": 45, "speed": 100.0, "price": 520000, "run": 34000, "mesh": "icbus@bus_dalkovy", "fuel": [400, 0.27]},
+	{"name": "Patrový dálkový autobus", "kind": "bus", "from": 2005, "to": 9999, "cap": 80, "speed": 100.0, "price": 950000, "run": 46000, "mesh": "icbus2@bus_patrovy", "fuel": [500, 0.33]},
+	{"name": "Koňka", "kind": "tram", "from": 1800, "to": 1925, "cap": 30, "speed": 12.0, "price": 40000, "run": 9000, "mesh": "tram_horse@tram_1900_konka", "fuel": [0, 0]},
+	{"name": "Elektrická tramvaj", "kind": "tram", "from": 1897, "to": 1965, "cap": 45, "speed": 35.0, "price": 160000, "run": 16000, "mesh": "tram_old@tram_1910", "fuel": [0, 0]},
+	{"name": "Podzemní dráha 1900", "kind": "metro", "from": 1900, "to": 1955, "cap": 240, "speed": 45.0, "price": 2600000, "run": 110000, "mesh": "tram_old@metro_vuz", "fuel": [0, 0], "scale": 1.5},
+	{"name": "Metro Ečs", "kind": "metro", "from": 1950, "to": 1995, "cap": 520, "speed": 80.0, "price": 6500000, "run": 180000, "mesh": "tram_old@metro_vuz", "fuel": [0, 0], "scale": 1.8},
+	{"name": "Metro 81-71", "kind": "metro", "from": 1978, "to": 2025, "cap": 760, "speed": 80.0, "price": 9500000, "run": 210000, "mesh": "tram_modern@metro_vuz", "fuel": [0, 0], "scale": 1.8},
+	{"name": "Metro M1", "kind": "metro", "from": 2000, "to": 9999, "cap": 1000, "speed": 90.0, "price": 16000000, "run": 240000, "mesh": "tram_modern@metro_vuz", "fuel": [0, 0], "scale": 1.9},
+	{"name": "Automatické metro bez řidiče", "kind": "metro", "from": 2032, "to": 9999, "cap": 1100, "speed": 100.0, "price": 21000000, "run": 170000, "mesh": "tram_modern@metro_vuz", "fuel": [0, 0], "scale": 1.9},
+	{"name": "Tatra T3", "kind": "tram", "from": 1962, "to": 2020, "cap": 110, "speed": 55.0, "price": 420000, "run": 26000, "mesh": "tram_old@tram_t3", "fuel": [0, 0]},
+	{"name": "Škoda 15T", "kind": "tram", "from": 2009, "to": 9999, "cap": 220, "speed": 60.0, "price": 1400000, "run": 38000, "mesh": "tram_modern@tram_2015", "fuel": [0, 0]},
+	{"name": "Parník", "kind": "ship", "from": 1800, "to": 1960, "cap": 120, "speed": 18.0, "price": 1200000, "run": 90000, "mesh": "ship_ferry@lod_parnik", "scale": 0.35, "fuel": [0, 0]},
+	{"name": "Nákladní člun", "kind": "ship", "freight": true, "from": 1800, "to": 9999, "cap": 150, "speed": 12.0, "price": 700000, "run": 50000, "mesh": "ship_cargo@lod_clun", "scale": 0.25, "fuel": [0, 0]},
+	{"name": "Motorová nákladní loď", "kind": "ship", "freight": true, "from": 1930, "to": 9999, "cap": 300, "speed": 20.0, "price": 2600000, "run": 140000, "mesh": "ship_cargo@lod_nakladni", "scale": 0.4, "fuel": [0, 0]},
+	{"name": "Osobní loď", "kind": "ship", "from": 1950, "to": 9999, "cap": 250, "speed": 28.0, "price": 3400000, "run": 160000, "mesh": "ship_ferry@lod_osobni", "scale": 0.45, "fuel": [0, 0]},
+	{"name": "Rychlý katamarán", "kind": "ship", "from": 1995, "to": 9999, "cap": 300, "speed": 55.0, "price": 9000000, "run": 300000, "mesh": "ship_ferry@lod_katamaran", "scale": 0.5, "fuel": [0, 0]},
+	{"name": "Koňský povoz (2 t)", "kind": "truck", "from": 1800, "to": 1930, "cap": 2, "speed": 10.0, "price": 12000, "run": 6000, "mesh": "truck_flat@nakl_1900_povoz", "fuel": [0, 0]},
+	{"name": "Dodávka 3,5 t", "kind": "truck", "from": 1922, "to": 9999, "cap": 2, "speed": 80.0, "price": 140000, "run": 14000, "mesh": "van@dodavka", "fuel": [70, 0.1]},
+	{"name": "Nákladní auto 10 t", "kind": "truck", "from": 1932, "to": 9999, "cap": 6, "speed": 75.0, "price": 380000, "run": 26000, "mesh": "truck_box@nakl_10t", "fuel": [300, 0.24]},
+	{"name": "Tahač s návěsem 40 t", "kind": "truck", "from": 1962, "to": 9999, "cap": 25, "speed": 80.0, "price": 1150000, "run": 52000, "mesh": "semi@tahac_naves", "fuel": [800, 0.3]},
 ]
 const LINE_COLOURS := ["0.85,0.2,0.15", "0.1,0.45,0.85", "0.1,0.6,0.3", "0.95,0.6,0.05", "0.55,0.25,0.75", "0.05,0.65,0.7", "0.85,0.3,0.6"]
 
@@ -80,6 +80,68 @@ var cheated := false
 var companies: Array = []
 var company := 0
 var pending_news: Array = []
+var goals_done := {}             # goal id -> year reached
+
+## Company goals: [id, text, reward in Kč (before inflation)]. Checked every month for the player.
+const GOALS := [
+	["pass1", "Přepravit 5 000 cestujících", 300000],
+	["pass2", "Přepravit 100 000 cestujících", 3000000],
+	["pass3", "Přepravit 1 000 000 cestujících", 20000000],
+	["cargo1", "Přepravit 2 000 tun nákladu", 500000],
+	["cargo2", "Přepravit 100 000 tun nákladu", 8000000],
+	["fleet1", "Mít 10 vozidel", 400000],
+	["fleet2", "Mít 100 vozidel", 6000000],
+	["kinds", "Provozovat aspoň 4 druhy dopravy", 5000000],
+	["towns", "Mít zastávku v 8 městech", 2500000],
+	["value1", "Hodnota firmy 50 milionů", 2000000],
+	["value2", "Hodnota firmy 1 miliarda", 40000000],
+	["rating", "Hodnocení na burze 90", 5000000],
+	["debt", "Splatit všechny úvěry a mít 20 milionů na účtu", 3000000],
+	["first", "Být první v žebříčku firem (s konkurencí)", 10000000],
+]
+
+func goal_progress(id: String) -> Array:
+	var kinds := {}; var tw := {}
+	if id == "kinds" or id == "towns":
+		for l in lines:
+			if l.alive and int(l.get("owner", 0)) == 0 and not l.buses.is_empty(): kinds[l.kind] = true
+		for s in stops:
+			if s.alive and int(s.get("owner", 0)) == 0:
+				var ti := town_of(s.tile)
+				if ti >= 0: tw[ti] = true
+	match id:
+		"pass1": return [delivered_total, 5000]
+		"pass2": return [delivered_total, 100000]
+		"pass3": return [delivered_total, 1000000]
+		"cargo1": return [delivered_cargo, 2000]
+		"cargo2": return [delivered_cargo, 100000]
+		"fleet1": return [fleet_count(), 10]
+		"fleet2": return [fleet_count(), 100]
+		"kinds": return [kinds.size(), 4]
+		"towns": return [tw.size(), 8]
+		"value1": return [company_value(), 50000000]
+		"value2": return [company_value(), 1000000000]
+		"rating": return [int(rating), 90]
+		"debt": return [money if loan == 0 else 0, 20000000]
+		"first":
+			if companies.size() < 2: return [0, 1]
+			var mine_v := company_value()
+			for ci in range(1, companies.size()):
+				if not companies[ci].get("dead", false) and value_of(ci) >= mine_v: return [0, 1]
+			return [1, 1]
+	return [0, 1]
+
+func check_goals() -> void:
+	for gl in GOALS:
+		if goals_done.has(gl[0]): continue
+		var pr := goal_progress(gl[0])
+		if pr[0] >= pr[1]:
+			goals_done[gl[0]] = year
+			var reward := int(int(gl[2]) * cost_index())
+			money += reward
+			message.emit("Cíl splněn: %s. Odměna %s." % [gl[1], fmt_money(reward)])
+			sfx.emit("cash")
+			money_changed.emit()
 const CO_FIELDS := ["money", "loan", "ledger", "ledger_last", "tax_due", "loss_carry", "assets", "rating", "accidents", "player_tiles", "income_month", "history", "_hist_income", "_hist_pass", "delivered_total"]
 var _hist_income := 0
 var _hist_pass := 0
@@ -1940,7 +2002,7 @@ func best_model(kind := "bus") -> Dictionary:
 		return {}
 	var best: Dictionary = ms[0]
 	for m in ms:
-		if m.cap * m.speed > best.cap * best.speed and (kind == "truck" or m.mesh != "icbus" and m.mesh != "icbus2"):
+		if m.cap * m.speed > best.cap * best.speed and (kind == "truck" or not str(m.mesh).begins_with("icbus")):
 			best = m
 	return best
 
@@ -2598,6 +2660,7 @@ func _new_month() -> void:
 		act_as(ci)
 		Rival.month(self, ci)
 	act_as(0)
+	check_goals()
 	for n in pending_news: message.emit(n)
 	pending_news.clear()
 	TownHall.town_month(self)
