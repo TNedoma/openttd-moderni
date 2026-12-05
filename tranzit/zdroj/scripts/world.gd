@@ -56,6 +56,10 @@ var tram := PackedByteArray()           # tram track connection mask per tile
 var road_type := PackedByteArray()      # 0 road, 1 dirt track, 2 expressway
 var rail_el := PackedByteArray()        # 1 = electrified track
 var oneway := {}                        # road tile -> the only heading allowed on it
+var canal := PackedByteArray()          # 1 canal, 2 river, 3 lock (canal on a slope)
+const CANAL := 1
+const RIVER := 2
+const LOCK := 3
 const ROAD_TYPES := [
 	{"name": "Silnice", "speed": 90.0, "cost": 4000, "from": 1800},
 	{"name": "Prašná cesta", "speed": 30.0, "cost": 1500, "from": 1800},
@@ -92,7 +96,7 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 	depot.resize(NX * NZ); depot.fill(-1)
 	industry.resize(NX * NZ); industry.fill(-1)
 	tree_ovr.resize(NX * NZ)
-	tram.resize(NX * NZ); road_type.resize(NX * NZ); rail_el.resize(NX * NZ)
+	tram.resize(NX * NZ); road_type.resize(NX * NZ); rail_el.resize(NX * NZ); canal.resize(NX * NZ)
 	forest.seed = seed_value + 99; forest.frequency = 0.045
 	farm.seed = seed_value + 5; farm.frequency = 0.02
 	plots.seed = seed_value + 31; plots.noise_type = FastNoiseLite.TYPE_CELLULAR
@@ -236,12 +240,13 @@ func is_free(x: int, z: int) -> bool:
 	if not inside(x, z):
 		return false
 	var i := idx(x, z)
-	return road[i] == 0 and rail[i] == 0 and building[i] < 0 and depot[i] < 0 and industry[i] < 0 and not objects.has(Vector2i(x, z))
+	return canal[i] == 0 and tram[i] == 0 and road[i] == 0 and rail[i] == 0 and building[i] < 0 and depot[i] < 0 and industry[i] < 0 and not objects.has(Vector2i(x, z))
 
 func can_have_road(x: int, z: int) -> bool:
 	if not inside(x, z) or is_water(x, z):
 		return false
 	var i := idx(x, z)
+	if canal[i] != 0: return false
 	if building[i] >= 0 or depot[i] >= 0 or industry[i] >= 0:
 		return false
 	var rl := rail[i]
@@ -261,7 +266,7 @@ func flatten(x: int, z: int) -> void:
 func has_structure(t: Vector2i) -> bool:
 	if not inside(t.x, t.y): return false
 	var i := idx(t.x, t.y)
-	return road[i] != 0 or rail[i] != 0 or building[i] >= 0 or depot[i] >= 0 or industry[i] >= 0 or stop[i] >= 0 or objects.has(t) or spans.has(t)
+	return road[i] != 0 or rail[i] != 0 or building[i] >= 0 or depot[i] >= 0 or industry[i] >= 0 or stop[i] >= 0 or objects.has(t) or spans.has(t) or canal[i] != 0 or tram[i] != 0
 
 ## Can corner c (corner coordinates) be moved? All four tiles around it must be bare.
 func corner_movable(c: Vector2i) -> bool:
@@ -362,6 +367,63 @@ func road_neighbors(p: Vector2i, layer := "road") -> Array:
 			out.append(step_to(p, k))
 	return out
 
+# ------------------------------------------------------------------ water transport
+
+## Ships sail on the sea, lakes, canals, rivers and through locks.
+func navigable(t: Vector2i) -> bool:
+	if not inside(t.x, t.y): return false
+	return is_water(t.x, t.y) or canal[idx(t.x, t.y)] != 0
+
+## Height of the water surface on tile t.
+func water_y(t: Vector2i) -> float:
+	if not inside(t.x, t.y) or is_water(t.x, t.y): return SEA
+	return tile_min(t.x, t.y) - 0.6 if canal[idx(t.x, t.y)] != LOCK else tile_h(t.x, t.y) - 0.6
+
+## Can a canal (or river) be dug on tile t? Locks go on a straight slope.
+func can_have_canal(t: Vector2i) -> bool:
+	if not inside(t.x, t.y) or is_water(t.x, t.y) or canal[idx(t.x, t.y)] != 0: return false
+	if has_structure(t) or owned.has(t): return false
+	return tile_max(t.x, t.y) - tile_min(t.x, t.y) < 4.0
+
+## A* for ships: 8 directions, no cutting corners past land, across aqueducts.
+func find_water_path(a: Vector2i, goals: Dictionary) -> Array:
+	if not navigable(a) or goals.is_empty(): return []
+	var goal_any: Vector2i = goals.keys()[0]
+	var heap: Array = [[0.0, a]]
+	var came := {}
+	var g := {a: 0.0}
+	var closed := {}
+	var steps := 0
+	while not heap.is_empty() and steps < 400000:
+		steps += 1
+		var cur: Vector2i = _heap_pop(heap)[1]
+		if closed.has(cur): continue
+		if goals.has(cur) and cur != a:
+			var path: Array = [cur]
+			while came.has(cur):
+				cur = came[cur]; path.push_front(cur)
+			return path
+		closed[cur] = true
+		var nbs: Array = []
+		for k in 8:
+			var n: Vector2i = cur + DIRS8[k]
+			if not navigable(n): continue
+			if k >= 4 and (not navigable(Vector2i(n.x, cur.y)) or not navigable(Vector2i(cur.x, n.y))): continue
+			# a lock is entered and left only along the slope
+			if canal[idx(n.x, n.y)] == LOCK and k >= 4: continue
+			nbs.append(n)
+		if jumps.has(cur) and links[int(jumps[cur][2])].way == "water":
+			nbs.append(jumps[cur][1])
+		for n in nbs:
+			if closed.has(n): continue
+			var d: float = Vector2(n - cur).length()
+			var ng: float = g[cur] + d + (2.0 if canal[idx(n.x, n.y)] == LOCK else 0.0)
+			if ng < g.get(n, INF):
+				came[n] = cur; g[n] = ng
+				var hx: int = absi(n.x - goal_any.x); var hz: int = absi(n.y - goal_any.y)
+				_heap_push(heap, [ng + maxi(hx, hz) + 0.41 * mini(hx, hz), n])
+	return []
+
 ## Tram track: on a road, or on bare land like a road.
 func can_have_tram(x: int, z: int) -> bool:
 	if not inside(x, z): return false
@@ -425,6 +487,10 @@ func plan_link(a: Vector2i, b: Vector2i, kind: String, way: String) -> Dictionar
 	for e in [a, b]:
 		if not inside(e.x, e.y) or is_water(e.x, e.y) or jumps.has(e) or stop[idx(e.x, e.y)] >= 0:
 			link_error = "Konec nemůže být ve vodě, na nádraží ani na jiném mostě."; return {}
+		if way == "water":
+			if canal[idx(e.x, e.y)] != CANAL:
+				link_error = "Akvadukt začíná a končí na kanálu."; return {}
+			continue
 		var m: int = rail[idx(e.x, e.y)] if way == "rail" else road[idx(e.x, e.y)]
 		var axis: int = BITS8[k] | BITS8[OPP8[k]]
 		if m != 0 and (m & ~axis) != 0:
@@ -469,6 +535,9 @@ func add_link(l: Dictionary) -> int:
 	var li := links.size()
 	links.append(l)
 	_index_link(li)
+	if l.way == "water":
+		mark_dirty(l.a.x, l.a.y); mark_dirty(l.b.x, l.b.y)
+		return li
 	var m: int = BITS8[l.k]; var mo: int = BITS8[OPP8[l.k]]
 	var arr := rail if l.way == "rail" else road
 	arr[idx(l.a.x, l.a.y)] |= m
@@ -494,6 +563,8 @@ func reindex_links() -> void:
 func remove_link(li: int) -> void:
 	var l: Dictionary = links[li]
 	if l.is_empty(): return
+	if l.way == "water":
+		links[li] = {}; reindex_links(); return
 	var arr := rail if l.way == "rail" else road
 	arr[idx(l.a.x, l.a.y)] &= ~BITS8[l.k]
 	arr[idx(l.b.x, l.b.y)] &= ~BITS8[OPP8[l.k]]
@@ -579,6 +650,7 @@ func can_have_rail(x: int, z: int) -> bool:
 	if not inside(x, z) or is_water(x, z):
 		return false
 	var i := idx(x, z)
+	if canal[i] != 0: return false
 	if building[i] >= 0 or depot[i] >= 0 or stop[i] >= 0 or industry[i] >= 0:
 		return false
 	# level crossings only over straight roads

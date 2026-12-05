@@ -126,6 +126,11 @@ static func _make(name: String) -> Material:
 			return _std(Color(0.62, 0.64, 0.67), 0.4, 0.6)
 		"stop_roof":
 			return _std(Color(0.15, 0.4, 0.75), 0.5, 0.2)
+		"canal_water":
+			var cw := _std(Color(0.16, 0.36, 0.5), 0.15, 0.1)
+			cw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			cw.albedo_color.a = 0.85
+			return cw
 		"gate_arm":
 			var ga := _std(Color(0.9, 0.12, 0.1), 0.6)
 			return ga

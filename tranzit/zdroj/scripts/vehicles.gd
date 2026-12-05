@@ -11,13 +11,13 @@ const SILVER := "metal"
 static func names() -> Array:
 	return ["bus0", "bus1", "bus2", "bus3", "icbus", "icbus2", "semi", "car0", "car1", "car2", "van", "truck_box", "truck_tank", "truck_flat",
 		"tram_old", "tram_modern", "tram_horse", "loco_steam", "loco_diesel", "loco_electric", "coach", "wagon_box", "wagon_tank", "wagon_hopper",
-		"emu_head", "emu_mid", "metro", "ship_cargo", "ship_ferry", "plane_prop", "plane_jet"]
+		"emu_head", "emu_mid", "metro", "ship_cargo", "ship_ferry", "plane_prop", "plane_jet", "heli"]
 
 static func length(name: String) -> float:
 	var L := {"icbus": 12.5, "icbus2": 13.5, "semi": 16.5, "bus0": 10.0, "bus1": 12.0, "bus2": 18.0, "bus3": 12.5, "car0": 4.4, "car1": 4.2, "car2": 4.6, "van": 5.4,
 		"truck_box": 9.0, "truck_tank": 9.0, "truck_flat": 9.0, "tram_old": 14.0, "tram_horse": 13.0, "tram_modern": 30.0,
 		"loco_steam": 16.0, "loco_diesel": 17.0, "loco_electric": 17.0, "coach": 24.0, "wagon_box": 14.0, "wagon_tank": 14.0, "wagon_hopper": 14.0,
-		"emu_head": 25.0, "emu_mid": 24.0, "metro": 19.0, "ship_cargo": 70.0, "ship_ferry": 40.0, "plane_prop": 14.0, "plane_jet": 38.0}
+		"emu_head": 25.0, "emu_mid": 24.0, "metro": 19.0, "ship_cargo": 70.0, "ship_ferry": 40.0, "plane_prop": 14.0, "plane_jet": 38.0, "heli": 18.0}
 	return L.get(name, 10.0)
 
 static func mesh(name: String, colour := "0.85,0.2,0.15") -> ArrayMesh:
@@ -58,6 +58,7 @@ static func mesh(name: String, colour := "0.85,0.2,0.15") -> ArrayMesh:
 		"ship_ferry": _ship(b, body, false)
 		"plane_prop": _plane(b, body, false)
 		"plane_jet": _plane(b, body, true)
+		"heli": _heli(b, body)
 	var m := b.commit()
 	_cache[key] = m
 	return m
@@ -483,6 +484,21 @@ static func _ship(b: MeshBuilder, body: String, cargo: bool) -> void:
 		b.box(GLASS, GLASS, hx - 10.3, hx - 10.0, 7.1, 8.2, -W + 2.4, W - 2.4)
 		b.hull(body, [[-hx + 9.0, 1.0, 8.8, 11.5, 0.4, 0.1], [-hx + 11.5, 1.0, 8.8, 11.5, 0.4, 0.1]])
 		b.box(DARK, DARK, -hx + 9.0, -hx + 11.5, 11.2, 11.7, -1.05, 1.05)
+
+## Helicopter: cabin, tail boom with a small rotor, skids and the main rotor blades.
+static func _heli(b: MeshBuilder, body: String) -> void:
+	b.hull(body, [[-3.0, 0.6, 1.2, 2.6, 0.4, 0.2], [-1.5, 1.2, 0.8, 3.2, 0.5, 0.4], [2.5, 1.2, 0.8, 3.2, 0.5, 0.4], [4.0, 0.8, 1.0, 2.8, 0.4, 0.3], [4.8, 0.2, 1.6, 2.2, 0.15, 0.15]], 4)
+	_side_glass(b, 1.5, 4.2, 2.0, 2.9, 1.15, 1.0)
+	b.box(body, body, -11.0, -3.0, 2.2, 2.7, -0.22, 0.22)
+	b.box(body, body, -11.5, -10.5, 2.2, 4.0, -0.12, 0.12)
+	b.box("plain:0.2,0.2,0.22", "plain:0.2,0.2,0.22", -11.2, -10.6, 2.6, 4.4, 0.15, 0.2)
+	for z in [-1.0, 1.0]:
+		b.box("plain:0.25,0.25,0.27", "", -2.5, 3.5, 0.0, 0.12, z - 0.06, z + 0.06)
+		for x in [-1.5, 2.5]:
+			b.box("plain:0.25,0.25,0.27", "", x - 0.05, x + 0.05, 0.0, 0.9, z * 0.9 - 0.05, z * 0.9 + 0.05)
+	b.box("plain:0.25,0.25,0.27", "plain:0.25,0.25,0.27", -0.15, 0.15, 3.2, 3.8, -0.15, 0.15)
+	b.box("plain:0.15,0.15,0.17", "plain:0.15,0.15,0.17", -8.5, 8.5, 3.8, 3.9, -0.25, 0.25)
+	b.box("plain:0.15,0.15,0.17", "plain:0.15,0.15,0.17", -0.25, 0.25, 3.8, 3.9, -8.5, 8.5)
 
 static func _wing(b: MeshBuilder, mat: String, root: Vector3, tip: Vector3, c_root: float, c_tip: float, t: float) -> void:
 	# root/tip are leading-edge points; chord goes toward -x

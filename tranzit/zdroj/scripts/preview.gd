@@ -198,3 +198,8 @@ func span(l: Dictionary) -> void:
 		var c: Vector3 = e[0]; var ed: Vector3 = e[2]
 		var m: Vector3 = c.lerp(ed, 0.5); m.y = minf(e[1], float(l.deck)) 
 		box(m, f, World.TS * 0.5, 6.0, maxf(float(l.deck) - float(e[1]), 0.3), Color(0.75, 0.78, 0.82))
+
+func water(t: Vector2i) -> void:
+	var y := w.tile_min(t.x, t.y) - 0.5
+	var c := w.center(t.x, t.y); c.y = y
+	box(c, Vector3(1, 0, 0), World.TS, World.TS, 0.3, Color(0.25, 0.5, 0.85))

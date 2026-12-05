@@ -160,6 +160,128 @@ func _flat_run(g: Game, n: int, avoid_center: Vector2i) -> Array:
 				if ok: return run
 	return []
 
+func _airport_site(g: Game, c: Vector2i, kind: int) -> Vector2i:
+	var w := g.world
+	for r in range(6, 70, 2):
+		for dz in range(-r, r + 1, 2):
+			for dx in range(-r, r + 1, 2):
+				if maxi(absi(dx), absi(dz)) != r: continue
+				var t := c + Vector2i(dx, dz)
+				var ok := true
+				var hmin := 1e9; var hmax := -1e9
+				for q in g.airport_tiles(t, kind, 0):
+					if not w.inside(q.x, q.y) or not w.is_free(q.x, q.y) or w.is_water(q.x, q.y) or w.stop[w.idx(q.x, q.y)] >= 0: ok = false; break
+					hmin = minf(hmin, w.tile_min(q.x, q.y)); hmax = maxf(hmax, w.tile_max(q.x, q.y))
+				if ok and hmax - hmin <= 6.0: return t
+	return Vector2i(-1, -1)
+
+func _test_air(g: Game) -> void:
+	g.money += 500000000
+	var big: Array = g.towns.duplicate()
+	big.sort_custom(func(a, b): return a.pop > b.pop)
+	var a1 := _airport_site(g, big[0].center, 0); var a2 := _airport_site(g, big[1].center, 0)
+	if a1.x < 0 or a2.x < 0:
+		print("TEST SKIP no room for airports"); return
+	var s1 := g.build_airport(a1, 0); var s2 := g.build_airport(a2, 0)
+	check(s1 >= 0 and s2 >= 0, "two small airports built")
+	if s1 < 0 or s2 < 0: return
+	# noise: a town will not take an unlimited number of airports
+	var refused := false
+	for i in 6:
+		var a3 := _airport_site(g, big[0].center, 0)
+		if a3.x < 0: break
+		if g.build_airport(a3, 0) < 0: refused = true; break
+	check(refused, "town noise limit stops more airports")
+	var li := g.create_line([s1, s2], "air")
+	var jet: Dictionary = {}
+	for m in Game.PLANE_MODELS:
+		if m.name == "Airbus A320": jet = m
+	var nofit := not g.add_plane(li, jet)
+	check(li >= 0 and nofit, "air line built; a jet does not fit a small airport")
+	var ok := g.add_bus(li)
+	check(ok and not g.planes.is_empty(), "small aircraft bought (%s)" % ("" if g.planes.is_empty() else g.planes[0].model.name))
+	if not ok: return
+	var pl: Aircraft = g.planes[g.planes.size() - 1]
+	g.stops[s1].waiting = 30; g.stops[s2].waiting = 30
+	var m0 := g.money; var top := 0.0; var d0 := g.delivered_total
+	for i in 20000:
+		g.step(0.05)
+		top = maxf(top, pl.position.y - g.world.height_at(pl.position.x, pl.position.z))
+		if pl.flights >= 2: break
+	check(pl.flights >= 2 and top > 60.0 and g.delivered_total > d0, "aircraft flew both ways (flights %d, %d m above ground, carried %d)" % [pl.flights, int(top), g.delivered_total - d0])
+	pl.months_since_maint = 40.0
+	var f0 := pl.flights
+	for i in 20000:
+		g.step(0.05)
+		if pl.in_hangar or pl.flights > f0 + 2: break
+	check(pl.in_hangar or pl.months_since_maint < 1.0 or not is_instance_valid(pl), "overdue aircraft goes to the hangar for full maintenance")
+
+func _test_water(g: Game) -> void:
+	var w := g.world
+	g.money += 100000000
+	# a coast tile next to the sea, near a town
+	var best := Vector2i(-1, -1); var bd := 1e9
+	for z in range(14, World.NZ - 14):
+		for x in range(14, World.NX - 14):
+			if not w.is_free(x, z) or w.navigable(Vector2i(x, z)) or w.stop[w.idx(x, z)] >= 0 or w.tile_max(x, z) - w.tile_min(x, z) > 2.0: continue
+			var wet := false
+			for k in 4:
+				var n: Vector2i = Vector2i(x, z) + World.DIRS[k]
+				if w.is_water(n.x, n.y): wet = true
+			if not wet: continue
+			var d := 1e9
+			for tw in g.towns: d = minf(d, (Vector2(tw.center) - Vector2(x, z)).length())
+			if d < bd: bd = d; best = Vector2i(x, z)
+	if best.x < 0:
+		print("TEST SKIP no coast for ships"); return
+	# a canal from the coast inland, with a dock at its end
+	var dir := Vector2i(1, 0)
+	for k in 4:
+		var n2: Vector2i = best - World.DIRS[k]
+		if w.is_water(n2.x, n2.y): dir = World.DIRS[k]
+	var c0 := best; var c1 := best + dir * 6
+	var dug := g.build_canal(c0, c1, World.CANAL)
+	check(dug > 0 and w.navigable(c1), "canal dug inland (%d tiles)" % dug)
+	var d1 := -1
+	var perp := Vector2i(-dir.y, dir.x)
+	for cand in [c1 + dir, c1 + perp, c1 - perp, c1 - dir + perp, c1 - dir - perp, c1 - dir * 2 + perp]:
+		if d1 < 0 and w.is_free(cand.x, cand.y) and not w.navigable(cand): d1 = g.build_dock(cand)
+	var sea := best - dir
+	var sea_far := Vector2i(-1, -1)
+	for r in range(8, 60):
+		for k in 8:
+			var q: Vector2i = sea + World.DIRS8[k] * r
+			if w.inside(q.x, q.y) and w.is_water(q.x, q.y) and sea_far.x < 0:
+				var free_shore := Vector2i(-1, -1)
+				for k2 in 4:
+					var sh: Vector2i = q + World.DIRS[k2]
+					if w.inside(sh.x, sh.y) and not w.navigable(sh) and w.is_free(sh.x, sh.y): free_shore = sh
+				if free_shore.x >= 0 and not w.find_water_path(sea, {q: true}).is_empty(): sea_far = free_shore
+	var d2 := g.build_dock(sea_far) if sea_far.x >= 0 else -1
+	var dep := g.build_ship_depot(sea)
+	var buoy := g.build_buoy(sea + World.DIRS8[4] * 2) if w.navigable(sea + World.DIRS8[4] * 2) else -1
+	check(d1 >= 0 and d2 >= 0 and dep >= 0, "docks at the canal end and on the coast, ship depot (%d %d %d far=%s)" % [d1, d2, dep, sea_far])
+	if d1 < 0 or d2 < 0 or dep < 0: return
+	var stops: Array = [d1, d2] if buoy < 0 else [d1, buoy, d2]
+	var li := g.create_line(stops, "ship")
+	check(li >= 0, "ship line through the canal")
+	if li < 0: return
+	var model: Dictionary = {}
+	for m in g.current_models("ship"):
+		if m.get("freight", false) == false: model = m
+	check(not model.is_empty() and g.add_bus(li, model), "passenger ship bought")
+	var sh2: Bus = g.lines[li].buses[0]
+	var visited := {}
+	g.stops[d1].waiting = 40; g.stops[d2].waiting = 40
+	var inc0: int = sh2.profit_year
+	for i in 12000:
+		g.step(0.05); visited[sh2.tile] = true
+	check(visited.size() > 8 and not sh2.lost and sh2 is Ship, "ship sails between the docks (%d water tiles)" % visited.size())
+	var on_water := true
+	for t in visited:
+		if not w.navigable(t): on_water = false
+	check(on_water, "ship stays on water")
+
 func _test_roads(g: Game) -> void:
 	var w := g.world
 	g.money += 50000000
@@ -598,6 +720,8 @@ func run(main) -> void:
 	_test_landscape(g)
 	_test_links(g)
 	_test_roads(g)
+	_test_water(g)
+	_test_air(g)
 	# a station on bare land brings its own track
 	var site := _station_site(g, g.towns[g.towns.size() - 1].center, 3)
 	if not site.is_empty():
@@ -621,7 +745,7 @@ func run(main) -> void:
 		var g2 := Game.new(); g2.headless = true
 		main.add_child(g2)
 		SaveGame.restore(g2, sd)
-		var same: bool = g2.money == g.money and g2.year == g.year and g2.towns.size() == g.towns.size() and g2.total_pop() == g.total_pop() and g2.buses.size() == g.buses.size() and g2.industries.size() == g.industries.size() and g2.world.road == g.world.road and g2.lines.size() == g.lines.size() and g2.trains.size() == g.trains.size() and is_equal_approx(g2.rating, g.rating) and g2.loan == g.loan and g2.world.objects.size() == g.world.objects.size() and g2.signs.size() == g.signs.size() and g2.world.tree_ovr == g.world.tree_ovr and g2.world.links.size() == g.world.links.size() and g2.world.jumps.size() == g.world.jumps.size()
+		var same: bool = g2.money == g.money and g2.year == g.year and g2.towns.size() == g.towns.size() and g2.total_pop() == g.total_pop() and g2.buses.size() == g.buses.size() and g2.industries.size() == g.industries.size() and g2.world.road == g.world.road and g2.lines.size() == g.lines.size() and g2.trains.size() == g.trains.size() and is_equal_approx(g2.rating, g.rating) and g2.loan == g.loan and g2.world.objects.size() == g.world.objects.size() and g2.signs.size() == g.signs.size() and g2.world.tree_ovr == g.world.tree_ovr and g2.world.links.size() == g.world.links.size() and g2.world.jumps.size() == g.world.jumps.size() and g2.world.canal == g.world.canal and g2.planes.size() == g.planes.size()
 		check(same, "loaded game matches: %d towns, %d inhabitants, %d vehicles, %d lines" % [g2.towns.size(), g2.total_pop(), g2.buses.size(), g2.lines.size()])
 		var d0 := g2.delivered_total + g2.delivered_cargo
 		for i in 3000: g2.step(0.05)

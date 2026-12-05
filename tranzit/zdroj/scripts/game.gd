@@ -12,6 +12,29 @@ const DEPOT_COST := 60000
 const DEMOLISH_ROAD := 1500
 const RAIL_COST := 9000
 const COVER := 4                      # stop catchment radius in tiles
+## Aircraft. size: smallest airport the type can use (0 small .. 4 intercontinental); heli lands on heliports too.
+## fuel_l_km: litres of fuel per kilometre (DC-3 about 380 l/h at 270 km/h, A320 about 3 000 l/h at 830 km/h).
+const PLANE_MODELS := [
+	{"name": "Douglas DC-3", "kind": "air", "from": 1936, "to": 1975, "cap": 28, "mail": 1, "speed": 300.0, "size": 0, "price": 18000000, "run": 900000, "fuel_l_km": 1.4, "mesh": "plane_prop", "scale": 0.8},
+	{"name": "L-410 Turbolet", "kind": "air", "from": 1971, "to": 9999, "cap": 19, "mail": 1, "speed": 300.0, "size": 0, "price": 25000000, "run": 1100000, "fuel_l_km": 1.3, "mesh": "plane_prop", "scale": 0.75},
+	{"name": "Tupolev Tu-134", "kind": "air", "from": 1967, "to": 2000, "cap": 80, "mail": 3, "speed": 850.0, "size": 2, "price": 90000000, "run": 4200000, "fuel_l_km": 4.2, "mesh": "plane_jet", "scale": 0.8},
+	{"name": "Airbus A320", "kind": "air", "from": 1988, "to": 9999, "cap": 180, "mail": 5, "speed": 830.0, "size": 2, "price": 180000000, "run": 7000000, "fuel_l_km": 3.4, "mesh": "plane_jet", "scale": 1.0},
+	{"name": "Boeing 787", "kind": "air", "from": 2011, "to": 9999, "cap": 290, "mail": 10, "speed": 900.0, "size": 3, "price": 420000000, "run": 14000000, "fuel_l_km": 7.0, "mesh": "plane_jet", "scale": 1.25},
+	{"name": "Airbus A380", "kind": "air", "from": 2007, "to": 9999, "cap": 520, "mail": 15, "speed": 900.0, "size": 4, "price": 900000000, "run": 26000000, "fuel_l_km": 14.0, "mesh": "plane_jet", "scale": 1.6},
+	{"name": "Mil Mi-8 (vrtulník)", "kind": "air", "heli": true, "from": 1967, "to": 9999, "cap": 24, "mail": 1, "speed": 230.0, "size": 0, "price": 22000000, "run": 1300000, "fuel_l_km": 3.8, "mesh": "heli", "scale": 1.0},
+	{"name": "Airbus H145 (vrtulník)", "kind": "air", "heli": true, "from": 2014, "to": 9999, "cap": 9, "mail": 0, "speed": 240.0, "size": 0, "price": 30000000, "run": 1200000, "fuel_l_km": 1.3, "mesh": "heli", "scale": 0.8},
+]
+## Airports: w x h tiles with the runway along h. size: largest aircraft class; noise for town limits.
+const AIRPORTS := [
+	{"name": "Malé letiště", "w": 4, "h": 6, "size": 0, "noise": 3, "from": 1920, "price": 3000000, "hangar": true},
+	{"name": "Městské letiště", "w": 6, "h": 9, "size": 1, "noise": 4, "from": 1950, "price": 12000000, "hangar": true},
+	{"name": "Metropolitní letiště", "w": 8, "h": 12, "size": 2, "noise": 6, "from": 1970, "price": 40000000, "hangar": true},
+	{"name": "Mezinárodní letiště", "w": 10, "h": 15, "size": 3, "noise": 8, "from": 1990, "price": 120000000, "hangar": true},
+	{"name": "Mezikontinentální letiště", "w": 12, "h": 20, "size": 4, "noise": 10, "from": 2005, "price": 300000000, "hangar": true},
+	{"name": "Heliport", "w": 1, "h": 1, "size": -1, "noise": 1, "from": 1960, "price": 1500000, "hangar": false},
+	{"name": "Helidepo", "w": 2, "h": 1, "size": -1, "noise": 1, "from": 1965, "price": 3500000, "hangar": true},
+	{"name": "Heliport na střeše", "w": 1, "h": 1, "size": -1, "noise": 1, "from": 1975, "price": 2500000, "hangar": false},
+]
 const BUS_MODELS := [
 	{"name": "Koňský omnibus", "kind": "bus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": "bus0", "fuel": [0, 0]},
 	{"name": "Klasik 30", "kind": "bus", "from": 1925, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": "bus0", "fuel": [180, 0.28]},
@@ -24,6 +47,11 @@ const BUS_MODELS := [
 	{"name": "Elektrická tramvaj", "kind": "tram", "from": 1897, "to": 1965, "cap": 45, "speed": 35.0, "price": 160000, "run": 16000, "mesh": "tram_old", "fuel": [0, 0]},
 	{"name": "Tatra T3", "kind": "tram", "from": 1962, "to": 2020, "cap": 110, "speed": 55.0, "price": 420000, "run": 26000, "mesh": "tram_old", "fuel": [0, 0]},
 	{"name": "Škoda 15T", "kind": "tram", "from": 2009, "to": 9999, "cap": 220, "speed": 60.0, "price": 1400000, "run": 38000, "mesh": "tram_modern", "fuel": [0, 0]},
+	{"name": "Parník", "kind": "ship", "from": 1800, "to": 1960, "cap": 120, "speed": 18.0, "price": 1200000, "run": 90000, "mesh": "ship_ferry", "scale": 0.35, "fuel": [0, 0]},
+	{"name": "Nákladní člun", "kind": "ship", "freight": true, "from": 1800, "to": 9999, "cap": 150, "speed": 12.0, "price": 700000, "run": 50000, "mesh": "ship_cargo", "scale": 0.25, "fuel": [0, 0]},
+	{"name": "Motorová nákladní loď", "kind": "ship", "freight": true, "from": 1930, "to": 9999, "cap": 300, "speed": 20.0, "price": 2600000, "run": 140000, "mesh": "ship_cargo", "scale": 0.4, "fuel": [0, 0]},
+	{"name": "Osobní loď", "kind": "ship", "from": 1950, "to": 9999, "cap": 250, "speed": 28.0, "price": 3400000, "run": 160000, "mesh": "ship_ferry", "scale": 0.45, "fuel": [0, 0]},
+	{"name": "Rychlý katamarán", "kind": "ship", "from": 1995, "to": 9999, "cap": 300, "speed": 55.0, "price": 9000000, "run": 300000, "mesh": "ship_ferry", "scale": 0.5, "fuel": [0, 0]},
 	{"name": "Koňský povoz (2 t)", "kind": "truck", "from": 1800, "to": 1930, "cap": 2, "speed": 10.0, "price": 12000, "run": 6000, "mesh": "truck_flat", "fuel": [0, 0]},
 	{"name": "Dodávka 3,5 t", "kind": "truck", "from": 1922, "to": 9999, "cap": 2, "speed": 80.0, "price": 140000, "run": 14000, "mesh": "van", "fuel": [70, 0.1]},
 	{"name": "Nákladní auto 10 t", "kind": "truck", "from": 1932, "to": 9999, "cap": 6, "speed": 75.0, "price": 380000, "run": 26000, "mesh": "truck_box", "fuel": [300, 0.24]},
@@ -47,6 +75,7 @@ var lines: Array = []          # {name, colour, stops: [stop ids], buses: []}
 var buses: Array = []          # Bus nodes
 var cars: Array = []           # ambient traffic
 var trains: Array = []
+var planes: Array = []
 var rail_res := {}             # rail tile -> Train that holds it
 var rating := 60.0             # stock market rating 5..100
 var loan := 0
@@ -259,6 +288,11 @@ func _rebuild_chunk(k: Vector2i) -> void:
 			var lmi := MultiMeshInstance3D.new(); lmi.multimesh = lm
 			r.add_child(lmi)
 		add_child(r); road_nodes[k] = r
+	var wm := Meshes.water_chunk(world, k.x, k.y)
+	if wm != null:
+		var wmi := MeshInstance3D.new(); wmi.mesh = wm
+		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		t.add_child(wmi)
 	var veg := Node3D.new()
 	for mmesh in Meshes.trees_chunk(world, k.x, k.y):
 		var mmi := MultiMeshInstance3D.new()
@@ -470,6 +504,311 @@ func bulldoze_area(a: Vector2i, b: Vector2i) -> int:
 	if n == 0: message.emit("Nebylo co zbourat.")
 	return n
 
+# ------------------------------------------------------------------ water transport (OpenTTD block C)
+
+const CANAL_COST := 30000
+const RIVER_COST := 15000
+const LOCK_COST := 160000
+const DOCK_COST := 250000
+const SHIP_DEPOT_COST := 300000
+const BUOY_COST := 20000
+
+## Dig a canal or a river along the drag. Sloping tiles become locks (canals only).
+func build_canal(a: Vector2i, b: Vector2i, kind := World.CANAL) -> int:
+	var path := world.plan_road(a, b)
+	var todo: Array = []
+	var cost := 0
+	for t in path:
+		if world.navigable(t): continue
+		if not world.can_have_canal(t):
+			message.emit("Tady %s vést nemůže (stavba, svah nebo okraj mapy)." % ("kanál" if kind == World.CANAL else "řeka")); return 0
+		var sl := world.tile_max(t.x, t.y) - world.tile_min(t.x, t.y)
+		var k := kind
+		if sl > 0.8:
+			if kind == World.RIVER and sl > 2.0:
+				message.emit("Řeka nemůže téct po tak prudkém svahu."); return 0
+			if kind == World.CANAL: k = World.LOCK
+		todo.append([t, k])
+		cost += {World.CANAL: CANAL_COST, World.RIVER: RIVER_COST, World.LOCK: LOCK_COST}[k]
+	if todo.is_empty(): message.emit("Tudy už voda vede."); return 0
+	if not spend(int(cost * cost_index())): return 0
+	for e in todo:
+		var t: Vector2i = e[0]
+		# the channel is cut below the tile (see Meshes.terrain_chunk); a flat canal levels its tile first
+		if e[1] != World.LOCK:
+			var lo := maxf(world.tile_min(t.x, t.y), World.SEA + 0.6)
+			for c in [t, t + Vector2i(1, 0), t + Vector2i(0, 1), t + Vector2i(1, 1)]:
+				world.set_corner(c.x, c.y, lo)
+		world.canal[world.idx(t.x, t.y)] = e[1]
+		world.tree_ovr[world.idx(t.x, t.y)] = World.TREES_CLEARED
+	player_tiles += todo.size()
+	refresh_chunks()
+	for e in todo: _rebuild_lod_at(e[0])
+	return todo.size()
+
+func build_dock(t: Vector2i) -> int:
+	if not world.inside(t.x, t.y) or world.navigable(t) or not world.is_free(t.x, t.y) or world.stop[world.idx(t.x, t.y)] >= 0 or world.tile_max(t.x, t.y) - world.tile_min(t.x, t.y) > 5.0:
+		message.emit("Přístav patří na volný břeh."); return -1
+	var berth := Vector2i(-1, -1)
+	for k in 4:
+		var n: Vector2i = t + World.DIRS[k]
+		if world.navigable(n) and world.stop[world.idx(n.x, n.y)] < 0: berth = n; break
+	if berth.x < 0:
+		message.emit("Přístav musí stát u vody (moře, jezero, kanál nebo řeka)."); return -1
+	if not spend(int(DOCK_COST * cost_index())): return -1
+	world.tree_ovr[world.idx(t.x, t.y)] = World.TREES_CLEARED
+	var ti := town_of(t)
+	var si := stops.size()
+	stops.append({"tile": t, "berth": berth, "dock": true, "waiting": 0, "name": "%s přístav" % (towns[ti].name if ti >= 0 else "Nový"), "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0})
+	world.stop[world.idx(t.x, t.y)] = si
+	refresh_chunks()
+	if not headless: _make_dock_node(si)
+	_update_acceptance(si)
+	return si
+
+func build_buoy(t: Vector2i) -> int:
+	if not world.navigable(t) or world.stop[world.idx(t.x, t.y)] >= 0 or world.depot[world.idx(t.x, t.y)] >= 0:
+		message.emit("Bóje patří na vodu."); return -1
+	if not spend(int(BUOY_COST * cost_index())): return -1
+	var n := 1
+	for s in stops:
+		if s.get("buoy", false): n += 1
+	var si := stops.size()
+	stops.append({"tile": t, "berth": t, "buoy": true, "waiting": 0, "name": "Bóje %d" % n, "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0})
+	world.stop[world.idx(t.x, t.y)] = si
+	if not headless: _make_dock_node(si)
+	return si
+
+func build_ship_depot(t: Vector2i) -> int:
+	if not world.navigable(t) or world.stop[world.idx(t.x, t.y)] >= 0 or world.depot[world.idx(t.x, t.y)] >= 0:
+		message.emit("Lodní depo patří na vodu."); return -1
+	if not spend(int(SHIP_DEPOT_COST * cost_index())): return -1
+	var di := depots.size()
+	world.depot[world.idx(t.x, t.y)] = di
+	depots.append({"tile": t, "entrance": t, "face": 0, "ship": true, "node": null})
+	if not headless: _make_depot_node(di)
+	return di
+
+func _make_dock_node(si: int) -> void:
+	var s: Dictionary = stops[si]
+	if s.node != null: s.node.queue_free()
+	var root := Node3D.new()
+	var b := MeshBuilder.new()
+	if s.get("buoy", false):
+		var c := world.center(s.tile.x, s.tile.y); c.y = world.water_y(s.tile)
+		b.box("mast_red", "mast_red", c.x - 0.6, c.x + 0.6, c.y - 0.3, c.y + 1.2, c.z - 0.6, c.z + 0.6)
+		b.box("mast_white", "mast_white", c.x - 0.3, c.x + 0.3, c.y + 1.2, c.y + 2.4, c.z - 0.3, c.z + 0.3)
+	else:
+		var c := world.center(s.tile.x, s.tile.y)
+		var y := world.tile_h(s.tile.x, s.tile.y)
+		var bc := world.center(s.berth.x, s.berth.y)
+		var d := (bc - c).normalized()
+		var r := Vector3(-d.z, 0, d.x)
+		var wy := world.water_y(s.berth)
+		# quay wall into the water, a warehouse and a crane
+		var q0 := c + d * 3.0; var q1 := c + d * 8.5
+		var qa := Vector3(minf(q0.x, q1.x) - absf(r.x) * 4.8, 0, minf(q0.z, q1.z) - absf(r.z) * 4.8)
+		var qb := Vector3(maxf(q0.x, q1.x) + absf(r.x) * 4.8, 0, maxf(q0.z, q1.z) + absf(r.z) * 4.8)
+		b.box("concrete", "concrete", qa.x, qb.x, wy - 2.0, y + 0.4, qa.z, qb.z)
+		var wh := c - d * 1.5
+		b.box("facade:0.7,0.55,0.4:wide", "roof_dark", wh.x - 3.2, wh.x + 3.2, y, y + 5.0, wh.z - 3.2, wh.z + 3.2, 3.0, 3.0, y)
+		var cr := c + d * 6.5 + r * 3.0
+		b.box("mast_white", "mast_white", cr.x - 0.35, cr.x + 0.35, y, y + 11.0, cr.z - 0.35, cr.z + 0.35)
+		var jib := cr + d * 6.0
+		b.box("plain:0.95,0.6,0.1", "plain:0.95,0.6,0.1", minf(cr.x, jib.x) - 0.3, maxf(cr.x, jib.x) + 0.3, y + 10.5, y + 11.3, minf(cr.z, jib.z) - 0.3, maxf(cr.z, jib.z) + 0.3)
+		var lbl := Label3D.new()
+		lbl.text = s.name; lbl.position = c + Vector3(0, y - c.y + 9.0, 0); lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.font_size = 48; lbl.pixel_size = 0.02; lbl.outline_size = 12; lbl.no_depth_test = true
+		root.add_child(lbl); s.label = lbl
+	var mi := MeshInstance3D.new(); mi.mesh = b.commit(); root.add_child(mi)
+	obj_root.add_child(root)
+	s.node = root
+
+# ------------------------------------------------------------------ air transport (OpenTTD block D)
+
+## Tiles of an airport of type kind with its top-left corner at t; rot 1 turns the runway east-west.
+func airport_tiles(t: Vector2i, kind: int, rot: int) -> Array:
+	var ap: Dictionary = AIRPORTS[kind]
+	var W: int = ap.w if rot == 0 else ap.h
+	var H: int = ap.h if rot == 0 else ap.w
+	var out: Array = []
+	for z in H:
+		for x in W:
+			out.append(t + Vector2i(x, z))
+	return out
+
+## Noise: towns accept only so much airport noise within 40 tiles (like the noise setting in OpenTTD).
+func airport_noise_ok(center: Vector2i, noise: int) -> String:
+	for ti in towns.size():
+		var tw: Dictionary = towns[ti]
+		if (Vector2(tw.center) - Vector2(center)).length() > 40.0: continue
+		var used := noise
+		for s in stops:
+			if s.alive and s.get("airport", false) and (Vector2(s.tile) - Vector2(tw.center)).length() <= 40.0:
+				used += int(AIRPORTS[int(s.akind)].noise)
+		var allowed := 2 + int(tw.pop / 1500)
+		if used > allowed:
+			return "Město %s nedovolí tolik hluku (%d z povolených %d). Postav letiště dál nebo počkej, až město vyroste." % [tw.name, used, allowed]
+	return ""
+
+func build_airport(t: Vector2i, kind: int, rot := 0) -> int:
+	var ap: Dictionary = AIRPORTS[kind]
+	if year < int(ap.from):
+		message.emit("%s se staví až od roku %d." % [ap.name, ap.from]); return -1
+	var tiles: Array = []
+	if kind == 7:
+		# heliport on the roof of a tall building
+		var bi := world.building[world.idx(t.x, t.y)] if world.inside(t.x, t.y) else -1
+		if bi < 0 or int(world.buildings[bi].floors) < 4 or world.stop[world.idx(t.x, t.y)] >= 0:
+			message.emit("Heliport na střeše patří na budovu s aspoň 4 patry."); return -1
+		tiles = [t]
+	else:
+		tiles = airport_tiles(t, kind, rot)
+		var hmin := 1e9; var hmax := -1e9
+		for q in tiles:
+			if not world.inside(q.x, q.y) or not world.is_free(q.x, q.y) or world.is_water(q.x, q.y) or world.stop[world.idx(q.x, q.y)] >= 0 or world.spans.has(q):
+				message.emit("%s potřebuje volnou plochu %d × %d políček bez staveb a vody." % [ap.name, ap.w, ap.h]); return -1
+			hmin = minf(hmin, world.tile_min(q.x, q.y)); hmax = maxf(hmax, world.tile_max(q.x, q.y))
+		if hmax - hmin > 6.0:
+			message.emit("Terén je pro letiště moc kopcovitý (převýšení %d m, nejvýš 6 m)." % int(hmax - hmin)); return -1
+	var center: Vector2i = tiles[tiles.size() / 2]
+	var err := airport_noise_ok(center, int(ap.noise))
+	if err != "":
+		message.emit(err); sfx.emit("error"); return -1
+	if not spend(int(ap.price * cost_index()), "infra"): return -1
+	var h := 0.0
+	if kind != 7:
+		for q in tiles: h += world.tile_h(q.x, q.y)
+		h /= tiles.size()
+		for q in tiles:
+			for c in [q, q + Vector2i(1, 0), q + Vector2i(0, 1), q + Vector2i(1, 1)]:
+				world.set_corner(c.x, c.y, h)
+			world.tree_ovr[world.idx(q.x, q.y)] = World.TREES_CLEARED
+	else:
+		var b: Dictionary = world.buildings[world.building[world.idx(t.x, t.y)]]
+		h = world.tile_h(t.x, t.y) + int(b.floors) * 3.3 + 0.6
+	var ti := town_of(center)
+	var si := stops.size()
+	var s := {"tile": center, "tiles": tiles, "airport": true, "akind": kind, "rot": rot, "hangar": bool(ap.hangar), "waiting": 0,
+		"name": "%s %s" % [towns[ti].name if ti >= 0 else "Nové", "letiště" if kind < 5 else "heliport"], "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0}
+	_airport_geometry(s, h)
+	stops.append(s)
+	for q in tiles: world.stop[world.idx(q.x, q.y)] = si
+	refresh_chunks()
+	for q in [tiles[0], tiles[tiles.size() - 1]]: _rebuild_lod_at(q)
+	if not headless: _make_airport_node(si)
+	_update_acceptance(si)
+	return si
+
+## Runway ends, gate and hangar positions in the world.
+func _airport_geometry(s: Dictionary, h: float) -> void:
+	var tiles: Array = s.tiles
+	var a: Vector2i = tiles[0]; var b: Vector2i = tiles[tiles.size() - 1]
+	var x0 := a.x * World.TS; var z0 := a.y * World.TS
+	var x1 := (b.x + 1) * World.TS; var z1 := (b.y + 1) * World.TS
+	s["h"] = h
+	if int(s.akind) >= 5:
+		var c := Vector3((x0 + x1) * 0.5, h, (z0 + z1) * 0.5)
+		if int(s.akind) == 6: c.x = x0 + World.TS * 0.5
+		s["gate"] = c; s["rw_a"] = c; s["rw_b"] = c
+		return
+	if int(s.rot) == 0:
+		var rx := x0 + World.TS * 1.0
+		s["rw_a"] = Vector3(rx, h, z0 + 8.0); s["rw_b"] = Vector3(rx, h, z1 - 8.0)
+		s["gate"] = Vector3(x1 - World.TS * 1.6, h, (z0 + z1) * 0.5)
+	else:
+		var rz := z0 + World.TS * 1.0
+		s["rw_a"] = Vector3(x0 + 8.0, h, rz); s["rw_b"] = Vector3(x1 - 8.0, h, rz)
+		s["gate"] = Vector3((x0 + x1) * 0.5, h, z1 - World.TS * 1.6)
+
+func _make_airport_node(si: int) -> void:
+	var s: Dictionary = stops[si]
+	if s.node != null: s.node.queue_free()
+	var b := MeshBuilder.new()
+	var tiles: Array = s.tiles
+	var a: Vector2i = tiles[0]; var e: Vector2i = tiles[tiles.size() - 1]
+	var x0 := a.x * World.TS; var z0 := a.y * World.TS
+	var x1 := (e.x + 1) * World.TS; var z1 := (e.y + 1) * World.TS
+	var h: float = s.h
+	var kind := int(s.akind)
+	if kind >= 5:
+		# helipad: a concrete square with a yellow circle and a white H
+		var c: Vector3 = s.gate
+		if kind == 7: b.box("concrete", "concrete", c.x - 4.6, c.x + 4.6, c.y - 0.6, c.y, c.z - 4.6, c.z + 4.6)
+		else: b.box("concrete", "concrete", x0 + 0.3, x1 - 0.3, h - 0.3, h + 0.1, z0 + 0.3, z1 - 0.3)
+		for k in 16:
+			var an := TAU * k / 16.0
+			var p := c + Vector3(cos(an), 0, sin(an)) * 3.4
+			b.box("plain:0.95,0.8,0.1", "plain:0.95,0.8,0.1", p.x - 0.5, p.x + 0.5, c.y + 0.1, c.y + 0.16, p.z - 0.5, p.z + 0.5)
+		b.box("marking", "marking", c.x - 1.3, c.x - 0.8, c.y + 0.1, c.y + 0.17, c.z - 1.6, c.z + 1.6)
+		b.box("marking", "marking", c.x + 0.8, c.x + 1.3, c.y + 0.1, c.y + 0.17, c.z - 1.6, c.z + 1.6)
+		b.box("marking", "marking", c.x - 0.8, c.x + 0.8, c.y + 0.1, c.y + 0.17, c.z - 0.25, c.z + 0.25)
+		if kind == 6:
+			var hx := x0 + World.TS * 1.5
+			b.box("facade:0.6,0.65,0.7:wide", "roof_dark", hx - 4.5, hx + 4.5, h, h + 7.0, z0 + 1.0, z1 - 1.0, 3.0, 3.0, h)
+	else:
+		b.box("plain:0.55,0.56,0.55", "plain:0.55,0.56,0.55", x0 + 0.2, x1 - 0.2, h - 0.5, h + 0.04, z0 + 0.2, z1 - 0.2)
+		var ra: Vector3 = s.rw_a; var rb: Vector3 = s.rw_b
+		var along := (rb - ra).normalized()
+		var side := Vector3(-along.z, 0, along.x)
+		var hw := 4.2
+		var p0 := ra - along * 6.0; var p1 := rb + along * 6.0
+		b.quad("asphalt_dark", p0 - side * hw + Vector3(0, 0.08, 0), p1 - side * hw + Vector3(0, 0.08, 0), p1 + side * hw + Vector3(0, 0.08, 0), p0 + side * hw + Vector3(0, 0.08, 0))
+		b.quad("asphalt_dark", p0 + side * hw + Vector3(0, 0.08, 0), p1 + side * hw + Vector3(0, 0.08, 0), p1 - side * hw + Vector3(0, 0.08, 0), p0 - side * hw + Vector3(0, 0.08, 0))
+		var L := p0.distance_to(p1)
+		var n := int(L / 9.0)
+		for i in n:
+			if i % 2 == 1: continue
+			var q0 := p0.lerp(p1, (i + 0.2) / n); var q1 := p0.lerp(p1, (i + 0.8) / n)
+			b.quad("marking", q0 - side * 0.25 + Vector3(0, 0.12, 0), q1 - side * 0.25 + Vector3(0, 0.12, 0), q1 + side * 0.25 + Vector3(0, 0.12, 0), q0 + side * 0.25 + Vector3(0, 0.12, 0))
+		for end in [[p0, along], [p1, -along]]:
+			var ep: Vector3 = end[0] + end[1] * 2.0
+			for k2 in 6:
+				var off := -hw + 0.8 + k2 * (2.0 * hw - 1.6) / 5.0
+				var q2: Vector3 = ep + side * off
+				b.quad("marking", q2 - side * 0.25 + Vector3(0, 0.12, 0), q2 + end[1] * 5.0 - side * 0.25 + Vector3(0, 0.12, 0), q2 + end[1] * 5.0 + side * 0.25 + Vector3(0, 0.12, 0), q2 + side * 0.25 + Vector3(0, 0.12, 0))
+		# terminal with glass, control tower and a hangar
+		var g: Vector3 = s.gate
+		var tdir := side if (g - ra).dot(side) > 0 else -side
+		var tc := g + tdir * World.TS * 0.9
+		var tl := World.TS * (1.0 + kind * 0.8)
+		var tx0 := minf(tc.x - along.x * tl - tdir.x * 4.0, tc.x + along.x * tl + tdir.x * 4.0)
+		var tx1 := maxf(tc.x - along.x * tl - tdir.x * 4.0, tc.x + along.x * tl + tdir.x * 4.0)
+		var tz0 := minf(tc.z - along.z * tl - tdir.z * 4.0, tc.z + along.z * tl + tdir.z * 4.0)
+		var tz1 := maxf(tc.z - along.z * tl - tdir.z * 4.0, tc.z + along.z * tl + tdir.z * 4.0)
+		b.box("facade:0.75,0.82,0.88:office", "roof_flat", tx0, tx1, h, h + 6.0 + kind * 1.5, tz0, tz1, 3.0, 3.0, h)
+		var tw := tc + along * (tl + 6.0)
+		b.box("concrete", "concrete", tw.x - 1.2, tw.x + 1.2, h, h + 16.0 + kind * 3.0, tw.z - 1.2, tw.z + 1.2)
+		b.box("glass_lamp", "roof_dark", tw.x - 2.4, tw.x + 2.4, h + 16.0 + kind * 3.0, h + 19.0 + kind * 3.0, tw.z - 2.4, tw.z + 2.4)
+		var hg := tc - along * (tl + 9.0)
+		b.box("facade:0.6,0.62,0.66:wide", "roof_dark", hg.x - 6.0, hg.x + 6.0, h, h + 9.0, hg.z - 6.0, hg.z + 6.0, 3.0, 3.0, h)
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new(); mi.mesh = b.commit(); root.add_child(mi)
+	var lbl := Label3D.new(); lbl.text = s.name; lbl.position = s.gate + Vector3(0, 14, 0); lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 48; lbl.pixel_size = 0.02; lbl.outline_size = 12; lbl.no_depth_test = true
+	root.add_child(lbl)
+	obj_root.add_child(root)
+	s.node = root; s.label = lbl
+
+func plane_fits(m: Dictionary, s: Dictionary) -> bool:
+	if not s.get("airport", false): return false
+	var k := int(s.akind)
+	if m.get("heli", false): return true
+	return k < 5 and int(m.size) <= int(AIRPORTS[k].size)
+
+func add_plane(li: int, m: Dictionary) -> bool:
+	var line: Dictionary = lines[li]
+	for sid in line.stops:
+		if not plane_fits(m, stops[sid]):
+			message.emit("%s nemůže přistát na %s (malé letiště nebo heliport)." % [m.name, stops[sid].name]); return false
+	if not spend(int(m.price * cost_index()), "vehicles"): return false
+	var pl := Aircraft.new()
+	pl.setup(self, li, m, 0, line.colour)
+	pl.dwell = 1.0 + rng.randf() * 2.0
+	veh_root.add_child(pl)
+	planes.append(pl); line.buses.append(pl)
+	return true
+
 # ------------------------------------------------------------------ bridges and tunnels
 
 var link_nodes := {}
@@ -495,11 +834,11 @@ func build_link(a: Vector2i, b: Vector2i, kind: String, way: String, type := 0) 
 		message.emit("%s je nejvýš %d políček dlouhý." % [World.BRIDGE_TYPES[type].name, World.BRIDGE_TYPES[type].max]); return -1
 	if not spend(link_cost(l), "infra"): return -1
 	# the ends get their straight piece of track or road
-	for e in [a, b]:
+	for e in ([] if way == "water" else [a, b]):
 		if way == "rail": world.rail[world.idx(e.x, e.y)] |= (World.BITS8[l.k] | World.BITS8[World.OPP8[l.k]])
 		else: world.road[world.idx(e.x, e.y)] |= (World.BITS8[l.k] | World.BITS8[World.OPP8[l.k]])
 	# but the outer arm only joins existing way behind the end
-	for e in [a, b]:
+	for e in ([] if way == "water" else [a, b]):
 		var outk: int = World.OPP8[l.k] if e == a else l.k
 		var nb: Vector2i = e + World.DIRS8[outk]
 		var arr: PackedByteArray = world.rail if way == "rail" else world.road
@@ -559,7 +898,7 @@ func _make_link_node(li: int) -> void:
 		var deck := float(l.deck)
 		var ea := ca + f * TS * 0.5; var eb := cb - f * TS * 0.5
 		var ty: int = int(l.type)
-		var deck_mat := "bridge_wood" if ty == 0 else ("asphalt" if l.way == "road" else "bridge_concrete")
+		var deck_mat := "bridge_wood" if ty == 0 else ("asphalt" if l.way == "road" else ("canal_water" if l.way == "water" else "bridge_concrete"))
 		# ramps from the end tile centres up to the deck, and the deck itself
 		var oa := ca - f * TS * 0.5; var ob := cb + f * TS * 0.5
 		var segs := [[oa, world.height_at(oa.x, oa.z), ea, deck], [ea, deck, eb, deck], [eb, deck, ob, world.height_at(ob.x, ob.z)]]
@@ -1131,6 +1470,9 @@ func build_stop(t: Vector2i, skind := "both", bay := false) -> int:
 ## Can vehicles of a line kind use stop si?
 func stop_serves(si: int, kind: String) -> bool:
 	var s: Dictionary = stops[si]
+	if kind == "ship": return s.get("dock", false) or s.get("buoy", false)
+	if kind == "air": return s.get("airport", false)
+	if s.get("dock", false) or s.get("buoy", false) or s.get("airport", false): return false
 	if kind == "train": return s.get("rail", false)
 	if s.get("rail", false): return false
 	var tl: Vector2i = s.tile
@@ -1199,7 +1541,7 @@ func _make_station_node(si: int) -> void:
 
 func _update_acceptance(si: int) -> void:
 	var s: Dictionary = stops[si]
-	if s.get("waypoint", false): return
+	if s.get("waypoint", false) or s.get("buoy", false): return
 	var pop := 0
 	var seen := {}
 	var inds := {}
@@ -1254,6 +1596,15 @@ func build_depot(t: Vector2i) -> int:
 
 func _make_depot_node(di: int) -> void:
 	var dp: Dictionary = depots[di]
+	if dp.get("ship", false):
+		var sb := MeshBuilder.new()
+		var sc := world.center(dp.tile.x, dp.tile.y); var wy := world.water_y(dp.tile)
+		sb.box("facade:0.55,0.6,0.65:wide", "roof_dark", sc.x - 4.5, sc.x + 4.5, wy - 0.5, wy + 7.0, sc.z - 4.5, sc.z - 1.5, 3.0, 3.0, wy)
+		sb.box("facade:0.55,0.6,0.65:wide", "roof_dark", sc.x - 4.5, sc.x + 4.5, wy - 0.5, wy + 7.0, sc.z + 1.5, sc.z + 4.5, 3.0, 3.0, wy)
+		sb.box("roof_dark", "roof_dark", sc.x - 4.8, sc.x + 4.8, wy + 7.0, wy + 7.5, sc.z - 4.8, sc.z + 4.8)
+		var smi := MeshInstance3D.new(); smi.mesh = sb.commit()
+		obj_root.add_child(smi); dp.node = smi
+		return
 	if dp.get("rail", false):
 		var rb := MeshBuilder.new()
 		var rc := world.center(dp.tile.x, dp.tile.y)
@@ -1286,11 +1637,25 @@ func bulldoze(t: Vector2i, quiet := false) -> void:
 		return
 	if world.stop[i] >= 0:
 		remove_stop(world.stop[i]); message.emit("Zastávka zbourána."); return
+	if world.depot[i] >= 0 and depots[world.depot[i]].get("ship", false):
+		var dpi := world.depot[i]
+		if depots[dpi].node != null: depots[dpi].node.queue_free()
+		world.depot[i] = -1
+		depots[dpi] = {"tile": Vector2i(-1, -1), "entrance": Vector2i(-1, -1), "face": 0, "ship": true, "node": null, "dead": true}
+		message.emit("Lodní depo zbouráno."); return
 	if world.signals.has(t):
 		if spend(int(DEMOLISH_ROAD * 0.5), "other"): remove_signal(t); message.emit("Návěstidlo odstraněno.")
 		return
 	if world.jumps.has(t):
 		if remove_link_at(t): message.emit("Most nebo tunel zbořen.")
+		return
+	if world.canal[i] != 0 and world.stop[i] < 0 and world.depot[i] < 0:
+		for bus in buses:
+			if bus.uses_tile(t): message.emit("Kanálem právě pluje loď."); return
+		if spend(int(CANAL_COST * 0.5 * cost_index()), "other"):
+			world.canal[i] = 0
+			world.mark_dirty(t.x, t.y)
+			refresh_chunks(); _rebuild_lod_at(t)
 		return
 	if world.rail[i] != 0:
 		if rail_res.has(t):
@@ -1331,7 +1696,7 @@ func bulldoze(t: Vector2i, quiet := false) -> void:
 
 func current_models(kind := "bus") -> Array:
 	var out: Array = []
-	for m in BUS_MODELS:
+	for m in (PLANE_MODELS if kind == "air" else BUS_MODELS):
 		if m.kind == kind and year >= m.from and year <= m.to:
 			out.append(m)
 	return out
@@ -1354,7 +1719,7 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 		var a: Vector2i = stops[stop_ids[i]].tile
 		var b: Vector2i = stops[stop_ids[(i + 1) % stop_ids.size()]].tile
 		if not stop_serves(stop_ids[i], kind):
-			message.emit({"train": "Vlaková linka vede přes nádraží a průjezdné body.", "bus": "Autobusová linka potřebuje autobusové zastávky.", "truck": "Nákladní linka potřebuje nákladní rampy.", "tram": "Tramvajová linka potřebuje zastávky na tramvajové trati."}[kind] + " (%s)" % stops[stop_ids[i]].name)
+			message.emit({"train": "Vlaková linka vede přes nádraží a průjezdné body.", "bus": "Autobusová linka potřebuje autobusové zastávky.", "truck": "Nákladní linka potřebuje nákladní rampy.", "tram": "Tramvajová linka potřebuje zastávky na tramvajové trati.", "ship": "Lodní linka vede přes přístavy a bóje.", "air": "Letecká linka vede přes letiště a heliporty."}[kind] + " (%s)" % stops[stop_ids[i]].name)
 			return -1
 		if kind == "train":
 			var goals := {}
@@ -1362,32 +1727,53 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 			if world.find_rail_path(a, goals).is_empty():
 				message.emit("Nádraží %s a %s nejsou propojená kolejí (pozor na ostré oblouky)." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 				return -1
+		elif kind == "air":
+			pass
+		elif kind == "ship":
+			var ba: Vector2i = stops[stop_ids[i]].get("berth", a); var bb: Vector2i = stops[stop_ids[(i + 1) % stop_ids.size()]].get("berth", b)
+			if ba != bb and world.find_water_path(ba, {bb: true}).is_empty():
+				message.emit("Přístavy %s a %s nejsou spojené vodou." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
+				return -1
 		elif world.find_path(a, b, "tram" if kind == "tram" else "road").is_empty():
 			message.emit("Zastávky %s a %s nejsou propojené silnicí." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 			return -1
 	var li := lines.size()
 	var nreal := 0
 	for sid in stop_ids:
-		if not stops[sid].get("waypoint", false): nreal += 1
+		if not stops[sid].get("waypoint", false) and not stops[sid].get("buoy", false): nreal += 1
 	if nreal < 2:
 		message.emit("Linka potřebuje aspoň dvě nádraží, průjezdné body se nepočítají."); return -1
-	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d", "tram": "Tramvajová linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind, "orders": []})
+	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d", "tram": "Tramvajová linka %d", "ship": "Lodní linka %d", "air": "Letecká linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind, "orders": []})
 	return li
 
 func add_bus(li: int, model: Dictionary = {}) -> bool:
 	var line: Dictionary = lines[li]
+	if line.kind == "air":
+		if model.is_empty():
+			for m in current_models("air"):
+				var fits := true
+				for sid in line.stops:
+					if not plane_fits(m, stops[sid]): fits = false
+				var better: bool = model.is_empty() or (bool(model.get("heli", false)) and not m.get("heli", false)) or (bool(model.get("heli", false)) == bool(m.get("heli", false)) and int(m.price) < int(model.price))
+				if fits and better: model = m
+		if model.is_empty():
+			message.emit("Pro letiště této linky teď není vhodné letadlo."); return false
+		return add_plane(li, model)
 	if line.stops.is_empty():
 		return false
 	var first: Vector2i = stops[line.stops[0]].tile
 	var best := -1; var bl := 1 << 30
-	var layer := "tram" if line.kind == "tram" else "road"
+	var layer := "tram" if line.kind == "tram" else ("water" if line.kind == "ship" else "road")
+	if layer == "water": first = stops[line.stops[0]].get("berth", first)
 	for di in depots.size():
-		if depots[di].get("rail", false): continue
-		var p := world.find_path(depots[di].entrance, first, layer)
+		if depots[di].get("rail", false) or depots[di].get("ship", false) != (layer == "water"): continue
+		var p: Array
+		if layer == "water": p = [first] if depots[di].tile == first else world.find_water_path(depots[di].tile, {first: true})
+		else: p = world.find_path(depots[di].entrance, first, layer)
 		if not p.is_empty() and p.size() < bl:
 			bl = p.size(); best = di
 	if best < 0:
-		message.emit("Postav depo připojené k %s linky." % ("tramvajové trati" if layer == "tram" else "silniční síti"))
+		message.emit("Postav depo připojené k %s linky." % {"tram": "tramvajové trati", "road": "silniční síti", "water": "vodní cestě (lodní depo)"}[layer])
 		return false
 	if model.is_empty():
 		model = best_model(line.kind)
@@ -1396,7 +1782,8 @@ func add_bus(li: int, model: Dictionary = {}) -> bool:
 		return false
 	if not spend(int(model.price * cost_index()), "vehicles"):
 		return false
-	var bus := Bus.new()
+	var bus: Bus = Ship.new() if layer == "water" else Bus.new()
+	if layer == "water": bus.layer = "water"
 	bus.setup(self, li, model, depots[best].entrance, line.colour)
 	veh_root.add_child(bus)
 	buses.append(bus)
@@ -1406,6 +1793,10 @@ func add_bus(li: int, model: Dictionary = {}) -> bool:
 func remove_bus(li: int) -> void:
 	var line: Dictionary = lines[li]
 	if line.buses.is_empty():
+		return
+	if line.kind == "air":
+		var pl: Aircraft = line.buses.pop_back()
+		planes.erase(pl); earn(int(float(pl.model.price) * 0.3)); pl.queue_free()
 		return
 	if line.kind == "train":
 		var tr: Train = line.buses.pop_back()
@@ -1666,6 +2057,9 @@ func accident(v, what: String, hit: float) -> void:
 	lines[v.line_index].buses.erase(v)
 	if v is Train:
 		_drop_train(v)
+	elif v is Aircraft:
+		planes.erase(v); v.queue_free()
+		message.emit("Letecká nehoda vyvolala vyšetřování. Pojistné i úvěry zdraží.")
 	else:
 		buses.erase(v); v.queue_free()
 
@@ -1856,6 +2250,8 @@ func step(dt: float) -> void:
 		car.advance(dt)
 	for tr in trains:
 		tr.advance(dt)
+	for pl in planes.duplicate():
+		pl.advance(dt)
 
 func _new_day() -> void:
 	day_of_year += 1
@@ -1916,6 +2312,11 @@ func _new_month() -> void:
 		fleet += float(bus.model.price) * maxf(0.2, 1.0 - (year - int(bus.bought)) / 12.0)
 	for tr in trains:
 		fleet += float(tr.price()) * maxf(0.2, 1.0 - (year - int(tr.bought)) / 25.0)
+	for pl in planes:
+		fleet += float(pl.model.price) * maxf(0.2, 1.0 - (year - int(pl.bought)) / 25.0)
+		running += float(pl.model.run) / 12.0
+		charge(int(float(pl.model.run) / 12.0 * cost_index()), "running")
+		pl.months_since_maint += 1.0
 	charge(int(fleet * 0.004 * insurance_factor() * cost_index()), "maintenance")
 	if loan > 0:
 		charge(int(loan * loan_rate() / 12.0), "other")

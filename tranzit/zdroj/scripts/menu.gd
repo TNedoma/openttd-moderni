@@ -167,6 +167,12 @@ func show_settings() -> void:
 	var vo := CheckButton.new(); vo.button_pressed = Settings.view_ottd
 	vo.toggled.connect(func(v): Settings.view_ottd = v; _changed())
 	_row(vb, "Pohled jako v OpenTTD (pravoúhlý, 4 směry)", vo)
+	var am := OptionButton.new()
+	var am_vals := [3, 6, 12, 18, 24, 36]
+	for v in am_vals: am.add_item("každých %d měsíců" % v)
+	am.selected = maxi(0, am_vals.find(Settings.air_maint))
+	am.item_selected.connect(func(i): Settings.air_maint = am_vals[i]; _changed())
+	_row(vb, "Kompletní údržba letadel", am)
 	var snd := HSlider.new(); snd.min_value = 0; snd.max_value = 100; snd.step = 5; snd.value = Settings.sound
 	snd.value_changed.connect(func(v): Settings.sound = int(v); _changed(); Sound.play("click"))
 	_row(vb, "Hlasitost zvuků", snd)

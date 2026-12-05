@@ -22,21 +22,24 @@ static func save(g: Game, fname: String) -> bool:
 		"year": g.year, "day": g.day_of_year, "money": g.money, "start_year": g.start_year, "player_tiles": g.player_tiles,
 		"delivered_total": g.delivered_total, "delivered_cargo": g.delivered_cargo, "ledger": g.ledger, "ledger_last": g.ledger_last,
 		"loss_carry": g.loss_carry, "assets": g.assets, "tax_due": g.tax_due, "rng": g.rng.state, "rating": g.rating, "loan": g.loan, "accidents": g.accidents,
-		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "tram": w.tram, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
+		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "tram": w.tram, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
 	for t in g.towns:
 		d.towns.append({"name": t.name, "center": t.center, "served": t.served, "target": t.get("target", 0)})
 	for b in w.buildings:
 		if b.kind != "":
 			d.buildings.append([b.kind, b.floors, b.variant, b.tile, b.town, b.dir])
 	for s in g.stops:
-		d.stops.append({"tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false)})
+		d.stops.append({"tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false), "h": s.get("h", 0.0)})
 	for dp in g.depots:
-		d.depots.append([dp.tile, dp.entrance, dp.get("face", 0), dp.get("rail", false)])
+		d.depots.append([dp.tile, dp.entrance, dp.get("face", 0), dp.get("rail", false), dp.get("ship", false), dp.get("dead", false)])
 	for ind in g.industries:
 		d.industries.append({"kind": ind.kind, "tile": ind.tile, "name": ind.name, "stock": ind.stock, "delivered": ind.delivered})
 	for l in g.lines:
 		var vs: Array = []
 		for b in l.buses:
+			if b is Aircraft:
+				vs.append({"air": true, "model": b.model.name, "at": b.at_stop, "riders": b.riders, "mail": b.mail, "bought": b.bought, "profit": b.profit_year, "months": b.months_since_maint})
+				continue
 			if b is Train:
 				vs.append({"train": true, "loco": b.loco.name, "nl": b.n_locos, "wagon": b.wagon.name, "wagons": b.wagons, "bought": b.bought, "profit": b.profit_year, "target": b.target, "tile": b.tile, "fuel": b.fuel})
 				continue
@@ -74,6 +77,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 	if d.has("tram"): w.tram = d.tram
 	if d.has("road_type"): w.road_type = d.road_type
 	w.oneway = d.get("oneway", {})
+	if d.has("canal"): w.canal = d.canal
 	if d.has("rail_el"): w.rail_el = d.rail_el
 	else:
 		# games from before electrification: all existing track counts as electrified
@@ -107,25 +111,44 @@ static func restore(g: Game, d: Dictionary) -> void:
 			nd.node = Industry.make_node(g, nd); g.obj_root.add_child(nd.node)
 	for s in d.stops:
 		var si := g.stops.size()
-		var sdict := {"tile": s.tile, "waiting": s.waiting, "name": s.name, "node": null, "accepts": false, "served_days": s.served_days, "alive": s.alive, "cargo": s.cargo, "inds": [], "catchment": 0, "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false)}
+		var sdict := {"tile": s.tile, "waiting": s.waiting, "name": s.name, "node": null, "accepts": false, "served_days": s.served_days, "alive": s.alive, "cargo": s.cargo, "inds": [], "catchment": 0, "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false)}
 		if s.get("rail", false):
 			sdict["rail"] = true; sdict["tiles"] = s.tiles
+		if s.get("airport", false):
+			sdict["tiles"] = s.tiles
+			g._airport_geometry(sdict, float(s.h))
 		g.stops.append(sdict)
 		if s.alive:
 			for stt in sdict.get("tiles", [s.tile]):
 				w.stop[w.idx(stt.x, stt.y)] = si
-			if not g.headless: g._make_stop_node(si)
+			if not g.headless:
+				if sdict.airport: g._make_airport_node(si)
+				elif sdict.dock or sdict.buoy: g._make_dock_node(si)
+				else: g._make_stop_node(si)
 			g._update_acceptance(si)
 	for dp in d.depots:
 		var di := g.depots.size()
 		var is_rail: bool = dp.size() > 3 and dp[3]
-		if not is_rail: w.depot[w.idx(dp[0].x, dp[0].y)] = di
-		g.depots.append({"tile": dp[0], "entrance": dp[1], "face": dp[2], "rail": is_rail, "node": null})
-		if not g.headless: g._make_depot_node(di)
+		var is_ship: bool = dp.size() > 4 and dp[4]
+		var dead: bool = dp.size() > 5 and dp[5]
+		if not is_rail and not dead: w.depot[w.idx(dp[0].x, dp[0].y)] = di
+		g.depots.append({"tile": dp[0], "entrance": dp[1], "face": dp[2], "rail": is_rail, "ship": is_ship, "dead": dead, "node": null})
+		if not g.headless and not dead: g._make_depot_node(di)
 	for l in d.lines:
 		var li := g.lines.size()
 		g.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "buses": [], "alive": l.alive, "kind": l.kind, "orders": l.get("orders", [])})
 		for v in l.buses:
+			if v.get("air", false):
+				var pm := {}
+				for m in Game.PLANE_MODELS:
+					if m.name == v.model: pm = m
+				if pm.is_empty(): continue
+				var pl := Aircraft.new()
+				g.lines[li].buses.append(pl)
+				pl.setup(g, li, pm, int(v.at), l.colour)
+				pl.riders = v.riders; pl.mail = v.mail; pl.bought = v.bought; pl.profit_year = v.profit; pl.months_since_maint = v.months
+				g.veh_root.add_child(pl); g.planes.append(pl)
+				continue
 			if v.get("train", false):
 				var lm := {}; var wm := {}
 				for m in Train.LOCOS:
@@ -143,7 +166,8 @@ static func restore(g: Game, d: Dictionary) -> void:
 			for m in Game.BUS_MODELS:
 				if m.name == v.model: model = m
 			if model.is_empty(): continue
-			var bus := Bus.new()
+			var bus: Bus = Ship.new() if model.get("kind", "") == "ship" else Bus.new()
+			if model.get("kind", "") == "ship": bus.layer = "water"
 			bus.target = v.target; bus.riders = v.riders; bus.load = v.load
 			bus.setup(g, li, model, v.tile, l.colour)
 			bus.bought = v.bought; bus.profit_year = v.profit; bus.fuel = v.get("fuel", bus.fuel)

@@ -17,6 +17,10 @@ static func terrain_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 			var p11 := Vector3((x + 1) * TS, w.corner(x + 1, z + 1), (z + 1) * TS)
 			var fid := w.field_id(x, z)
 			var shade := 1.0 - 0.28 * clampf((w.forest_density(x, z) - 0.45) * 4.0, 0.0, 1.0)
+			if w.canal[w.idx(x, z)] != 0 and not w.is_water(x, z):
+				# channel bed of a canal, river or lock
+				p00.y -= 2.2; p10.y -= 2.2; p01.y -= 2.2; p11.y -= 2.2
+				shade *= 0.55
 			for t in [[p00, p10, p11], [p00, p11, p01]]:
 				var n: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]).normalized()
 				for v in t:
@@ -359,6 +363,52 @@ static func bus_mesh(model: int, colour: String) -> ArrayMesh:
 	var mesh := b.commit()
 	_vcache[key] = mesh
 	return mesh
+
+## Canals, rivers and locks of one chunk: water surface, stone banks and lock gates.
+static func water_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
+	var b := MeshBuilder.new()
+	var any := false
+	var x0 := cx * World.CH; var z0 := cz * World.CH
+	for z in range(z0, mini(z0 + World.CH, World.NZ)):
+		for x in range(x0, mini(x0 + World.CH, World.NX)):
+			var kind: int = w.canal[w.idx(x, z)]
+			if kind == 0 or w.is_water(x, z): continue
+			any = true
+			var t := Vector2i(x, z)
+			var y := w.water_y(t)
+			var X0 := x * TS; var Z0 := z * TS; var X1 := X0 + TS; var Z1 := Z0 + TS
+			if kind == World.LOCK:
+				var ya := w.corner(x, z) - 0.6; var yb := w.corner(x + 1, z) - 0.6; var yc := w.corner(x + 1, z + 1) - 0.6; var yd := w.corner(x, z + 1) - 0.6
+				b.quad("canal_water", Vector3(X0, ya, Z0), Vector3(X1, yb, Z0), Vector3(X1, yc, Z1), Vector3(X0, yd, Z1))
+			else:
+				b.quad("canal_water", Vector3(X0, y, Z0), Vector3(X1, y, Z0), Vector3(X1, y, Z1), Vector3(X0, y, Z1))
+			# banks towards land: stone walls for canals and locks, earth for rivers
+			var bank := "dirt" if kind == World.RIVER else "portal"
+			for k in 4:
+				var n: Vector2i = t + World.DIRS[k]
+				if w.navigable(n): continue
+				var d: Vector2i = World.DIRS[k]
+				var cx2 := (x + 0.5 + d.x * 0.5) * TS; var cz2 := (z + 0.5 + d.y * 0.5) * TS
+				var top := maxf(w.height_at(cx2, cz2), y + 0.4) + (0.25 if kind != World.RIVER else 0.0)
+				var hw := TS * 0.5
+				b.box(bank, bank, cx2 - (0.3 if d.x != 0 else hw), cx2 + (0.3 if d.x != 0 else hw), y - 2.0, top, cz2 - (0.3 if d.y != 0 else hw), cz2 + (0.3 if d.y != 0 else hw))
+			# open ends towards other water: fill the step between beds
+			for k3 in 4:
+				var n3: Vector2i = t + World.DIRS[k3]
+				if not w.navigable(n3) or w.canal[w.idx(n3.x, n3.y)] != 0: continue
+				var d3: Vector2i = World.DIRS[k3]
+				var ex := (x + 0.5 + d3.x * 0.5) * TS; var ez := (z + 0.5 + d3.y * 0.5) * TS
+				b.box(bank, bank, ex - (0.2 if d3.x != 0 else 5.0), ex + (0.2 if d3.x != 0 else 5.0), minf(y - 2.0, World.SEA - 3.0), y - 0.3, ez - (0.2 if d3.y != 0 else 5.0), ez + (0.2 if d3.y != 0 else 5.0))
+			if kind == World.LOCK:
+				for k2 in 4:
+					var n2: Vector2i = t + World.DIRS[k2]
+					if not w.navigable(n2): continue
+					var d2: Vector2i = World.DIRS[k2]
+					var gx := (x + 0.5 + d2.x * 0.45) * TS; var gz := (z + 0.5 + d2.y * 0.45) * TS
+					var gy := w.height_at(gx, gz) + 0.9
+					b.box("bridge_wood", "bridge_wood", gx - (0.25 if d2.x != 0 else 4.5), gx + (0.25 if d2.x != 0 else 4.5), gy - 1.5, gy + 1.0, gz - (0.25 if d2.y != 0 else 4.5), gz + (0.25 if d2.y != 0 else 4.5))
+	if not any: return null
+	return b.commit()
 
 static func stop_mesh() -> ArrayMesh:
 	if _vcache.has("stop"):

@@ -36,11 +36,18 @@ func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> 
 	if str(m.get("kind", "")) == "tram": layer = "tram"
 	mesh_node = MeshInstance3D.new()
 	mesh_node.mesh = Vehicles.mesh(m.mesh, colour)
+	mesh_node.scale = Vector3.ONE * float(m.get("scale", 1.0))
 	bought = g.year
 	fuel = float(m.get("fuel", [0, 0])[0])
 	add_child(mesh_node)
 	position = game.world.center(start.x, start.y)
 	_plan()
+
+func _freight() -> bool:
+	return line().get("kind", "bus") == "truck"
+
+func _at_stop(s: Dictionary) -> bool:
+	return s.tile == tile
 
 func load_count() -> int:
 	var n := 0
@@ -253,8 +260,8 @@ func _arrive() -> void:
 	var si: int = l.stops[k]
 	var s: Dictionary = game.stops[si]
 	var ord: int = game.order_at(l, k)
-	if s.alive and s.tile == tile:
-		var is_truck: bool = l.get("kind", "bus") == "truck"
+	if s.alive and _at_stop(s):
+		var is_truck: bool = _freight()
 		if not loading:
 			if ord & Game.ORD_TRANSFER:
 				if not load.is_empty():

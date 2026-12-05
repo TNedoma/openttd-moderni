@@ -11,6 +11,7 @@ static var render_scale := 100      # percent
 static var traffic := true
 static var sound := 80              # percent
 static var view_ottd := true        # orthographic view like OpenTTD
+static var air_maint := 12          # months between full maintenance of aircraft
 static var loaded := false
 
 static func load_settings() -> void:
@@ -27,6 +28,7 @@ static func load_settings() -> void:
 	traffic = bool(cf.get_value("grafika", "provoz_aut", traffic))
 	sound = clampi(int(cf.get_value("zvuk", "hlasitost", sound)), 0, 100)
 	view_ottd = bool(cf.get_value("grafika", "pohled_openttd", view_ottd))
+	air_maint = clampi(int(cf.get_value("hra", "udrzba_letadel", air_maint)), 3, 36)
 	Sound.volume = sound / 100.0
 
 static func save_settings() -> void:
@@ -38,6 +40,7 @@ static func save_settings() -> void:
 	cf.set_value("grafika", "provoz_aut", traffic)
 	cf.set_value("zvuk", "hlasitost", sound)
 	cf.set_value("grafika", "pohled_openttd", view_ottd)
+	cf.set_value("hra", "udrzba_letadel", air_maint)
 	Sound.volume = sound / 100.0
 	cf.save(PATH)
 
