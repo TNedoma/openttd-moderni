@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.28)
+TRANZIT – 3D dopravní hra (verze 0.29)
 ====================================================
 
 SPUŠTĚNÍ
@@ -357,8 +357,18 @@ NOVÉ VE VERZI 0.28
 - Oprava: vlak už nezůstane stát v depu, když má jako další cíl průjezdný bod, který leží
   za ním. Takový bod přeskočí a jede na další nádraží.
 
-CO ZATÍM CHYBÍ (další verze)
-Přestupy cestujících mezi linkami podle cíle, hra po síti, plovoucí stavební lišty.
+NOVÉ VE VERZI 0.29
+- Přestupy: cestující si může vybrat cíl i na jiné tvojí lince, která se s jeho linkou potkává
+  ve stejné stanici. Na přestupní stanici vystoupí, zaplatí první část cesty a počká na
+  navazující spoj. Počet přestupujících vidíš v okně stanice. Kdo čeká moc dlouho, odejde.
+- Města si sama staví mosty přes řeky a úzké zálivy. Na mapě České republiky tak města
+  na Vltavě, Labi nebo Moravě rostou na obou březích.
+- Nízké mosty přes řeky a kanály: most už nemusí být 7 m nad hladinou.
+- Stavební lišta je plovoucí jako v OpenTTD: za titulek ji přetáhneš kamkoli,
+  dvojklik ji vrátí zpět.
+- Modely: prázdný a napůl naložený výsypný vůz a prázdný člun jsou uvnitř opravdu duté.
+  Letadla mají hladší křídla a trup.
+- Hra po síti se dělat nebude.
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.

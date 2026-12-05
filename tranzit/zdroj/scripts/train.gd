@@ -563,6 +563,11 @@ func _arrive() -> void:
 			if take > 0:
 				s.waiting -= take; moved += take
 				w.pass.append_array(game.board(l, si, take))
+			var cnt := 0
+			for rr2 in w.pass: cnt += int(rr2[0])
+			var tr2: Array = game.board_transfers(l, si, int(wagon.cap) - cnt)
+			for rr3 in tr2: moved += int(rr3[0])
+			w.pass.append_array(tr2)
 		elif w.load.is_empty():
 			for c in wagon.cargo:
 				var have := int(s.cargo.get(c, 0))

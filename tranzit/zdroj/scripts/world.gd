@@ -50,6 +50,7 @@ const BRIDGE_TYPES := [
 ]
 const TUNNEL_PRICE := 260000            # per tile
 const CLEAR_WAY := 7.0                  # clearance over roads, rails and water
+var town_bridge := false                # a town is building its own low bridge
 const CLEAR_LAND := 0.5
 ## Trams, road types, one-way roads and electrified track.
 var tram := PackedByteArray()           # tram track connection mask per tile
@@ -624,6 +625,7 @@ func plan_link(a: Vector2i, b: Vector2i, kind: String, way: String) -> Dictionar
 			if building[i2] >= 0 or industry[i2] >= 0 or depot[i2] >= 0 or objects.has(t):
 				link_error = "Pod mostem stojí budova."; return {}
 			var need := CLEAR_WAY if (road[i2] != 0 or rail[i2] != 0 or stop[i2] >= 0 or is_water(t.x, t.y)) else CLEAR_LAND
+			if canal[i2] != 0 or (town_bridge and is_water(t.x, t.y)): need = 0.5          # rivers and canals lie in a cut below the banks: a low bridge is enough
 			deck = maxf(deck, maxf(tile_max(t.x, t.y), SEA) + need)
 		if deck - minf(ha, hb) > 1.2:
 			link_error = "Most by musel být o %d m výš než konec, nájezd by byl moc prudký. Postav ho ze svahu, nebo terén u konců zvedej postupně (W)." % int(ceil(deck - minf(ha, hb)))

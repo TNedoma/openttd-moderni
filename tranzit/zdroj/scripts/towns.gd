@@ -310,10 +310,63 @@ static func footprint(b: Dictionary) -> Array:
 
 # ------------------------------------------------------------------ demand, decline, merging
 
+## A town on a river builds its own bridges: from a street that ends at the bank straight across
+## the water (rivers and canals up to 5 tiles wide). Returns true when a bridge was built.
+static func try_bridge(g: Game, ti: int) -> bool:
+	var t: Dictionary = g.towns[ti]
+	var w := g.world
+	var have: int = int(t.get("bridges", 0))
+	if have >= 1 + int(t.pop / 4000): return false
+	var R := int(clampf(radius(t), 6.0, 22.0))
+	var cands: Array = []
+	for dz in range(-R, R + 1):
+		for dx in range(-R, R + 1):
+			var a: Vector2i = t.center + Vector2i(dx, dz)
+			if not w.inside(a.x, a.y) or w.road[w.idx(a.x, a.y)] == 0 or w.jumps.has(a) or w.stop[w.idx(a.x, a.y)] >= 0: continue
+			for k in 4:
+				var d: Vector2i = World.DIRS[k]
+				var p := a + d
+				# the street may end a few tiles short of the bank: the town extends it first
+				var gap := 0
+				while gap < 10 and w.inside(p.x, p.y) and not (w.canal[w.idx(p.x, p.y)] != 0 or w.is_water(p.x, p.y)) and w.road[w.idx(p.x, p.y)] == 0 and w.can_have_road(p.x, p.y):
+					p += d; gap += 1
+				if not w.inside(p.x, p.y) or not (w.canal[w.idx(p.x, p.y)] != 0 or w.is_water(p.x, p.y)): continue
+				var bank := p - d
+				var n := 0
+				while w.inside(p.x, p.y) and (w.canal[w.idx(p.x, p.y)] != 0 or w.is_water(p.x, p.y)) and n < 11:
+					p += d; n += 1
+				if n > 10 or not w.inside(p.x, p.y) or not w.can_have_road(p.x, p.y) or w.jumps.has(p): continue
+				cands.append([Vector2(dx, dz).length() + n * 2.0 + gap * 1.5, bank, p, a])
+	if cands.is_empty(): return false
+	cands.sort_custom(func(x, y): return x[0] < y[0])
+	var was_editor := g.editor; var was_block := g.is_blocking_signals()
+	var pt := g.player_tiles; var na := g.assets.size()
+	g.editor = true; g.set_block_signals(true)
+	w.town_bridge = true
+	var ok := false
+	for c in cands.slice(0, 12):
+		var types: Array = g.bridge_types(int((c[2] - c[1]).length()) + 1)
+		if types.is_empty(): continue
+		if c[3] != c[1] and not g.build_road(c[3], c[1]): continue
+		if g.build_link(c[1], c[2], "bridge", "road", int(types[0])) >= 0:
+			ok = true
+			# a short street on the far bank so that the town can grow there
+			var d2: Vector2i = Train._unit(c[2] - c[1])
+			g.build_road(c[2], c[2] + d2 * 2)
+			break
+	g.editor = was_editor; g.set_block_signals(was_block)
+	w.town_bridge = false
+	g.player_tiles = pt
+	if g.assets.size() > na: g.assets.resize(na)
+	if ok: t["bridges"] = have + 1
+	return ok
+
 static func month(g: Game) -> void:
 	for ti in g.towns.size():
 		var t: Dictionary = g.towns[ti]
 		if not active(t): continue
+		if int(t.pop) >= 400 and g.rule("town_roads") and g.rng.randf() < 0.06:
+			if try_bridge(g, ti): g.message.emit("Město %s si postavilo most přes řeku." % t.name)
 		var pop := float(t.pop)
 		var d := 0.35
 		d += minf(0.4, float(t.served) / (pop * 0.15 + 20.0) * 0.4)

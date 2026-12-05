@@ -875,6 +875,9 @@ func run(main) -> void:
 			for dx in range(-12, 13):
 				if g.world.inside(pr.x + dx, pr.y + dz) and g.world.canal[g.world.idx(pr.x + dx, pr.y + dz)] == World.RIVER: near = true
 		check(rt > 3000 and near, "real rivers carved: %d river tiles, Vltava flows through Praha" % rt)
+		var nb := 0
+		for t in g.towns: nb += int(t.get("bridges", 0))
+		check(nb >= 2 and int(praha.get("bridges", 0)) >= 1, "towns on rivers built their own bridges: %d, Praha %d" % [nb, int(praha.get("bridges", 0))])
 		check(g.industries.size() > 100, "industries on the big map: %d" % g.industries.size())
 		var sd2 := {}
 		if SaveGame.save(g, "test-bot-cz.tzs"): sd2 = SaveGame.read("test-bot-cz.tzs")

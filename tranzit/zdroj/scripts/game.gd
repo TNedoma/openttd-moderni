@@ -237,6 +237,10 @@ func setup(seed_value: int, start_year: int, n_towns: int, opts: Dictionary = {}
 	else:
 		for pt in world.preset_towns:
 			_found_town(Vector2i(int(pt.x), int(pt.z)), pt.name, int(pt.pop))
+	# towns on a river start with a bridge or two
+	for pass_i in 2:
+		for ti in towns.size():
+			if int(towns[ti].pop) >= 300 * (pass_i * 6 + 1): Towns.try_bridge(self, ti)
 	Industry.generate(self)
 	_reset_ledger()
 	world.dirty_chunks.clear()
@@ -2741,29 +2745,92 @@ func board(l: Dictionary, from_si: int, count: int) -> Array:
 	var from_tile: Vector2i = stops[from_si].tile
 	if count <= 0: return []
 	if not rule("destinations") or l.stops.size() <= 2: return [[count, from_tile, day, -1]]
-	var dests: Array = []; var weights: Array = []; var total := 0.0
+	var dests: Array = []; var weights: Array = []; var vias: Array = []; var total := 0.0
+	var owner := int(l.get("owner", 0))
 	for sj in l.stops:
 		var o: Dictionary = stops[sj]
 		if sj == from_si or dests.has(sj) or not o.alive or o.get("waypoint", false) or o.get("buoy", false) or group_of(sj) == group_of(from_si): continue
 		var wt := maxf(float(o.catchment), 40.0)
-		dests.append(sj); weights.append(wt); total += wt
+		dests.append(sj); weights.append(wt); vias.append(-1); total += wt
+	# destinations one change away: stops of other lines of the same company that meet this line at a station
+	for l2 in lines:
+		if l2 == l or not l2.alive or int(l2.get("owner", 0)) != owner or l2.buses.is_empty(): continue
+		var via := -1
+		for sv in l.stops:
+			if sv == from_si or group_of(sv) == group_of(from_si): continue
+			for s2 in l2.stops:
+				if s2 == sv or group_of(s2) == group_of(sv):
+					via = sv; break
+			if via >= 0: break
+		if via < 0: continue
+		for sd in l2.stops:
+			var o2: Dictionary = stops[sd]
+			if dests.has(sd) or l.stops.has(sd) or not o2.alive or o2.get("waypoint", false) or o2.get("buoy", false) or group_of(sd) == group_of(via) or group_of(sd) == group_of(from_si): continue
+			var wt2 := maxf(float(o2.catchment), 40.0) * 0.5
+			dests.append(sd); weights.append(wt2); vias.append(via); total += wt2
 	if dests.is_empty(): return [[count, from_tile, day, -1]]
 	var out: Array = []
 	var left := count
 	for i in dests.size():
 		var n: int = left if i == dests.size() - 1 else mini(left, int(round(count * weights[i] / total)))
 		if n > 0:
-			out.append([n, from_tile, day, dests[i]]); left -= n
+			out.append([n, from_tile, day, dests[i], vias[i]]); left -= n
 	return out
 
-## Riders who have arrived get off and pay; the others stay on board. Returns [income, riders staying].
+## Passengers changing here for stop d wait in the station's transfer hall until a vehicle going there comes.
+func board_transfers(l: Dictionary, si: int, room: int) -> Array:
+	var out: Array = []
+	if room <= 0: return out
+	var root := group_of(si)
+	for j in stops.size():
+		if not stops[j].alive or group_of(j) != root or not stops[j].has("tagged"): continue
+		var tg: Dictionary = stops[j].tagged
+		for d in tg.keys():
+			if room <= 0: break
+			if not l.stops.has(int(d)): continue
+			var n: int = mini(room, int(tg[d]))
+			if n <= 0: continue
+			out.append([n, stops[si].tile, abs_day(), int(d), -1])
+			room -= n
+			tg[d] = int(tg[d]) - n
+			if int(tg[d]) <= 0: tg.erase(d)
+	return out
+
+func transfer_count(si: int) -> int:
+	var n := 0
+	for d in stops[si].get("tagged", {}): n += int(stops[si].tagged[d])
+	return n
+
+## Riders who have arrived get off and pay; those changing lines here pay for this leg and wait for
+## the next one; the others stay on board. Returns [income, riders staying].
 func alight(si: int, riders: Array, l: Dictionary) -> Array:
 	var off: Array = []; var stay: Array = []
+	var income := 0
 	for r in riders:
 		var d: int = int(r[3]) if r.size() > 3 else -1
-		if d < 0 or d == si or d >= stops.size() or not stops[d].alive or not l.stops.has(d) or group_of(d) == group_of(si): off.append(r)
-		else: stay.append(r)
-	return [deliver(si, off) if not off.is_empty() else 0, stay]
+		var via: int = int(r[4]) if r.size() > 4 else -1
+		if d < 0 or d >= stops.size() or not stops[d].alive or d == si or group_of(d) == group_of(si):
+			off.append(r)
+		elif l.stops.has(d):
+			stay.append(r)
+		elif via >= 0 and via < stops.size() and (via == si or group_of(via) == group_of(si)):
+			# change here: fare for the leg so far, then wait for a line that goes to d
+			var s: Dictionary = stops[si]
+			var from: Vector2i = r[1]
+			var dist: int = absi(from.x - s.tile.x) + absi(from.y - s.tile.y)
+			var days: float = float(abs_day() - int(r[2]))
+			var fac := clampf(1.6 - days / (dist * 0.5 + 12.0), 0.35, 1.0)
+			var inc := int(int(r[0]) * dist * 45 * fac * fare_index())
+			earn(inc); income += inc
+			delivered_total += int(r[0])
+			if not s.has("tagged"): s["tagged"] = {}
+			s.tagged[d] = mini(int(s.tagged.get(d, 0)) + int(r[0]), 400)
+		elif via >= 0 and l.stops.has(via):
+			stay.append(r)
+		else:
+			off.append(r)
+	if not off.is_empty(): income += deliver(si, off)
+	return [income, stay]
 
 func deliver(si: int, riders: Array) -> int:
 	var s: Dictionary = stops[si]
@@ -2935,6 +3002,11 @@ func _new_day() -> void:
 		if float(s.get("rating", 50.0)) < 40.0 and s.waiting > 20:
 			s.waiting = int(s.waiting * 0.97)
 		s.served_days += 1
+		if s.has("tagged"):
+			# people who wait too long for a connection give up
+			for dk in s.tagged.keys():
+				s.tagged[dk] = int(int(s.tagged[dk]) * 0.98)
+				if int(s.tagged[dk]) <= 0: s.tagged.erase(dk)
 		if s.has("label"):
 			var txt := "%s\n%d čeká" % [s.name, s.waiting]
 			for c in s.cargo:

@@ -32,7 +32,7 @@ static func save(g: Game, fname: String) -> bool:
 		if b.kind != "":
 			d.buildings.append([b.kind, b.floors, b.variant, b.tile, b.town, b.dir, b.get("year", g.year), b.get("w", 0), b.get("h", 0), b.pop])
 	for s in g.stops:
-		d.stops.append({"group": s.get("group", -1), "station_name": s.get("station_name", ""), "owner": s.get("owner", 0), "metro": s.get("metro", false), "tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false), "h": s.get("h", 0.0), "rating": s.get("rating", 50.0), "last_speed": s.get("last_speed", 0.0), "last_year": s.get("last_year", 0)})
+		d.stops.append({"tagged": s.get("tagged", {}), "group": s.get("group", -1), "station_name": s.get("station_name", ""), "owner": s.get("owner", 0), "metro": s.get("metro", false), "tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false), "h": s.get("h", 0.0), "rating": s.get("rating", 50.0), "last_speed": s.get("last_speed", 0.0), "last_year": s.get("last_year", 0)})
 	for dp in g.depots:
 		d.depots.append([dp.tile, dp.entrance, dp.get("face", 0), dp.get("rail", false), dp.get("ship", false), dp.get("dead", false), dp.get("owner", 0)])
 	for ind in g.industries:
@@ -138,6 +138,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 			sdict["tiles"] = s.tiles
 			g._airport_geometry(sdict, float(s.h))
 		if int(s.get("owner", 0)) != 0: sdict["owner"] = int(s.owner)
+		if not s.get("tagged", {}).is_empty(): sdict["tagged"] = s.tagged
 		if int(s.get("group", -1)) >= 0:
 			sdict["group"] = int(s.group); sdict["station_name"] = str(s.get("station_name", ""))
 		g.stops.append(sdict)

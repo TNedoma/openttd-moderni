@@ -199,6 +199,27 @@ func run(main) -> void:
 			var stay := 0
 			for r in res[1]: stay += int(r[0])
 			check(stay < 60 and stay >= 0 and (grp.size() < 2 or stay > 0), "only passengers for this stop get off (%d stay on board)" % stay)
+			# a second line that meets the first at one stop: passengers travel with a change
+			var far_stop := -1
+			for q in spots:
+				var sq2: int = w.stop[w.idx(q.x, q.y)]
+				if sq2 < 0: sq2 = g.build_stop(q, "bus")
+				if sq2 >= 0 and not l3.stops.has(sq2): far_stop = sq2; break
+			if far_stop >= 0:
+				var l2i := g.create_line([l3.stops[2], far_stop], "bus")
+				if l2i >= 0 and g.add_bus(l2i):
+					var grp2: Array = g.board(l3, l3.stops[0], 200)
+					var chg := 0
+					for r in grp2:
+						if int(r[3]) == far_stop and int(r[4]) == l3.stops[2]: chg += int(r[0])
+					check(chg > 0, "some passengers plan a trip with a change to another line (%d of 200)" % chg)
+					var m1 := g.money
+					var res2: Array = g.alight(l3.stops[2], grp2, l3)
+					check(g.transfer_count(l3.stops[2]) == chg and g.money > m1, "they get off at the interchange, pay for the first leg and wait (%d)" % g.transfer_count(l3.stops[2]))
+					var tb: Array = g.board_transfers(g.lines[l2i], l3.stops[2], 500)
+					var tsum := 0
+					for r in tb: tsum += int(r[0])
+					check(tsum == chg and g.transfer_count(l3.stops[2]) == 0, "the connecting line takes them on to their destination")
 			g.rules["destinations"] = false
 			check(g.board(l3, l3.stops[0], 10)[0][3] == -1, "destinations can be switched off in the settings")
 			g.rules.erase("destinations")

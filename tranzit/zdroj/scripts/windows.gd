@@ -510,6 +510,7 @@ static func station(m, si: int) -> void:
 		body.add_child(_label("Patří firmě %s." % g.companies[int(s.owner)].name, 15))
 	var rating := int(s.get("rating", 50.0))
 	var txt := "Hodnocení stanice: %d %% (%s)\nČeká cestujících: %d\nObyvatel v dosahu: %d (dosah %d políček)\n%s" % [rating, "výborné" if rating >= 80 else ("dobré" if rating >= 60 else ("průměrné" if rating >= 40 else "špatné – cestující odcházejí")), int(s.waiting), int(s.catchment), g.cover_of(s), "Přijímá cestující." if s.accepts else "V dosahu bydlí málo lidí, cestující sem nejezdí."]
+	if g.transfer_count(si) > 0: txt += "\nPřestupující, kteří čekají na navazující linku: %d" % g.transfer_count(si)
 	if s.has("station_name"): txt += "\nSoučást stanice %s (%d částí, společní cestující i náklad)." % [s.station_name, g.group_members(g.group_of(si)).size()]
 	body.add_child(_label(txt, 15))
 	body.add_child(_label("\nČekající náklad", 17))

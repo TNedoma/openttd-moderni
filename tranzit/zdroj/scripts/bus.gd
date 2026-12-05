@@ -368,6 +368,7 @@ func _arrive() -> void:
 			if take > 0:
 				s.waiting -= take
 				riders.append_array(game.board(l, si, take))
+			riders.append_array(game.board_transfers(l, si, int(model.cap) - load_count()))
 		TownHall.served(game, s, float(model.speed), bought)
 		dwell = 1.5
 		if k == 0: dwell += Fleet.departure_wait(game, l)

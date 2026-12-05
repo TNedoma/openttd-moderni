@@ -34,6 +34,7 @@ var help_panel: PanelContainer
 var minimap: Minimap
 var blueprint: Dictionary = {}
 var line_bar: PanelContainer
+var sub_title: Label
 var status_bar: PanelContainer
 var st_date: Label
 var st_news: Label
@@ -437,7 +438,22 @@ func _build_ui() -> void:
 	sub_panel = PanelContainer.new(); sub_panel.add_theme_stylebox_override("panel", _panel_style())
 	sub_panel.position = Vector2(8, 74); sub_panel.visible = false
 	root.add_child(sub_panel)
-	sub_bar = HBoxContainer.new(); sub_bar.add_theme_constant_override("separation", 4); sub_panel.add_child(sub_bar)
+	# the build toolbar floats like in OpenTTD: drag it by its caption wherever you want it
+	var sub_v := VBoxContainer.new(); sub_v.add_theme_constant_override("separation", 2); sub_panel.add_child(sub_v)
+	var sub_cap := PanelContainer.new()
+	var scs := StyleBoxFlat.new(); scs.bg_color = OttdTheme.CAPTION; scs.content_margin_left = 6; scs.content_margin_right = 6; scs.content_margin_top = 1; scs.content_margin_bottom = 1
+	sub_cap.add_theme_stylebox_override("panel", scs); sub_cap.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	sub_cap.tooltip_text = "Tažením lištu přesuneš. Dvojklik ji vrátí pod horní lištu."
+	sub_title = Label.new(); sub_title.add_theme_font_size_override("font_size", 13); sub_title.add_theme_color_override("font_color", Color(1, 1, 1))
+	sub_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_cap.add_child(sub_title)
+	sub_cap.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			sub_panel.position += e.relative
+		elif e is InputEventMouseButton and e.double_click:
+			sub_panel.position = Vector2(8, 74))
+	sub_v.add_child(sub_cap)
+	sub_bar = HBoxContainer.new(); sub_bar.add_theme_constant_override("separation", 4); sub_v.add_child(sub_bar)
 	# status: money, date, speed
 	var st := PanelContainer.new(); st.add_theme_stylebox_override("panel", _panel_style())
 	_pin_right(st, 470, 8)
@@ -596,6 +612,7 @@ func _show_sub(cid: String) -> void:
 		if c[0] == cid and not c[3].is_empty():
 			cur_cat = cid
 			sub_panel.visible = true
+			if sub_title != null: sub_title.text = str(c[2])
 			for t in c[3]:
 				var b := _icon_button(t[1], t[2], 42)
 				var tv: int = t[0]; var lk: String = t[3]

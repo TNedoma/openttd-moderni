@@ -170,6 +170,7 @@ func _land() -> void:
 	if take > 0:
 		s.waiting -= take
 		riders.append_array(game.board(game.lines[line_index], si, take))
+	riders.append_array(game.board_transfers(game.lines[line_index], si, int(model.cap) - load_count()))
 	var mcap := int(model.get("mail", 0))
 	var have := int(s.cargo.get("mail", 0))
 	if mcap > 0 and have > 0 and mail.is_empty():
