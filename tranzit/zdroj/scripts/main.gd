@@ -33,6 +33,10 @@ var help_panel: PanelContainer
 var minimap: Minimap
 var blueprint: Dictionary = {}
 var line_bar: PanelContainer
+var status_bar: PanelContainer
+var st_date: Label
+var st_news: Label
+var st_money: Label
 var line_bar_label: Label
 var pending_model: Dictionary = {}     # vehicle chosen in a depot, bought when the new line is finished
 var sig_gap := 4
@@ -79,7 +83,7 @@ func _ready() -> void:
 	Settings.apply(get_viewport(), env, sun)
 	if DisplayServer.get_name() != "headless":
 		add_child(Sound.new())
-	var auto := "--test" in args or "--uiflow" in args or "--gallery" in args or "--shot" in args
+	var auto := "--test" in args or "--uishot" in args or "--uiflow" in args or "--gallery" in args or "--shot" in args
 	if auto:
 		var seed_value := 7
 		for a in args:
@@ -194,6 +198,8 @@ func _start_game(p: Dictionary) -> void:
 	if Sound.inst != null: Sound.inst.game = game
 	_update_top()
 	set_tool(Tool.INFO)
+	if "--uishot" in args:
+		_uishot(); return
 	if "--uiflow" in args:
 		var fb := preload("res://tests/uiflow.gd").new()
 		add_child(fb)
@@ -353,7 +359,10 @@ func _setup_environment() -> void:
 
 # ------------------------------------------------------------------ UI
 
-func _panel_style(alpha := 0.82) -> StyleBoxFlat:
+func _panel_style(_alpha := 0.82) -> StyleBoxFlat:
+	return OttdTheme.panel()
+
+func _panel_style_old(alpha := 0.82) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.09, 0.11, 0.14, alpha)
 	sb.corner_radius_top_left = 8; sb.corner_radius_top_right = 8
@@ -407,8 +416,7 @@ func _icon_button(icon: String, tip: String, size := 46) -> Button:
 
 func _build_ui() -> void:
 	ui = CanvasLayer.new(); add_child(ui)
-	var theme := Theme.new()
-	theme.default_font_size = 16
+	var theme := OttdTheme.make()
 	var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.theme = theme
 	ui.add_child(root)
@@ -444,9 +452,11 @@ func _build_ui() -> void:
 		hb.add_child(sb)
 	_pin_right(lbl_pop, 470, 58)
 	lbl_pop.add_theme_color_override("font_outline_color", Color.BLACK); lbl_pop.add_theme_constant_override("outline_size", 6)
+	lbl_pop.add_theme_color_override("font_color", Color(1, 1, 1))
 	root.add_child(lbl_pop)
 	# hint
-	lbl_hint = Label.new(); lbl_hint.anchor_top = 1.0; lbl_hint.anchor_bottom = 1.0; lbl_hint.offset_left = 12; lbl_hint.offset_top = -34
+	lbl_hint = Label.new(); lbl_hint.anchor_top = 1.0; lbl_hint.anchor_bottom = 1.0; lbl_hint.offset_left = 12; lbl_hint.offset_top = -66
+	lbl_hint.add_theme_color_override("font_color", Color(1, 1, 1))
 	lbl_hint.add_theme_color_override("font_outline_color", Color.BLACK); lbl_hint.add_theme_constant_override("outline_size", 6)
 	root.add_child(lbl_hint)
 	# toast
@@ -500,6 +510,19 @@ func _build_ui() -> void:
 	lbc.pressed.connect(func(): pending_model = {}; set_tool(Tool.INFO))
 	lbh.add_child(lbc)
 	root.add_child(line_bar)
+	# status bar along the bottom like OpenTTD: date, last message, money
+	status_bar = PanelContainer.new()
+	status_bar.anchor_left = 0.0; status_bar.anchor_right = 1.0; status_bar.anchor_top = 1.0; status_bar.anchor_bottom = 1.0
+	status_bar.offset_top = -32; status_bar.offset_bottom = 0
+	var sth := HBoxContainer.new(); status_bar.add_child(sth)
+	st_date = Label.new(); st_date.custom_minimum_size = Vector2(170, 0); sth.add_child(st_date)
+	st_news = Label.new(); st_news.size_flags_horizontal = Control.SIZE_EXPAND_FILL; st_news.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; st_news.clip_text = true
+	st_news.mouse_filter = Control.MOUSE_FILTER_STOP; st_news.tooltip_text = "Klikni pro historii zpráv (F10)."
+	st_news.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed: Windows.news(self))
+	sth.add_child(st_news)
+	st_money = Label.new(); st_money.custom_minimum_size = Vector2(190, 0); st_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; sth.add_child(st_money)
+	root.add_child(status_bar)
 	station_bar = PanelContainer.new(); station_bar.add_theme_stylebox_override("panel", _panel_style(0.95))
 	station_bar.anchor_left = 0.5; station_bar.anchor_right = 0.5; station_bar.anchor_top = 1.0; station_bar.anchor_bottom = 1.0
 	station_bar.offset_left = -330; station_bar.offset_right = 330; station_bar.offset_top = -120; station_bar.offset_bottom = -64
@@ -669,6 +692,11 @@ func _refresh_fin() -> void:
 func _update_top() -> void:
 	lbl_money.text = "EDITOR – zdarma" if game.editor else Game.fmt_money(game.money)
 	lbl_date.text = game.date_string()
+	if st_date != null:
+		st_date.text = game.date_string()
+		st_money.text = lbl_money.text
+		st_money.add_theme_color_override("font_color", Color(0.7, 0.05, 0.05) if game.money < 0 else OttdTheme.TEXT)
+		if not game.news.is_empty(): st_news.text = str(game.news[game.news.size() - 1][1])
 	lbl_pop.text = "Obyvatel: %d   Cestujících: %d   Náklad: %d t" % [game.total_pop(), game.delivered_total, game.delivered_cargo]
 
 func toast(t: String) -> void:
@@ -841,7 +869,7 @@ func _refresh_lines() -> void:
 			for tv in l.buses:
 				var tl := Label.new()
 				tl.text = "      %d× %s + %d× %s: %d t, %d km/h, palivo %s" % [tv.n_locos, tv.loco.name, tv.wagons.size(), tv.wagon.name, int(tv.mass_t()), int(tv.speed * 3.6), ("%d %%" % int(100.0 * tv.fuel / maxf(1.0, float(tv.loco.tank) * tv.n_locos))) if tv.loco.fuel != "electric" else "elektřina"]
-				tl.add_theme_color_override("font_color", Color(0.75, 0.82, 0.9)); tl.add_theme_font_size_override("font_size", 14)
+				tl.add_theme_color_override("font_color", OttdTheme.DIM); tl.add_theme_font_size_override("font_size", 14)
 				lines_box.add_child(tl)
 			continue
 		var buy := MenuButton.new(); buy.text = "+ vozidlo"; buy.flat = false
@@ -1118,10 +1146,23 @@ func _window(title: String, width := 640) -> VBoxContainer:
 	win.anchor_left = 0.5; win.anchor_right = 0.5; win.offset_left = -width / 2; win.offset_right = width / 2; win.offset_top = 130
 	lines_panel.get_parent().add_child(win)
 	var outer := VBoxContainer.new(); win.add_child(outer)
-	var hb := HBoxContainer.new(); outer.add_child(hb)
-	var lt := Label.new(); lt.text = title; lt.add_theme_font_size_override("font_size", 22); lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# caption bar like OpenTTD: close box on the left, title in the middle, drag it to move the window
+	var cap := PanelContainer.new()
+	var cs := StyleBoxFlat.new(); cs.bg_color = OttdTheme.CAPTION; cs.content_margin_left = 4; cs.content_margin_right = 4; cs.content_margin_top = 2; cs.content_margin_bottom = 2
+	cap.add_theme_stylebox_override("panel", cs)
+	cap.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	outer.add_child(cap)
+	var hb := HBoxContainer.new(); cap.add_child(hb)
+	var x := Button.new(); x.text = "✕"; x.focus_mode = Control.FOCUS_NONE; x.pressed.connect(_close_win); hb.add_child(x)
+	var lt := Label.new(); lt.text = title; lt.add_theme_font_size_override("font_size", 18); lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lt.add_theme_color_override("font_color", Color(1, 1, 1))
+	lt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(lt)
-	var x := Button.new(); x.text = "✕"; x.pressed.connect(_close_win); hb.add_child(x)
+	var wref := win
+	cap.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and is_instance_valid(wref):
+			wref.offset_left += e.relative.x; wref.offset_right += e.relative.x
+			wref.offset_top = maxf(0.0, wref.offset_top + e.relative.y))
 	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(width - 30, 420); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(sc)
 	var body := VBoxContainer.new(); body.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(body)
@@ -1172,7 +1213,7 @@ func _town_window(ti: int) -> void:
 			_town_window(ti))
 		row.add_child(bt)
 		var dl := Label.new(); dl.text = a[3]; dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		dl.add_theme_font_size_override("font_size", 13); dl.add_theme_color_override("font_color", Color(0.75, 0.8, 0.86))
+		dl.add_theme_font_size_override("font_size", 13); dl.add_theme_color_override("font_color", OttdTheme.DIM)
 		row.add_child(dl)
 		body.add_child(row)
 
@@ -1213,7 +1254,7 @@ func _subsidy_window() -> void:
 		var l := Label.new()
 		if sub.awarded:
 			l.text = "Získáno: %s – dvojnásobné tržby ještě %d dní" % [sub.label, int(sub.until) - game.abs_day()]
-			l.add_theme_color_override("font_color", Color(0.5, 0.95, 0.6))
+			l.add_theme_color_override("font_color", Color(0.05, 0.4, 0.1))
 		else:
 			l.text = "Nabídka: %s – platí ještě %d dní" % [sub.label, int(sub.offer_until) - game.abs_day()]
 		body.add_child(l)
@@ -1307,6 +1348,20 @@ func _click(t: Vector2i) -> void:
 		Tool.INFO:
 			_show_info(t)
 	_update_top()
+
+## Screenshots of the interface for checking its look: --uishot
+func _uishot() -> void:
+	await get_tree().create_timer(4.0).timeout
+	game.add_news("Nové modely v roce 1990: Kloubový 18. Koupíš je v depu.")
+	_pick_cat("rail"); _update_top()
+	Windows.rules(self)
+	await get_tree().create_timer(1.5).timeout
+	get_viewport().get_texture().get_image().save_png("/tmp/ui_0.png")
+	Windows.buy_window(self, "Depo", ["bus", "truck", "tram"])
+	toggle_lines(); _toggle_fin()
+	await get_tree().create_timer(1.5).timeout
+	get_viewport().get_texture().get_image().save_png("/tmp/ui_1.png")
+	get_tree().quit()
 
 func _update_line_bar() -> void:
 	if line_bar == null: return

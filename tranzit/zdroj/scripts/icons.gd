@@ -69,6 +69,7 @@ static func tex(name: String, px := 96) -> ImageTexture:
 		return _cache[key]
 	var img := Image.new()
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">%s</svg>' % SVG.get(name, SVG["select"])
+	svg = svg.replace(W, "#16181c")          # dark pictograms for the grey OpenTTD-style buttons
 	img.load_svg_from_string(svg, px / 48.0)
 	var t := ImageTexture.create_from_image(img)
 	_cache[key] = t

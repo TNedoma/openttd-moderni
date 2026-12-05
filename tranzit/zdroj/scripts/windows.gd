@@ -8,7 +8,7 @@ const GRAPHS := [["money", "Peníze na účtu"], ["income", "Tržby za měsíc"]
 
 static func _label(text: String, size := 15, col := Color(1, 1, 1)) -> Label:
 	var l := Label.new(); l.text = text
-	l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", col)
+	l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", OttdTheme.ink(col))
 	return l
 
 static func status(g: Game, v) -> String:
@@ -58,8 +58,8 @@ static func vehicles(m, kind := "", sort := "profit") -> void:
 	for v in list:
 		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true
 		b.text = "%s  |  %s  |  %d let  |  spolehlivost %d %%  |  letos %s, loni %s  |  %s" % [Fleet.vname(v), g.lines[v.line_index].name, Fleet.age(g, v), int(v.rel * 100), Game.fmt_money(v.profit_year), Game.fmt_money(v.profit_last), status(g, v)]
-		if v.lost or (not (v is Aircraft) and v.broken > 0.0): b.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
-		elif v.profit_last < 0 and Fleet.age(g, v) >= 2: b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+		if v.lost or (not (v is Aircraft) and v.broken > 0.0): b.add_theme_color_override("font_color", Color(0.7, 0.08, 0.05))
+		elif v.profit_last < 0 and Fleet.age(g, v) >= 2: b.add_theme_color_override("font_color", Color(0.55, 0.35, 0.0))
 		b.pressed.connect(func(): vehicle(m, v))
 		body.add_child(b)
 
@@ -144,7 +144,7 @@ class Graph extends Control:
 			var y := r.position.y + r.size.y * (1.0 - f)
 			draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(1, 1, 1, 0.12), 1.0)
 			var val := lo + (hi - lo) * f
-			draw_string(font, Vector2(4, y + 5), Game.fmt_money(int(val)) if money else str(int(val)), HORIZONTAL_ALIGNMENT_LEFT, 84, 12, Color(0.8, 0.84, 0.9))
+			draw_string(font, Vector2(4, y + 5), Game.fmt_money(int(val)) if money else str(int(val)), HORIZONTAL_ALIGNMENT_LEFT, 84, 12, Color(0.08, 0.08, 0.1))
 		if lo < 0.0:
 			var y0 := r.position.y + r.size.y * (1.0 - (0.0 - lo) / (hi - lo))
 			draw_line(Vector2(r.position.x, y0), Vector2(r.end.x, y0), Color(1, 0.5, 0.4, 0.7), 1.5)
@@ -154,7 +154,7 @@ class Graph extends Control:
 		draw_polyline(pts, Color(0.35, 0.8, 1.0), 2.5, true)
 		var step := maxi(1, data.size() / 6)
 		for i in range(0, data.size(), step):
-			draw_string(font, Vector2(pts[i].x - 16, r.end.y + 18), labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.84, 0.9))
+			draw_string(font, Vector2(pts[i].x - 16, r.end.y + 18), labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.08, 0.08, 0.1))
 
 static func graphs(m, key := "money") -> void:
 	var g: Game = m.game
@@ -467,7 +467,7 @@ static func stations(m) -> void:
 			if l.alive and l.stops.has(si): nl += 1
 		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true
 		b.text = "%s  |  čeká %d%s  |  hodnocení %d %%  |  linek %d%s" % [s.name, int(s.waiting), cargo, int(s.get("rating", 50.0)), nl, ("  |  součást stanice %s" % s.station_name) if s.has("station_name") else ""]
-		if nl == 0: b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+		if nl == 0: b.add_theme_color_override("font_color", Color(0.55, 0.35, 0.0))
 		var tv: Vector2i = s.tile
 		b.pressed.connect(func(): m.rig.look_at_point(g.world.center(tv.x, tv.y)))
 		body.add_child(b)

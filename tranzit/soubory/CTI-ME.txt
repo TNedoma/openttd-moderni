@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.25)
+TRANZIT – 3D dopravní hra (verze 0.26)
 ====================================================
 
 SPUŠTĚNÍ
@@ -330,6 +330,12 @@ NOVÉ VE VERZI 0.25
   železniční vůz 3 m, osobní auto 1,8 m. Délky odpovídají skutečným typům. Dřív byla
   vozidla o třetinu širší a vyšší, než mají být.
 - Z modelů zmizely poletující úlomky (kola podvozku letadel a podobně).
+
+NOVÉ VE VERZI 0.26
+- Vzhled jako OpenTTD: šedá okna a tlačítka s hranou, tmavé písmo, tmavé piktogramy.
+- Okna mají titulkový pruh s křížkem vlevo. Za pruh okno přetáhneš jinam.
+- Dole je stavový řádek jako v OpenTTD: datum, poslední zpráva a peníze.
+  Klik na zprávu otevře historii zpráv.
 
 CO ZATÍM CHYBÍ (další verze)
 cestující s cílem cesty, mapa toků nákladu, další pohledová okna, hra po síti.
