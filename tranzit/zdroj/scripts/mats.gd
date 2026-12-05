@@ -25,9 +25,9 @@ static func set_terrain_range(h0: float, h1: float) -> void:
 	m.set_shader_parameter("h_min", h0); m.set_shader_parameter("h_max", h1)
 	var span := maxf(h1 - h0, 1.0)
 	var step := 1.0
-	for s in [1.0, 2.0, 5.0, 10.0, 20.0]:
+	for s in [2.0, 5.0, 10.0, 20.0, 50.0]:
 		step = s
-		if span / s <= 40.0: break
+		if span / s <= 14.0: break
 	m.set_shader_parameter("minor_step", step)
 
 static func set_terrain_flag(param: String, v: float) -> void:
@@ -126,6 +126,21 @@ static func _make(name: String) -> Material:
 			return _std(Color(0.62, 0.64, 0.67), 0.4, 0.6)
 		"stop_roof":
 			return _std(Color(0.15, 0.4, 0.75), 0.5, 0.2)
+		"gate_arm":
+			var ga := _std(Color(0.9, 0.12, 0.1), 0.6)
+			return ga
+		"dirt":
+			var dm := _std(Color(0.55, 0.45, 0.32), 0.95)
+			dm.albedo_texture = _noise_tex(0.4, 128)
+			dm.uv1_triplanar = true; dm.uv1_world_triplanar = true; dm.uv1_scale = Vector3(0.2, 0.2, 0.2)
+			return dm
+		"asphalt_dark":
+			var ad := _std(Color(0.2, 0.205, 0.22), 0.85)
+			ad.albedo_texture = _noise_tex(0.3, 128)
+			ad.uv1_triplanar = true; ad.uv1_world_triplanar = true; ad.uv1_scale = Vector3(0.15, 0.15, 0.15)
+			return ad
+		"catenary":
+			return _std(Color(0.3, 0.3, 0.32), 0.5, 0.6)
 		"portal":
 			return _std(Color(0.6, 0.58, 0.54), 0.9)
 		"tunnel_dark":

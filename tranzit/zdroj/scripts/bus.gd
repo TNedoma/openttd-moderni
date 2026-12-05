@@ -28,9 +28,12 @@ var lost := false
 var loading := false          # waiting at a stop for a full load
 var profit_year := 0
 var mesh_node: MeshInstance3D
+var layer := "road"            # road or tram
+var pt_lim := PackedFloat32Array()
 
 func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> void:
 	game = g; line_index = li; model = m; tile = start
+	if str(m.get("kind", "")) == "tram": layer = "tram"
 	mesh_node = MeshInstance3D.new()
 	mesh_node.mesh = Vehicles.mesh(m.mesh, colour)
 	bought = g.year
@@ -72,7 +75,7 @@ func _plan() -> void:
 		var bestp: Array = []
 		for dp in game.depots:
 			if dp.get("rail", false): continue
-			var pp := game.world.find_path(tile, dp.entrance)
+			var pp := game.world.find_path(tile, dp.entrance, layer)
 			if not pp.is_empty() and (bestp.is_empty() or pp.size() < bestp.size()):
 				bestp = pp
 		if bestp.is_empty():
@@ -86,7 +89,7 @@ func _plan() -> void:
 			pts = _lane_points(bestp)
 			seg = 0; seg_pos = 0.0
 			return
-	var p := game.world.find_path(tile, goal)
+	var p := game.world.find_path(tile, goal, layer)
 	if p.is_empty():
 		if not lost:
 			lost = true
@@ -106,9 +109,12 @@ func _lane_points(p: Array) -> PackedVector3Array:
 	var w := game.world
 	var out := PackedVector3Array()
 	var fy := PackedFloat32Array()
+	var lim := PackedFloat32Array()
 	var TS := World.TS
 	for i in p.size():
 		var t: Vector2i = p[i]
+		var tlim: float = 999.0 if layer == "tram" else w.road_speed(t, Ways.is_urban(w, t.x, t.y))
+		while lim.size() < out.size(): lim.append(tlim)
 		var c := Vector3((t.x + 0.5) * TS, 0, (t.y + 0.5) * TS)
 		var din: Vector2i
 		if i > 0:
@@ -145,8 +151,17 @@ func _lane_points(p: Array) -> PackedVector3Array:
 			out.append(entry.lerp(ctrl, s).lerp(ctrl.lerp(exitp, s), s)); fy.append(NAN)
 		if jout:
 			fy[fy.size() - 1] = w.link_edge_y(int(w.jumps[t][2]), t)
+	while lim.size() < out.size(): lim.append(999.0)
+	pt_lim = lim
 	for i in out.size():
 		out[i].y = (fy[i] if not is_nan(fy[i]) else w.height_at(out[i].x, out[i].z)) + 0.06
+	# vertical curves: no sudden change of grade
+	for pass_i in 3:
+		var ys := PackedFloat32Array()
+		for i in out.size(): ys.append(out[i].y)
+		for i in range(1, out.size() - 1):
+			if not is_nan(fy[i]): continue
+			out[i].y = (ys[i - 1] + 2.0 * ys[i] + ys[i + 1]) * 0.25
 	return out
 
 func advance(dt: float) -> void:
@@ -167,7 +182,18 @@ func advance(dt: float) -> void:
 	if pts.size() < 2:
 		_arrive()
 		return
-	var dist: float = model.speed / 3.6 * dt
+	# level crossing ahead closed: wait in front of the gates
+	var ci := path_tiles.find(tile)
+	if ci >= 0 and ci + 1 < path_tiles.size():
+		var nt: Vector2i = path_tiles[ci + 1]
+		var wi := game.world.idx(nt.x, nt.y)
+		if game.world.rail[wi] != 0 and (game.world.road[wi] != 0 or game.world.tram[wi] != 0) and game.crossing_closed(nt) and seg_pos >= 0.0:
+			var to_edge := position.distance_to(Vector3((tile.x + 0.5) * World.TS, position.y, (tile.y + 0.5) * World.TS))
+			if to_edge > 2.0 or ci == 0:
+				return
+	var vmax: float = model.speed
+	if seg + 1 < pt_lim.size(): vmax = minf(vmax, pt_lim[seg + 1])
+	var dist: float = vmax / 3.6 * dt
 	var fu: Array = model.get("fuel", [0, 0])
 	if float(fu[0]) > 0.0:
 		fuel -= float(fu[1]) * Train.KM_PER_M * dist * (0.7 + 0.6 * load_fraction())

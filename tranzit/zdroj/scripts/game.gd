@@ -20,6 +20,10 @@ const BUS_MODELS := [
 	{"name": "eBus Aero", "kind": "bus", "from": 2020, "to": 9999, "cap": 95, "speed": 85.0, "price": 720000, "run": 26000, "mesh": "bus3", "fuel": [0, 0]},
 	{"name": "Dálkový autobus", "kind": "bus", "from": 1958, "to": 9999, "cap": 45, "speed": 100.0, "price": 520000, "run": 34000, "mesh": "icbus", "fuel": [400, 0.27]},
 	{"name": "Patrový dálkový autobus", "kind": "bus", "from": 2005, "to": 9999, "cap": 80, "speed": 100.0, "price": 950000, "run": 46000, "mesh": "icbus2", "fuel": [500, 0.33]},
+	{"name": "Koňka", "kind": "tram", "from": 1800, "to": 1925, "cap": 30, "speed": 12.0, "price": 40000, "run": 9000, "mesh": "tram_horse", "fuel": [0, 0]},
+	{"name": "Elektrická tramvaj", "kind": "tram", "from": 1897, "to": 1965, "cap": 45, "speed": 35.0, "price": 160000, "run": 16000, "mesh": "tram_old", "fuel": [0, 0]},
+	{"name": "Tatra T3", "kind": "tram", "from": 1962, "to": 2020, "cap": 110, "speed": 55.0, "price": 420000, "run": 26000, "mesh": "tram_old", "fuel": [0, 0]},
+	{"name": "Škoda 15T", "kind": "tram", "from": 2009, "to": 9999, "cap": 220, "speed": 60.0, "price": 1400000, "run": 38000, "mesh": "tram_modern", "fuel": [0, 0]},
 	{"name": "Koňský povoz (2 t)", "kind": "truck", "from": 1800, "to": 1930, "cap": 2, "speed": 10.0, "price": 12000, "run": 6000, "mesh": "truck_flat", "fuel": [0, 0]},
 	{"name": "Dodávka 3,5 t", "kind": "truck", "from": 1922, "to": 9999, "cap": 2, "speed": 80.0, "price": 140000, "run": 14000, "mesh": "van", "fuel": [70, 0.1]},
 	{"name": "Nákladní auto 10 t", "kind": "truck", "from": 1932, "to": 9999, "cap": 6, "speed": 75.0, "price": 380000, "run": 26000, "mesh": "truck_box", "fuel": [300, 0.24]},
@@ -237,6 +241,7 @@ func _rebuild_chunk(k: Vector2i) -> void:
 	var railm := Ways.rail_chunk(world, k.x, k.y)
 	if rm != null or railm != null:
 		var r := Node3D.new()
+		_make_gates(k, r)
 		if rm != null:
 			var rmi := MeshInstance3D.new(); rmi.mesh = rm
 			rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -320,7 +325,7 @@ func level_land(a: Vector2i, b: Vector2i, dry := false) -> int:
 		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 2):
 			var c := Vector2i(x, z)
 			var dh := absf(world.corner(x, z) - h)
-			if dh < 0.05 or not world.corner_movable(c): continue
+			if dh < 0.001 or not world.corner_movable(c): continue
 			cost += dh * TERRA_COST
 			todo.append(c)
 	var total := int(cost * cost_index())
@@ -556,7 +561,8 @@ func _make_link_node(li: int) -> void:
 		var ty: int = int(l.type)
 		var deck_mat := "bridge_wood" if ty == 0 else ("asphalt" if l.way == "road" else "bridge_concrete")
 		# ramps from the end tile centres up to the deck, and the deck itself
-		var segs := [[ca, world.tile_h(l.a.x, l.a.y), ea, deck], [ea, deck, eb, deck], [eb, deck, cb, world.tile_h(l.b.x, l.b.y)]]
+		var oa := ca - f * TS * 0.5; var ob := cb + f * TS * 0.5
+		var segs := [[oa, world.height_at(oa.x, oa.z), ea, deck], [ea, deck, eb, deck], [eb, deck, ob, world.height_at(ob.x, ob.z)]]
 		for sg in segs:
 			var p0: Vector3 = sg[0]; var p1: Vector3 = sg[2]
 			p0.y = float(sg[1]) + 0.05; p1.y = float(sg[3]) + 0.05
@@ -913,23 +919,145 @@ func _new_year_accounts() -> void:
 		message.emit("Daň z příjmů za rok %d: %s. Splatná 1. dubna." % [year, fmt_money(tax_due)])
 		sfx.emit("news")
 
-func build_road(a: Vector2i, b: Vector2i) -> bool:
+func build_road(a: Vector2i, b: Vector2i, rtype := 0) -> bool:
 	var path := world.plan_road(a, b)
 	if not world.road_path_ok(path):
 		message.emit("Silnici tudy postavit nejde (voda, budova nebo příliš strmý svah).")
 		return false
-	var newt := 0
+	if year < int(World.ROAD_TYPES[rtype].from):
+		message.emit("%s se staví až od roku %d." % [World.ROAD_TYPES[rtype].name, World.ROAD_TYPES[rtype].from]); return false
+	var newt: Array = []
 	for p in path:
 		if world.road[world.idx(p.x, p.y)] == 0:
-			newt += 1
-	if not spend(int(newt * ROAD_COST * cost_index())):
+			newt.append(p)
+	if not spend(int(newt.size() * int(World.ROAD_TYPES[rtype].cost) * cost_index())):
 		return false
-	player_tiles += newt
+	player_tiles += newt.size()
 	world.build_road_path(path)
+	world.earthwork(path)
+	for p in newt: world.road_type[world.idx(p.x, p.y)] = rtype
 	refresh_chunks()
 	return true
 
-func build_rail(a: Vector2i, b: Vector2i) -> bool:
+## Convert the road under the drag a..b to type rtype (OpenTTD road type conversion).
+func convert_road(a: Vector2i, b: Vector2i, rtype: int) -> int:
+	if year < int(World.ROAD_TYPES[rtype].from):
+		message.emit("%s se staví až od roku %d." % [World.ROAD_TYPES[rtype].name, World.ROAD_TYPES[rtype].from]); return 0
+	var tiles: Array = []
+	for p in world.plan_road(a, b):
+		if world.road[world.idx(p.x, p.y)] != 0 and world.road_type[world.idx(p.x, p.y)] != rtype: tiles.append(p)
+	if tiles.is_empty(): message.emit("Tady není silnice k přestavbě."); return 0
+	if not spend(int(tiles.size() * int(World.ROAD_TYPES[rtype].cost) * 0.75 * cost_index())): return 0
+	for p in tiles:
+		world.road_type[world.idx(p.x, p.y)] = rtype; world.mark_dirty(p.x, p.y)
+	refresh_chunks()
+	return tiles.size()
+
+const TRAM_COST := 7000
+func build_tram(a: Vector2i, b: Vector2i) -> bool:
+	var path := world.plan_road(a, b)
+	if not world.tram_path_ok(path):
+		message.emit("Tramvajovou trať tudy postavit nejde (voda, budova, svah nebo křižovatka s železnicí)."); return false
+	var newt := 0
+	for p in path:
+		if world.tram[world.idx(p.x, p.y)] == 0: newt += 1
+	if not spend(int(newt * TRAM_COST * cost_index())): return false
+	player_tiles += newt
+	world.build_tram_path(path)
+	world.earthwork(path)
+	refresh_chunks()
+	return true
+
+## One-way road: along the drag a..b in its direction; a click on one tile turns it: both -> one way -> other way -> both.
+func set_oneway(a: Vector2i, b: Vector2i) -> int:
+	var path := world.plan_road(a, b)
+	var n := 0
+	if path.size() == 1:
+		var t: Vector2i = path[0]
+		var m := world.road[world.idx(t.x, t.y)]
+		var ax: Array = []
+		for k in 8:
+			if m & World.BITS8[k]: ax.append(k)
+		if ax.size() != 2 or World.OPP8[ax[0]] != ax[1]:
+			message.emit("Jednosměrka jde jen na rovný úsek silnice."); return 0
+		if not world.oneway.has(t): world.oneway[t] = ax[0]
+		elif int(world.oneway[t]) == ax[0]: world.oneway[t] = ax[1]
+		else: world.oneway.erase(t)
+		world.mark_dirty(t.x, t.y); refresh_chunks()
+		return 1
+	for i in path.size():
+		var t2: Vector2i = path[i]
+		var m2 := world.road[world.idx(t2.x, t2.y)]
+		var k2 := World.DIRS8.find(Train._unit((path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)])))
+		if k2 < 0 or m2 != (World.BITS8[k2] | World.BITS8[World.OPP8[k2]]): continue
+		world.oneway[t2] = k2; world.mark_dirty(t2.x, t2.y); n += 1
+	if n == 0: message.emit("Táhni po rovné silnici.")
+	refresh_chunks()
+	return n
+
+const ELECTRIFY_COST := 25000
+## Electrify (on) or remove the overhead line (off) from the track along the drag.
+func electrify(a: Vector2i, b: Vector2i, on := true) -> int:
+	var tiles: Array = []
+	var seen := {}
+	for p in world.plan_road(a, b):
+		if world.rail[world.idx(p.x, p.y)] != 0 and (world.rail_el[world.idx(p.x, p.y)] == 1) != on:
+			tiles.append(p); seen[p] = true
+		# stations: the whole platform
+		var si := world.stop[world.idx(p.x, p.y)]
+		if si >= 0 and stops[si].get("rail", false):
+			for st in stops[si].tiles:
+				if not seen.has(st) and (world.rail_el[world.idx(st.x, st.y)] == 1) != on: tiles.append(st); seen[st] = true
+	for p in tiles.duplicate():
+		if world.jumps.has(p):
+			var l: Dictionary = world.links[int(world.jumps[p][2])]
+			for e in [l.a, l.b]:
+				if not seen.has(e): tiles.append(e); seen[e] = true
+	if tiles.is_empty(): message.emit("Tady není trať k přestavbě."); return 0
+	if on and year < 1900: message.emit("Elektrizace je možná od roku 1900."); return 0
+	if not spend(int(tiles.size() * (ELECTRIFY_COST if on else 3000) * cost_index())): return 0
+	for p in tiles:
+		world.rail_el[world.idx(p.x, p.y)] = 1 if on else 0; world.mark_dirty(p.x, p.y)
+	refresh_chunks()
+	return tiles.size()
+
+## A waypoint on straight track: trains of a line pass through it without stopping.
+func build_waypoint(t: Vector2i) -> int:
+	if world.straight_axis(t).is_empty() or world.stop[world.idx(t.x, t.y)] >= 0 or world.road[world.idx(t.x, t.y)] != 0:
+		message.emit("Průjezdný bod patří na rovnou kolej mimo nádraží a přejezd."); return -1
+	if not spend(int(20000 * cost_index())): return -1
+	var ti := town_of(t)
+	var n := 1
+	for s in stops:
+		if s.get("waypoint", false): n += 1
+	var si := stops.size()
+	stops.append({"tile": t, "tiles": [t], "rail": true, "waypoint": true, "waiting": 0, "name": "Bod %d%s" % [n, (" u " + towns[ti].name) if ti >= 0 else ""], "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0})
+	world.stop[world.idx(t.x, t.y)] = si
+	world.signals.erase(t)
+	if not headless: _make_waypoint_node(si)
+	return si
+
+func _make_waypoint_node(si: int) -> void:
+	var s: Dictionary = stops[si]
+	var ax := world.straight_axis(s.tile)
+	var d: Vector2i = World.DIRS8[ax[0]] if not ax.is_empty() else Vector2i(1, 0)
+	var r := Vector3(-d.y, 0, d.x).normalized()
+	var c := world.center(s.tile.x, s.tile.y)
+	var b := MeshBuilder.new()
+	for sg in [-1.0, 1.0]:
+		var p: Vector3 = c + r * sg * 2.4
+		var y := world.height_at(p.x, p.z)
+		b.box("mast_white", "mast_white", p.x - 0.15, p.x + 0.15, y, y + 2.6, p.z - 0.15, p.z + 0.15)
+		b.box("mast_red", "mast_red", p.x - 0.5, p.x + 0.5, y + 2.6, y + 3.2, p.z - 0.5, p.z + 0.5)
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new(); mi.mesh = b.commit(); root.add_child(mi)
+	var lbl := Label3D.new(); lbl.text = s.name; lbl.position = c + Vector3(0, 5, 0); lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 40; lbl.pixel_size = 0.02; lbl.outline_size = 10; lbl.no_depth_test = true; lbl.modulate = Color(1, 0.85, 0.85)
+	root.add_child(lbl)
+	obj_root.add_child(root)
+	s.node = root; s.label = lbl
+
+func build_rail(a: Vector2i, b: Vector2i, el := false) -> bool:
 	var path := world.plan_road(a, b)
 	if not world.rail_path_ok(path):
 		message.emit(world.rail_error if world.rail_error != "" else "Koleje tudy postavit nejdou (voda, budova, svah nebo šikmé křížení se silnicí).")
@@ -941,7 +1069,13 @@ func build_rail(a: Vector2i, b: Vector2i) -> bool:
 	if not spend(int(newt * RAIL_COST * cost_index())):
 		return false
 	player_tiles += newt
+	var fresh: Array = []
+	for p in path:
+		if world.rail[world.idx(p.x, p.y)] == 0: fresh.append(p)
 	world.build_rail_path(path)
+	world.earthwork(path)
+	if el:
+		for p in fresh: world.rail_el[world.idx(p.x, p.y)] = 1
 	sfx.emit("rail")
 	refresh_chunks()
 	return true
@@ -953,26 +1087,57 @@ func road_cost(a: Vector2i, b: Vector2i) -> int:
 			n += 1
 	return n * ROAD_COST
 
-func build_stop(t: Vector2i) -> int:
-	if not world.inside(t.x, t.y) or world.road[world.idx(t.x, t.y)] == 0:
-		message.emit("Zastávka musí stát na silnici.")
+## Road stop. skind: "bus", "truck" or "both" (old games). A bay stop sits on a free tile next to the road.
+func build_stop(t: Vector2i, skind := "both", bay := false) -> int:
+	if not world.inside(t.x, t.y):
 		return -1
 	if world.stop[world.idx(t.x, t.y)] >= 0:
 		return world.stop[world.idx(t.x, t.y)]
-	var m := world.road[world.idx(t.x, t.y)]
-	if m != (World.DIR_N | World.DIR_S) and m != (World.DIR_E | World.DIR_W):
-		message.emit("Zastávku postav na rovný úsek silnice (ne na křižovatku nebo konec).")
-		return -1
-	if not spend(int(STOP_COST * cost_index())):
-		return -1
+	var i := world.idx(t.x, t.y)
+	if bay:
+		if not world.can_build_lot(t.x, t.y):
+			message.emit("Zálivová zastávka potřebuje volné políčko vedle silnice."); return -1
+		var nb := Vector2i(-1, -1)
+		for k in 4:
+			var n: Vector2i = t + World.DIRS[k]
+			if world.inside(n.x, n.y) and world.road[world.idx(n.x, n.y)] != 0 and world.stop[world.idx(n.x, n.y)] < 0: nb = n; break
+		if nb.x < 0:
+			message.emit("Zálivová zastávka musí sousedit se silnicí."); return -1
+		if not spend(int(STOP_COST * 1.3 * cost_index())): return -1
+		world.flatten(t.x, t.y)
+		world.connect_tiles(nb, t)
+		world.tree_ovr[i] = World.TREES_CLEARED
+		refresh_chunks()
+	else:
+		var m := world.road[i]
+		var tm := world.tram[i]
+		var straight := func(v: int) -> bool: return v == (World.DIR_N | World.DIR_S) or v == (World.DIR_E | World.DIR_W)
+		if m == 0 and tm == 0:
+			message.emit("Zastávka musí stát na silnici nebo tramvajové trati."); return -1
+		if (m != 0 and not straight.call(m)) or (m == 0 and not straight.call(tm)):
+			message.emit("Zastávku postav na rovný úsek (ne na křižovatku nebo konec)."); return -1
+		if not spend(int(STOP_COST * cost_index())): return -1
 	var ti := town_of(t)
-	var s := {"tile": t, "waiting": 0, "name": "%s, zastávka %d" % [towns[ti].name if ti >= 0 else "Zastávka", stops.size() + 1], "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0}
+	var label: String = {"bus": "zastávka", "truck": "nákladní rampa", "both": "zastávka"}[skind]
+	if world.road[i] == 0 and world.tram[i] != 0: label = "tramvajová zastávka"
+	var s := {"tile": t, "waiting": 0, "name": "%s, %s %d" % [towns[ti].name if ti >= 0 else "Zastávka", label, stops.size() + 1], "node": null, "accepts": false, "served_days": 999, "alive": true, "cargo": {}, "inds": [], "catchment": 0, "skind": skind, "bay": bay}
 	var si := stops.size()
 	stops.append(s)
-	world.stop[world.idx(t.x, t.y)] = si
+	world.stop[i] = si
 	_make_stop_node(si)
 	_update_acceptance(si)
 	return si
+
+## Can vehicles of a line kind use stop si?
+func stop_serves(si: int, kind: String) -> bool:
+	var s: Dictionary = stops[si]
+	if kind == "train": return s.get("rail", false)
+	if s.get("rail", false): return false
+	var tl: Vector2i = s.tile
+	if kind == "tram": return world.tram[world.idx(tl.x, tl.y)] != 0
+	var sk: String = s.get("skind", "both")
+	if world.road[world.idx(tl.x, tl.y)] == 0: return false
+	return sk == "both" or sk == kind
 
 func _make_stop_node(si: int) -> void:
 	var s: Dictionary = stops[si]
@@ -982,12 +1147,19 @@ func _make_stop_node(si: int) -> void:
 	var root := Node3D.new()
 	var c := world.center(s.tile.x, s.tile.y)
 	root.position = c
+	if s.get("waypoint", false):
+		_make_waypoint_node(si); return
 	var m := world.road[world.idx(s.tile.x, s.tile.y)]
-	root.rotation.y = 0.0 if m == (World.DIR_E | World.DIR_W) else PI * 0.5
-	for side in [-1.0, 1.0]:
+	if m == 0: m = world.tram[world.idx(s.tile.x, s.tile.y)]
+	root.rotation.y = 0.0 if (m & (World.DIR_E | World.DIR_W)) != 0 else PI * 0.5
+	var sides: Array = [-1.0, 1.0]
+	if s.get("bay", false): sides = [1.0]
+	for side in sides:
 		var mi := MeshInstance3D.new(); mi.mesh = Meshes.stop_mesh()
 		mi.position = Vector3(0, 0.16, side * 4.0)
 		mi.rotation.y = PI if side > 0 else 0.0
+		if s.get("skind", "both") == "truck":
+			mi.mesh = Meshes.ramp_mesh()
 		root.add_child(mi)
 	var lbl := Label3D.new()
 	lbl.text = s.name; lbl.position = Vector3(0, 5, 0); lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1027,6 +1199,7 @@ func _make_station_node(si: int) -> void:
 
 func _update_acceptance(si: int) -> void:
 	var s: Dictionary = stops[si]
+	if s.get("waypoint", false): return
 	var pop := 0
 	var seen := {}
 	var inds := {}
@@ -1063,10 +1236,10 @@ func build_depot(t: Vector2i) -> int:
 	var ent := Vector2i(-1, -1); var face := -1
 	for k in 4:
 		var n: Vector2i = t + World.DIRS[k]
-		if world.inside(n.x, n.y) and world.road[world.idx(n.x, n.y)] != 0:
+		if world.inside(n.x, n.y) and (world.road[world.idx(n.x, n.y)] != 0 or world.tram[world.idx(n.x, n.y)] != 0):
 			ent = n; face = k; break
 	if face < 0:
-		message.emit("Depo musí sousedit se silnicí.")
+		message.emit("Depo musí sousedit se silnicí nebo tramvajovou tratí.")
 		return -1
 	if not spend(int(DEPOT_COST * cost_index())):
 		return -1
@@ -1125,6 +1298,13 @@ func bulldoze(t: Vector2i, quiet := false) -> void:
 		if spend(DEMOLISH_ROAD, "other") and world.remove_rail(t.x, t.y):
 			refresh_chunks()
 		return
+	if world.tram[i] != 0 and world.stop[i] < 0:
+		for bus in buses:
+			if bus.uses_tile(t):
+				message.emit("Trať právě používá tramvaj."); return
+		if spend(DEMOLISH_ROAD, "other") and world.remove_tram(t.x, t.y):
+			refresh_chunks()
+		return
 	if world.road[i] != 0:
 		for bus in buses:
 			if bus.uses_tile(t):
@@ -1173,9 +1353,8 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 	for i in stop_ids.size():
 		var a: Vector2i = stops[stop_ids[i]].tile
 		var b: Vector2i = stops[stop_ids[(i + 1) % stop_ids.size()]].tile
-		var is_rail: bool = stops[stop_ids[i]].get("rail", false)
-		if (kind == "train") != is_rail or (kind == "train") != bool(stops[stop_ids[(i + 1) % stop_ids.size()]].get("rail", false)):
-			message.emit("Vlaková linka vede přes nádraží, autobusová a nákladní přes zastávky.")
+		if not stop_serves(stop_ids[i], kind):
+			message.emit({"train": "Vlaková linka vede přes nádraží a průjezdné body.", "bus": "Autobusová linka potřebuje autobusové zastávky.", "truck": "Nákladní linka potřebuje nákladní rampy.", "tram": "Tramvajová linka potřebuje zastávky na tramvajové trati."}[kind] + " (%s)" % stops[stop_ids[i]].name)
 			return -1
 		if kind == "train":
 			var goals := {}
@@ -1183,11 +1362,16 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 			if world.find_rail_path(a, goals).is_empty():
 				message.emit("Nádraží %s a %s nejsou propojená kolejí (pozor na ostré oblouky)." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 				return -1
-		elif world.find_path(a, b).is_empty():
+		elif world.find_path(a, b, "tram" if kind == "tram" else "road").is_empty():
 			message.emit("Zastávky %s a %s nejsou propojené silnicí." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
 			return -1
 	var li := lines.size()
-	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind, "orders": []})
+	var nreal := 0
+	for sid in stop_ids:
+		if not stops[sid].get("waypoint", false): nreal += 1
+	if nreal < 2:
+		message.emit("Linka potřebuje aspoň dvě nádraží, průjezdné body se nepočítají."); return -1
+	lines.append({"name": {"bus": "Linka %d", "truck": "Nákladní linka %d", "train": "Vlaková linka %d", "tram": "Tramvajová linka %d"}[kind] % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true, "kind": kind, "orders": []})
 	return li
 
 func add_bus(li: int, model: Dictionary = {}) -> bool:
@@ -1196,12 +1380,14 @@ func add_bus(li: int, model: Dictionary = {}) -> bool:
 		return false
 	var first: Vector2i = stops[line.stops[0]].tile
 	var best := -1; var bl := 1 << 30
+	var layer := "tram" if line.kind == "tram" else "road"
 	for di in depots.size():
-		var p := world.find_path(depots[di].entrance, first)
+		if depots[di].get("rail", false): continue
+		var p := world.find_path(depots[di].entrance, first, layer)
 		if not p.is_empty() and p.size() < bl:
 			bl = p.size(); best = di
 	if best < 0:
-		message.emit("Postav autobusové depo připojené k síti linky.")
+		message.emit("Postav depo připojené k %s linky." % ("tramvajové trati" if layer == "tram" else "silniční síti"))
 		return false
 	if model.is_empty():
 		model = best_model(line.kind)
@@ -1246,6 +1432,13 @@ func add_train(li: int, lm: Dictionary, nl: int, wm: Dictionary, nw: int) -> boo
 	if spot.x < 0:
 		message.emit("Na nádraží %s není volná kolej pro nový vlak." % st.name)
 		return false
+	if lm.fuel == "electric":
+		for i in line.stops.size():
+			var g2 := {}
+			for gt in stops[line.stops[(i + 1) % line.stops.size()]].tiles: g2[gt] = true
+			if world.find_rail_path(stops[line.stops[i]].tiles[0], g2, {}, -1, true).is_empty():
+				message.emit("Elektrická lokomotiva potřebuje elektrizovanou trať mezi %s a %s." % [stops[line.stops[i]].name, stops[line.stops[(i + 1) % line.stops.size()]].name])
+				return false
 	var cost := int((int(lm.price) * nl + int(wm.price) * nw) * cost_index())
 	if not spend(cost, "vehicles"):
 		return false
@@ -1595,9 +1788,52 @@ func abs_day() -> int:
 
 # ------------------------------------------------------------------ simulation
 
+## Level crossing t is closed when a train holding it is close.
+func crossing_closed(t: Vector2i) -> bool:
+	var h = rail_res.get(t)
+	if h == null: return false
+	return (h as Node3D).position.distance_to(world.center(t.x, t.y)) < 260.0
+
+var gate_nodes := {}            # crossing tile -> [arm nodes]
+func _make_gates(k: Vector2i, parent: Node3D) -> void:
+	var x0 := k.x * World.CH; var z0 := k.y * World.CH
+	for z in range(z0, mini(z0 + World.CH, World.NZ)):
+		for x in range(x0, mini(x0 + World.CH, World.NX)):
+			var i := world.idx(x, z)
+			if world.rail[i] == 0 or world.road[i] == 0: continue
+			var rm := world.road[i]
+			var along := Vector2(0, 1) if rm == (World.DIR_N | World.DIR_S) else Vector2(1, 0)
+			var side := Vector2(-along.y, along.x)
+			var arms: Array = []
+			for sgn in [-1.0, 1.0]:
+				var gp: Vector2 = Vector2(5, 5) + along * 3.2 * sgn + side * 3.4 * sgn
+				var gx := x * World.TS + gp.x; var gz := z * World.TS + gp.y; var gh := world.height_at(gx, gz) + 0.16
+				var pivot := Node3D.new()
+				pivot.position = Vector3(gx, gh + 1.1, gz)
+				pivot.rotation.y = atan2(side.y * sgn, -side.x * sgn)
+				var arm := MeshInstance3D.new()
+				var bm := BoxMesh.new(); bm.size = Vector3(5.6, 0.14, 0.14)
+				arm.mesh = bm; arm.position = Vector3(2.8, 0, 0)
+				arm.material_override = Mats.get_mat("gate_arm")
+				pivot.add_child(arm)
+				pivot.rotation.z = deg_to_rad(80.0)
+				parent.add_child(pivot)
+				arms.append(pivot)
+			gate_nodes[Vector2i(x, z)] = arms
+
+func _update_gates(dt: float) -> void:
+	for t in gate_nodes.keys():
+		var arms: Array = gate_nodes[t]
+		if arms.is_empty() or not is_instance_valid(arms[0]):
+			gate_nodes.erase(t); continue
+		var target := 0.0 if crossing_closed(t) else deg_to_rad(80.0)
+		for a in arms:
+			a.rotation.z = move_toward(a.rotation.z, target, dt * 1.4)
+
 var _sig_timer := 0.0
 func _process(delta: float) -> void:
 	step(delta * speed)
+	if not headless and not gate_nodes.is_empty(): _update_gates(delta * maxf(speed, 1.0))
 	_sig_timer -= delta
 	if _sig_timer <= 0.0 and not headless and not signal_nodes.is_empty():
 		_sig_timer = 0.3

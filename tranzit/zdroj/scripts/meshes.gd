@@ -375,6 +375,21 @@ static func stop_mesh() -> ArrayMesh:
 	_vcache["stop"] = m
 	return m
 
+## Truck loading ramp: a raised concrete dock with a canopy and orange edge.
+static func ramp_mesh() -> ArrayMesh:
+	if _vcache.has("ramp"):
+		return _vcache["ramp"]
+	var b := MeshBuilder.new()
+	b.box("plain:0.62,0.62,0.6", "plain:0.62,0.62,0.6", -2.6, 2.6, 0.0, 1.1, -0.9, 0.6)
+	b.box("plain:0.95,0.55,0.1", "plain:0.95,0.55,0.1", -2.6, 2.6, 1.1, 1.18, 0.5, 0.62)
+	for x in [-2.4, 0.0, 2.4]:
+		b.box("metal", "", x - 0.08, x + 0.08, 1.1, 4.0, -0.8, -0.65)
+	b.box("stop_roof", "stop_roof", -2.8, 2.8, 4.0, 4.15, -1.0, 1.0)
+	b.box("plain:0.55,0.4,0.25", "plain:0.55,0.4,0.25", -1.8, -0.6, 1.1, 2.0, -0.6, 0.2)
+	var m := b.commit()
+	_vcache["ramp"] = m
+	return m
+
 static func depot_mesh() -> ArrayMesh:
 	if _vcache.has("depot"):
 		return _vcache["depot"]

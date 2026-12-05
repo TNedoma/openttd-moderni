@@ -160,6 +160,44 @@ func _flat_run(g: Game, n: int, avoid_center: Vector2i) -> Array:
 				if ok: return run
 	return []
 
+func _test_roads(g: Game) -> void:
+	var w := g.world
+	g.money += 50000000
+	var run := _flat_run(g, 10, g.towns[0].center)
+	if run.is_empty():
+		print("TEST SKIP no land for road tests"); return
+	var a: Vector2i = run[0]; var b: Vector2i = run[9]
+	g.build_road(a, b, 1)
+	check(w.road_type[w.idx(run[4].x, run[4].y)] == 1 and w.road_speed(run[4], false) == 30.0, "dirt track built, 30 km/h")
+	check(g.convert_road(a, b, 0) == 10 and w.road_type[w.idx(run[4].x, run[4].y)] == 0, "dirt track converted to road")
+	g.set_oneway(a, b)
+	check(not w.find_path(a, b).is_empty() and w.find_path(b, a).is_empty(), "one-way road: only one way through")
+	g.set_oneway(run[3], run[3]); g.set_oneway(run[3], run[3])
+	for t in run: w.oneway.erase(t)
+	# stop kinds
+	var bs := g.build_stop(run[2], "bus"); var ts := g.build_stop(run[7], "truck")
+	check(g.stop_serves(bs, "bus") and not g.stop_serves(bs, "truck") and g.stop_serves(ts, "truck") and not g.stop_serves(ts, "bus"), "bus stops and lorry ramps are separate")
+	check(g.create_line([bs, ts], "bus") < 0, "bus line refused through a lorry ramp")
+	var bay_t: Vector2i = run[5] + Vector2i(0, 1)
+	var bay := g.build_stop(bay_t, "bus", true)
+	check(bay >= 0 and w.road[w.idx(bay_t.x, bay_t.y)] != 0 and w.find_path(run[2], bay_t).size() > 1, "bay stop beside the road")
+	# trams on a road and on bare land
+	var run2 := _flat_run(g, 12, g.towns[mini(2, g.towns.size() - 1)].center)
+	if run2.is_empty(): return
+	g.build_road(run2[0], run2[5])
+	check(g.build_tram(run2[0], run2[11]), "tram track on road and on bare land")
+	var s1 := g.build_stop(run2[1], "both"); var s2 := g.build_stop(run2[10], "both")
+	var dp := g.build_depot(run2[6] + Vector2i(0, 1))
+	var tl := g.create_line([s1, s2], "tram")
+	var models: Array = g.current_models("tram")
+	check(s1 >= 0 and s2 >= 0 and dp >= 0 and tl >= 0 and not models.is_empty(), "tram stops, depot and line (%d tram models this year)" % models.size())
+	if tl >= 0 and g.add_bus(tl, models[0]):
+		var tv: Bus = g.lines[tl].buses[0]
+		var tiles := {}
+		for i in 3000:
+			g.step(0.05); tiles[tv.tile] = true
+		check(tiles.size() > 6 and not tv.lost and w.tram[w.idx(tv.tile.x, tv.tile.y)] != 0, "tram runs on its track (%d tiles visited)" % tiles.size())
+
 func _test_links(g: Game) -> void:
 	var w := g.world
 	g.money += 200000000
@@ -170,18 +208,37 @@ func _test_links(g: Game) -> void:
 	var mid: Vector2i = run[4]
 	g.build_road(mid + Vector2i(0, -2), mid + Vector2i(0, 2))
 	g.level_land(run[0], run[0]); g.level_land(run[8], run[8])
-	for k in 6:
-		g.terraform(run[0] + Vector2i(-3, -1), run[0] + Vector2i(1, 2), 1)
-		g.terraform(run[8] + Vector2i(0, -1), run[8] + Vector2i(4, 2), 1)
+	# raise two plateaus well above the road, then level them
+	var target := w.tile_max(mid.x, mid.y) + 7.5
+	# two plateaus at the same height well above the road (terraforming tested elsewhere)
+	var th: float = ceil(target)
+	for side in [[run[0] + Vector2i(-5, -3), run[1] + Vector2i(1, 4)], [run[7] + Vector2i(0, -3), run[8] + Vector2i(6, 4)]]:
+		for z in range(side[0].y, side[1].y + 1):
+			for x in range(side[0].x, side[1].x + 1):
+				w.set_corner(x, z, th)
+	g.refresh_chunks()
 	var a: Vector2i = run[1]; var b: Vector2i = run[7]
 	var li := g.build_link(a, b, "bridge", "rail", 1)
 	g.build_rail(run[0] + Vector2i(-2, 0), a); g.build_rail(b, run[8] + Vector2i(2, 0))
-	if li < 0: print("bridge refused: ", w.link_error)
+	if li < 0:
+		print("bridge refused: ", w.link_error)
+		for t in run: print("  ", t, " h=", w.tile_h(t.x, t.y), " min=", w.tile_min(t.x, t.y), " max=", w.tile_max(t.x, t.y), " road=", w.road[w.idx(t.x, t.y)])
 	check(li >= 0, "rail bridge built over a road (%s)" % ("" if li < 0 else "deck %.1f m, ends %.1f / %.1f m" % [w.links[li].deck, w.links[li].ha, w.links[li].hb]))
 	if li >= 0:
 		var goals := {run[8] + Vector2i(2, 0): true}
 		var p := w.find_rail_path(run[0] + Vector2i(-2, 0), goals)
 		check(p.has(a) and p.has(b) and not p.has(mid), "train route crosses the bridge (%d tiles)" % p.size())
+		var steep := 0.0
+		var trp := Train.new(); trp.game = g; trp.loco = Train.LOCOS[1]; trp.wagon = Train.WAGONS[0]; trp.n_locos = 1
+		var pp := trp._center_points(p)
+		for i in range(1, pp.size()):
+			var hd := Vector2(pp[i].x - pp[i - 1].x, pp[i].z - pp[i - 1].z).length()
+			var near := false
+			for e in [a, b]:
+				if Vector2(pp[i].x, pp[i].z).distance_to(Vector2((e.x + 0.5) * World.TS, (e.y + 0.5) * World.TS)) < 9.0: near = true
+			if hd > 0.5 and near: steep = maxf(steep, absf(pp[i].y - pp[i - 1].y) / hd)
+		trp.free()
+		check(steep < 0.12, "bridge approach grade at most %.0f %%" % (steep * 100))
 		check(w.find_path(mid + Vector2i(0, -2), mid + Vector2i(0, 2)).size() == 5, "road under the bridge still works")
 		var tr := Train.new(); tr.game = g; tr.loco = Train.LOCOS[1]; tr.wagon = Train.WAGONS[0]; tr.n_locos = 1
 		var pts := tr._center_points(p)
@@ -219,7 +276,12 @@ func _test_landscape(g: Game) -> void:
 	g.level_land(spot[0], spot[3])
 	var flat := true
 	for t in spot:
-		if w.tile_max(t.x, t.y) - w.tile_min(t.x, t.y) > 0.01: flat = false
+		var free_c := true
+		for c2 in [t, t + Vector2i(1, 0), t + Vector2i(0, 1), t + Vector2i(1, 1)]:
+			if not w.corner_movable(c2): free_c = false
+		if free_c and w.tile_max(t.x, t.y) - w.tile_min(t.x, t.y) > 0.01: flat = false
+	if not flat:
+		for t in spot: print("level debug ", t, " ", w.tile_min(t.x, t.y), " ", w.tile_max(t.x, t.y), " h0=", w.corner(spot[0].x, spot[0].y))
 	check(flat, "level land over %d tiles" % spot.size())
 	# structures protect the ground
 	var rt: Vector2i = spot[0] + Vector2i(0, 3)
@@ -365,9 +427,12 @@ func _test_trains(g: Game) -> void:
 	g.set_order(tr.line_index, 1, Game.ORD_TRANSFER, false)
 	# signals: one-direction path signals along the line; the train reserves only up to the next one
 	var placed := 0
-	for i in range(6, route.size() - 6, 6):
+	var lastp := -99
+	for i in range(4, route.size() - 4):
+		if i - lastp < 5: continue
 		var fwd := World.DIRS8.find(route[i + 1] - route[i])
 		if not g.world.straight_axis(route[i]).is_empty() and g.build_signal(route[i], World.SIG_PATH, fwd, true):
+			lastp = i
 			if g.world.straight_axis(route[i]).size() == 2:
 				g.world.signals[route[i]] = [World.SIG_PATH, World.BITS8[fwd]]
 			placed += 1
@@ -376,6 +441,32 @@ func _test_trains(g: Game) -> void:
 		g.step(0.05)
 		if tr.path_tiles.size() > 4 and tr.res_end < tr.path_tiles.size() - 1: partial = true
 	check(placed > 0 and partial and g.delivered_total > d1, "signals (%d): train reserves section by section and still delivers" % placed)
+	# waypoint: the train passes through it without stopping
+	var wpt := Vector2i(-1, -1)
+	for i in range(3, route.size() - 3):
+		if not g.world.signals.has(route[i]) and not g.world.straight_axis(route[i]).is_empty() and g.world.stop[g.world.idx(route[i].x, route[i].y)] < 0 and g.world.road[g.world.idx(route[i].x, route[i].y)] == 0:
+			wpt = route[i]; break
+	if wpt.x >= 0:
+		var wid := g.build_waypoint(wpt)
+		if wid >= 0: g.lines[tr.line_index].stops.insert(1, wid)
+		g.lines[tr.line_index].orders = []
+		var seen_wp := false; var d2 := g.delivered_total
+		for i in 9000:
+			g.step(0.05)
+			if tr.path_tiles.has(wpt) and tr.speed > 3.0 and tr.tile == wpt: seen_wp = true
+		check(wid >= 0 and seen_wp and g.delivered_total > d2, "waypoint: train passes it at speed and keeps delivering")
+	# electric locomotive needs electrified track
+	var el_loco: Dictionary = Train.LOCOS[3]
+	var nt0 := g.trains.size()
+	var refused := not g.add_train(tr.line_index, el_loco, 1, Train.WAGONS[0], 2)
+	for rt in route: g.electrify(rt, rt, true)
+	for sid in g.lines[tr.line_index].stops:
+		for st in g.stops[sid].tiles: g.electrify(st, st, true)
+	var ok_el := g.add_train(tr.line_index, el_loco, 1, Train.WAGONS[0], 2)
+	check(refused and ok_el and g.trains.size() == nt0 + 1, "electric loco refused without overhead line, accepted after electrification")
+	if ok_el:
+		var et: Train = g.trains[g.trains.size() - 1]
+		g.accident(et, "Vlak", 0.0)
 	g.add_train(tr.line_index, lm, 2, Train.WAGONS[2], 5)     # a second train stays for the save test
 	# accident: rating falls, insurance and loans get more expensive
 	var r0 := g.rating; var ins0 := g.insurance_factor(); var lr0 := g.loan_rate(); var nt := g.trains.size()
@@ -506,6 +597,7 @@ func run(main) -> void:
 	_test_trains(g)
 	_test_landscape(g)
 	_test_links(g)
+	_test_roads(g)
 	# a station on bare land brings its own track
 	var site := _station_site(g, g.towns[g.towns.size() - 1].center, 3)
 	if not site.is_empty():

@@ -42,12 +42,12 @@ void fragment() {
 	c *= mix(vec3(1.0), mix(vec3(0.80, 0.90, 0.80), vec3(1.16, 1.08, 0.94), t), 0.55 * tint);
 	// steeper ground darker, so slopes read even under flat light
 	float slope = 1.0 - clamp(wnrm.y, 0.0, 1.0);
-	c *= 1.0 - clamp(slope * 2.2, 0.0, 0.32) * tint;
+	c *= 1.0 - clamp(slope * 1.3, 0.0, 0.18) * tint;
 	if (contours > 0.5 && wpos.y > -0.5) {
 		float fade = 1.0;
-		float minor = line_at(wpos.y, minor_step, 1.1);
+		float minor = line_at(wpos.y, minor_step, 0.9);
 		float major = line_at(wpos.y, minor_step * 5.0, 1.7);
-		c = mix(c, vec3(0.30, 0.22, 0.12), (minor * 0.32 + major * 0.55) * fade);
+		c = mix(c, vec3(0.30, 0.22, 0.12), (minor * 0.2 + major * 0.42) * fade);
 	}
 	if (grid > 0.5) {
 		float fade_g = 1.0;

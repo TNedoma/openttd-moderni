@@ -104,11 +104,28 @@ static func road_chunk(w: World, cx: int, cz: int, lamps: Array) -> ArrayMesh:
 					_star(b, w, x, z, m, urban)
 				continue
 			var pts: Array = lines[0]
-			strip(b, w, ox, oz, pts, ROAD_URBAN if urban else ROAD_RURAL)
-			dashes(b, w, ox, oz, pts, 0.0, 0.14, 1.6, 1.8, AS + 0.02)
-			if not urban:
-				dashes(b, w, ox, oz, pts, 2.95, 0.12, 100.0, 0.0, AS + 0.02)
-				dashes(b, w, ox, oz, pts, -2.95, 0.12, 100.0, 0.0, AS + 0.02)
+			var rt: int = w.road_type[w.idx(x, z)]
+			var prof: Array = ROAD_URBAN if urban else ROAD_RURAL
+			if rt != 0:
+				prof = []
+				for e in (ROAD_URBAN if urban else ROAD_RURAL):
+					var e2: Array = e.duplicate()
+					if e2[4] == "asphalt": e2[4] = "dirt" if rt == 1 else "asphalt_dark"
+					prof.append(e2)
+			strip(b, w, ox, oz, pts, prof)
+			if rt == 2:
+				# expressway: solid double centre line and edge lines
+				dashes(b, w, ox, oz, pts, 0.18, 0.12, 100.0, 0.0, AS + 0.02)
+				dashes(b, w, ox, oz, pts, -0.18, 0.12, 100.0, 0.0, AS + 0.02)
+				dashes(b, w, ox, oz, pts, 2.95, 0.14, 100.0, 0.0, AS + 0.02)
+				dashes(b, w, ox, oz, pts, -2.95, 0.14, 100.0, 0.0, AS + 0.02)
+			elif rt == 0:
+				dashes(b, w, ox, oz, pts, 0.0, 0.14, 1.6, 1.8, AS + 0.02)
+				if not urban:
+					dashes(b, w, ox, oz, pts, 2.95, 0.12, 100.0, 0.0, AS + 0.02)
+					dashes(b, w, ox, oz, pts, -2.95, 0.12, 100.0, 0.0, AS + 0.02)
+			if w.oneway.has(Vector2i(x, z)):
+				_arrow(b, w, ox, oz, World.DIRS8[int(w.oneway[Vector2i(x, z)])])
 			var ones := _dirs(m).size()
 			if ones == 1:
 				# cul-de-sac end
@@ -122,9 +139,38 @@ static func road_chunk(w: World, cx: int, cz: int, lamps: Array) -> ArrayMesh:
 				var lp: Vector2 = pts[2] + Vector2(-d2.y, d2.x) * 3.6 * side
 				var wx := ox + lp.x; var wz := oz + lp.y
 				lamps.append(Transform3D(Basis(Vector3.UP, atan2(-d2.y * side, d2.x * side) + PI * 0.5), Vector3(wx, w.height_at(wx, wz) + SW, wz)))
+	# tram track: two tracks, one in each lane
+	for z in range(z0, mini(z0 + World.CH, World.NZ)):
+		for x in range(x0, mini(x0 + World.CH, World.NX)):
+			var tm := w.tram[w.idx(x, z)]
+			if tm == 0: continue
+			any = true
+			var ox2 := x * TS; var oz2 := z * TS
+			var bare := w.road[w.idx(x, z)] == 0
+			for pts2 in _rail_lines(tm):
+				if bare:
+					strip(b, w, ox2, oz2, pts2, [[-3.4, 3.4, 0.05, 0.05, "ballast"]])
+					dashes(b, w, ox2, oz2, pts2, 1.7, 2.2, 0.24, 0.5, 0.08, "sleeper")
+					dashes(b, w, ox2, oz2, pts2, -1.7, 2.2, 0.24, 0.5, 0.08, "sleeper")
+				var hgt := (0.14 if bare else AS + 0.03)
+				strip(b, w, ox2, oz2, pts2, [[-2.49, -2.41, hgt, hgt, "rail"], [-0.99, -0.91, hgt, hgt, "rail"], [0.91, 0.99, hgt, hgt, "rail"], [2.41, 2.49, hgt, hgt, "rail"]])
 	if not any:
 		return null
 	return b.commit()
+
+## White arrow painted on a one-way road, pointing the way of travel.
+static func _arrow(b: MeshBuilder, w: World, ox: float, oz: float, d: Vector2i) -> void:
+	var f := Vector2(d.x, d.y).normalized()
+	var r := Vector2(-f.y, f.x)
+	for side in [-1.5, 1.5]:
+		var c: Vector2 = Vector2(5, 5) + r * side
+		var pts := [c + f * 1.6, c - f * 0.6 + r * 0.7, c - f * 0.6 - r * 0.7, c - f * 0.6 + r * 0.2, c - f * 2.2 + r * 0.2, c - f * 2.2 - r * 0.2, c - f * 0.6 - r * 0.2]
+		var v: Array = []
+		for q in pts:
+			var qq: Vector2 = q
+			v.append(Vector3(ox + qq.x, w.height_at(ox + qq.x, oz + qq.y) + AS + 0.03, oz + qq.y))
+		b.tri("marking", v[0], v[1], v[2]); b.tri("marking", v[0], v[2], v[1])
+		b.quad("marking", v[3], v[4], v[5], v[6]); b.quad("marking", v[6], v[5], v[4], v[3])
 
 ## Junction that includes diagonal arms: asphalt arms over a paved plaza.
 static func _star(b: MeshBuilder, w: World, x: int, z: int, m: int, urban: bool) -> void:
@@ -243,6 +289,21 @@ static func rail_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 					strip(b, w, ox, oz, pts, RAIL_STEEL)
 				else:
 					strip(b, w, ox, oz, pts, [[-0.79, -0.71, AS + 0.03, AS + 0.03, "rail"], [0.71, 0.79, AS + 0.03, AS + 0.03, "rail"]])
+			if w.rail_el[w.idx(x, z)] == 1:
+				# overhead line: a mast beside the track and the contact wire above it
+				for li2 in lines.size():
+					var cp: Array = lines[li2]
+					strip(b, w, ox, oz, cp, [[-0.04, 0.04, 6.0, 6.0, "catenary"]])
+				var p0: Vector2 = lines[0][0]; var p1: Vector2 = lines[0][lines[0].size() - 1]
+				var dd := (p1 - p0).normalized()
+				var nn := Vector2(-dd.y, dd.x)
+				if (x + z) % 2 == 0:
+					var mp: Vector2 = Vector2(5, 5) + nn * 2.6
+					var mx := ox + mp.x; var mz := oz + mp.y; var mh := w.height_at(mx, mz)
+					b.box("catenary", "catenary", mx - 0.12, mx + 0.12, mh, mh + 6.6, mz - 0.12, mz + 0.12)
+					var arm_end := Vector2(5, 5) - nn * 0.3
+					b.quad("catenary", Vector3(mx, mh + 6.4, mz), Vector3(ox + arm_end.x, mh + 6.4, oz + arm_end.y), Vector3(ox + arm_end.x, mh + 6.55, oz + arm_end.y), Vector3(mx, mh + 6.55, mz))
+					b.quad("catenary", Vector3(mx, mh + 6.55, mz), Vector3(ox + arm_end.x, mh + 6.55, oz + arm_end.y), Vector3(ox + arm_end.x, mh + 6.4, oz + arm_end.y), Vector3(mx, mh + 6.4, mz))
 			if on_road:
 				# crossing gates on both road approaches
 				var rm := w.road[w.idx(x, z)]
@@ -252,10 +313,6 @@ static func rail_chunk(w: World, cx: int, cz: int) -> ArrayMesh:
 					var gp: Vector2 = Vector2(5, 5) + along * 3.2 * sgn + side * 3.4 * sgn
 					var gx := ox + gp.x; var gz := oz + gp.y; var gh := w.height_at(gx, gz) + SW
 					b.tube("lamp_pole", Vector3(gx, gh, gz), Vector3(gx, gh + 1.3, gz), 0.12, 0.12, 8)
-					var tip := Vector3(gx - side.x * sgn * 2.6, gh + 5.2, gz - side.y * sgn * 2.6)
-					for seg in 6:
-						var p0 := Vector3(gx, gh + 1.1, gz).lerp(tip, seg / 6.0); var p1 := Vector3(gx, gh + 1.1, gz).lerp(tip, (seg + 1) / 6.0)
-						b.tube("light_red" if seg % 2 == 0 else "marking", p0, p1, 0.07, 0.07, 6)
 					b.box("light_red", "light_red", gx - 0.18, gx + 0.18, gh + 1.9, gh + 2.25, gz - 0.18, gz + 0.18)
 			if lines.size() == 1 and lines[0].size() == 3 and _dirs(m).size() == 1:
 				var e: Vector2 = lines[0][2]

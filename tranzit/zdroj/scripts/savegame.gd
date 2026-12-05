@@ -22,14 +22,14 @@ static func save(g: Game, fname: String) -> bool:
 		"year": g.year, "day": g.day_of_year, "money": g.money, "start_year": g.start_year, "player_tiles": g.player_tiles,
 		"delivered_total": g.delivered_total, "delivered_cargo": g.delivered_cargo, "ledger": g.ledger, "ledger_last": g.ledger_last,
 		"loss_carry": g.loss_carry, "assets": g.assets, "tax_due": g.tax_due, "rng": g.rng.state, "rating": g.rating, "loan": g.loan, "accidents": g.accidents,
-		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
+		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "tram": w.tram, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
 	for t in g.towns:
 		d.towns.append({"name": t.name, "center": t.center, "served": t.served, "target": t.get("target", 0)})
 	for b in w.buildings:
 		if b.kind != "":
 			d.buildings.append([b.kind, b.floors, b.variant, b.tile, b.town, b.dir])
 	for s in g.stops:
-		d.stops.append({"tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", [])})
+		d.stops.append({"tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false)})
 	for dp in g.depots:
 		d.depots.append([dp.tile, dp.entrance, dp.get("face", 0), dp.get("rail", false)])
 	for ind in g.industries:
@@ -71,6 +71,14 @@ static func restore(g: Game, d: Dictionary) -> void:
 	if d.has("tree_ovr"): w.tree_ovr = d.tree_ovr
 	w.owned = d.get("owned", {}); w.objects = d.get("objects", {}); g.signs = d.get("signs", {})
 	w.links = d.get("links", []); w.reindex_links()
+	if d.has("tram"): w.tram = d.tram
+	if d.has("road_type"): w.road_type = d.road_type
+	w.oneway = d.get("oneway", {})
+	if d.has("rail_el"): w.rail_el = d.rail_el
+	else:
+		# games from before electrification: all existing track counts as electrified
+		for i in w.rail.size():
+			if w.rail[i] != 0: w.rail_el[i] = 1
 	g.year = d.year; g.day_of_year = d.day; g.money = d.money; g.start_year = d.start_year; g.player_tiles = d.player_tiles
 	g.delivered_total = d.delivered_total; g.delivered_cargo = d.delivered_cargo
 	g.ledger = d.ledger; g.ledger_last = d.ledger_last; g.loss_carry = d.loss_carry; g.assets = d.assets; g.tax_due = d.tax_due
@@ -99,7 +107,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 			nd.node = Industry.make_node(g, nd); g.obj_root.add_child(nd.node)
 	for s in d.stops:
 		var si := g.stops.size()
-		var sdict := {"tile": s.tile, "waiting": s.waiting, "name": s.name, "node": null, "accepts": false, "served_days": s.served_days, "alive": s.alive, "cargo": s.cargo, "inds": [], "catchment": 0}
+		var sdict := {"tile": s.tile, "waiting": s.waiting, "name": s.name, "node": null, "accepts": false, "served_days": s.served_days, "alive": s.alive, "cargo": s.cargo, "inds": [], "catchment": 0, "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false)}
 		if s.get("rail", false):
 			sdict["rail"] = true; sdict["tiles"] = s.tiles
 		g.stops.append(sdict)

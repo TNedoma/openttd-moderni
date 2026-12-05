@@ -157,21 +157,53 @@ func _avoid() -> Dictionary:
 		if game.rail_res[t] != self: av[t] = true
 	return av
 
+## Route from the current tile to the next station, passing through any waypoints of the line on the way.
+## Returns [path, index of the station] or [].
+func _route(avoid: Dictionary, h: int) -> Array:
+	var el: bool = loco.fuel == "electric"
+	if to_depot:
+		var pd := game.world.find_rail_path(tile, _goal_tiles(), avoid, h, el)
+		return [] if pd.is_empty() else [pd, target]
+	var l := line()
+	var n: int = l.stops.size()
+	var t: int = target % n
+	var cur := tile; var hd := h
+	var full: Array = []
+	for guard in n + 1:
+		var s: Dictionary = game.stops[l.stops[t]]
+		var goals := {}
+		for gt in s.get("tiles", [s.tile]):
+			if not game.rail_res.has(gt) or game.rail_res[gt] == self: goals[gt] = true
+		if goals.is_empty(): return []
+		var p := game.world.find_rail_path(cur, goals, avoid, hd, el)
+		if p.is_empty(): return []
+		if full.is_empty(): full = p
+		else: full += p.slice(1)
+		if not s.get("waypoint", false):
+			return [full, t]
+		cur = p[p.size() - 1]
+		hd = World.DIRS8.find(_unit(p[p.size() - 1] - p[p.size() - 2])) if p.size() > 1 else hd
+		t = (t + 1) % n
+	return []
+
 func _plan() -> void:
 	var goals := _goal_tiles()
-	if goals.has(tile) and not to_depot:
+	if goals.has(tile) and not to_depot and not game.stops[line().stops[target % line().stops.size()]].get("waypoint", false):
 		_arrive(); return
+	if not to_depot and game.stops[line().stops[target % line().stops.size()]].get("waypoint", false) and goals.has(tile):
+		target = (target + 1) % line().stops.size()
 	var av := _avoid()
-	var p := game.world.find_rail_path(tile, goals, av, heading)
+	var r := _route(av, heading)
 	var rev := false
-	if p.is_empty() and heading >= 0:
+	if r.is_empty() and heading >= 0:
 		# reverse: the locomotive runs round and the train leaves the way it came
-		p = game.world.find_rail_path(tile, goals, av, World.OPP8[heading]); rev = not p.is_empty()
-	if p.is_empty() and not game.world.signals.is_empty():
+		r = _route(av, World.OPP8[heading]); rev = not r.is_empty()
+	if r.is_empty() and not game.world.signals.is_empty():
 		# behind signals a train may follow another one on the same track
-		p = game.world.find_rail_path(tile, goals, {}, heading)
-		if p.is_empty() and heading >= 0:
-			p = game.world.find_rail_path(tile, goals, {}, World.OPP8[heading]); rev = not p.is_empty()
+		r = _route({}, heading)
+		if r.is_empty() and heading >= 0:
+			r = _route({}, World.OPP8[heading]); rev = not r.is_empty()
+	var p: Array = [] if r.is_empty() else r[0]
 	if not p.is_empty():
 		var save_h := heading
 		if rev: heading = World.OPP8[heading]
@@ -179,8 +211,10 @@ func _plan() -> void:
 		if not _extend():
 			heading = save_h
 			path_tiles = []; p = []
-		elif rev:
-			heading = save_h; _reverse()
+		else:
+			target = int(r[1])
+			if rev:
+				heading = save_h; _reverse()
 	if p.is_empty():
 		retry = 1.0; waiting_days += 1.0
 		if to_depot and waiting_days > 3.0:
@@ -294,6 +328,13 @@ func _center_points(p: Array) -> PackedVector3Array:
 	pt_lim = lim
 	for i in out.size():
 		out[i].y = (fy[i] if not is_nan(fy[i]) else w.height_at(out[i].x, out[i].z)) + 0.55
+	# vertical curves: no sudden change of grade
+	for pass_i in 3:
+		var ys := PackedFloat32Array()
+		for i in out.size(): ys.append(out[i].y)
+		for i in range(1, out.size() - 1):
+			if not is_nan(fy[i]): continue
+			out[i].y = (ys[i - 1] + 2.0 * ys[i] + ys[i + 1]) * 0.25
 	return out
 
 func _occupy(tiles: Array) -> void:

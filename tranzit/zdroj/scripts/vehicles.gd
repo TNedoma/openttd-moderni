@@ -10,12 +10,12 @@ const SILVER := "metal"
 
 static func names() -> Array:
 	return ["bus0", "bus1", "bus2", "bus3", "icbus", "icbus2", "semi", "car0", "car1", "car2", "van", "truck_box", "truck_tank", "truck_flat",
-		"tram_old", "tram_modern", "loco_steam", "loco_diesel", "loco_electric", "coach", "wagon_box", "wagon_tank", "wagon_hopper",
+		"tram_old", "tram_modern", "tram_horse", "loco_steam", "loco_diesel", "loco_electric", "coach", "wagon_box", "wagon_tank", "wagon_hopper",
 		"emu_head", "emu_mid", "metro", "ship_cargo", "ship_ferry", "plane_prop", "plane_jet"]
 
 static func length(name: String) -> float:
 	var L := {"icbus": 12.5, "icbus2": 13.5, "semi": 16.5, "bus0": 10.0, "bus1": 12.0, "bus2": 18.0, "bus3": 12.5, "car0": 4.4, "car1": 4.2, "car2": 4.6, "van": 5.4,
-		"truck_box": 9.0, "truck_tank": 9.0, "truck_flat": 9.0, "tram_old": 14.0, "tram_modern": 30.0,
+		"truck_box": 9.0, "truck_tank": 9.0, "truck_flat": 9.0, "tram_old": 14.0, "tram_horse": 13.0, "tram_modern": 30.0,
 		"loco_steam": 16.0, "loco_diesel": 17.0, "loco_electric": 17.0, "coach": 24.0, "wagon_box": 14.0, "wagon_tank": 14.0, "wagon_hopper": 14.0,
 		"emu_head": 25.0, "emu_mid": 24.0, "metro": 19.0, "ship_cargo": 70.0, "ship_ferry": 40.0, "plane_prop": 14.0, "plane_jet": 38.0}
 	return L.get(name, 10.0)
@@ -43,6 +43,7 @@ static func mesh(name: String, colour := "0.85,0.2,0.15") -> ArrayMesh:
 		"truck_flat": _truck(b, body, 2)
 		"tram_old": _tram(b, body, false)
 		"tram_modern": _tram(b, body, true)
+		"tram_horse": _horse_tram(b, body)
 		"loco_steam": _steam(b, body)
 		"loco_diesel": _loco(b, body, false)
 		"loco_electric": _loco(b, body, true)
@@ -281,6 +282,29 @@ static func _tram(b: MeshBuilder, body: String, modern: bool) -> void:
 			b.box(DARK, DARK, bx - 1.1, bx + 1.1, 0.08, 0.5, s * (W - 0.12) - 0.1, s * (W - 0.12) + 0.1)
 
 # ------------------------------------------------------------------ rail
+
+## Horse-drawn tram: a small open car and a horse in front.
+static func _horse_tram(b: MeshBuilder, body: String) -> void:
+	var W := 1.0; var hx := 3.6; var H := 2.9
+	b.box(body, body, -hx, hx, 0.5, 1.6, -W, W)
+	b.box("paint:0.93,0.9,0.8", "paint:0.93,0.9,0.8", -hx, hx, 1.6, 1.75, -W, W)
+	for x in [-hx + 0.1, -1.2, 1.2, hx - 0.1]:
+		for z in [-W + 0.08, W - 0.08]:
+			b.box("plain:0.35,0.25,0.15", "", x - 0.06, x + 0.06, 1.75, H, z - 0.06, z + 0.06)
+	b.box("plain:0.3,0.22,0.15", "plain:0.3,0.22,0.15", -hx - 0.2, hx + 0.2, H, H + 0.15, -W - 0.15, W + 0.15)
+	_wheel(b, -2.2, -0.7, 0.4, 0.15); _wheel(b, -2.2, 0.7, 0.4, 0.15)
+	_wheel(b, 2.2, -0.7, 0.4, 0.15); _wheel(b, 2.2, 0.7, 0.4, 0.15)
+	# shaft and horse
+	b.box("plain:0.35,0.25,0.15", "", hx, hx + 1.6, 0.85, 0.95, -0.35, -0.28)
+	b.box("plain:0.35,0.25,0.15", "", hx, hx + 1.6, 0.85, 0.95, 0.28, 0.35)
+	var hc := "plain:0.42,0.27,0.16"
+	b.box(hc, hc, hx + 1.4, hx + 3.6, 1.05, 1.85, -0.32, 0.32)
+	for lx in [hx + 1.6, hx + 3.3]:
+		for lz in [-0.22, 0.22]:
+			b.box(hc, hc, lx - 0.09, lx + 0.09, 0.0, 1.1, lz - 0.09, lz + 0.09)
+	b.box(hc, hc, hx + 3.4, hx + 3.9, 1.7, 2.5, -0.18, 0.18)
+	b.box(hc, hc, hx + 3.8, hx + 4.5, 2.2, 2.55, -0.15, 0.15)
+	b.box("plain:0.12,0.1,0.08", "", hx + 3.2, hx + 3.5, 1.85, 2.4, -0.06, 0.06)
 
 static func _steam(b: MeshBuilder, body: String) -> void:
 	var blk := "paint:0.08,0.08,0.09"

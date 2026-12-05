@@ -50,7 +50,18 @@ const BRIDGE_TYPES := [
 ]
 const TUNNEL_PRICE := 260000            # per tile
 const CLEAR_WAY := 7.0                  # clearance over roads, rails and water
-const CLEAR_LAND := 1.5
+const CLEAR_LAND := 0.5
+## Trams, road types, one-way roads and electrified track.
+var tram := PackedByteArray()           # tram track connection mask per tile
+var road_type := PackedByteArray()      # 0 road, 1 dirt track, 2 expressway
+var rail_el := PackedByteArray()        # 1 = electrified track
+var oneway := {}                        # road tile -> the only heading allowed on it
+const ROAD_TYPES := [
+	{"name": "Silnice", "speed": 90.0, "cost": 4000, "from": 1800},
+	{"name": "Prašná cesta", "speed": 30.0, "cost": 1500, "from": 1800},
+	{"name": "Rychlostní silnice", "speed": 130.0, "cost": 12000, "from": 1955},
+]
+const URBAN_SPEED := 50.0
 const SIG_BLOCK := 0
 const SIG_PATH := 1
 const SIG_ONEWAY := 2
@@ -81,6 +92,7 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 	depot.resize(NX * NZ); depot.fill(-1)
 	industry.resize(NX * NZ); industry.fill(-1)
 	tree_ovr.resize(NX * NZ)
+	tram.resize(NX * NZ); road_type.resize(NX * NZ); rail_el.resize(NX * NZ)
 	forest.seed = seed_value + 99; forest.frequency = 0.045
 	farm.seed = seed_value + 5; farm.frequency = 0.02
 	plots.seed = seed_value + 31; plots.noise_type = FastNoiseLite.TYPE_CELLULAR
@@ -93,31 +105,83 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 		var hmin := float(meta.hmin); var hr := float(meta.hrange)
 		for i in heights.size():
 			heights[i] = hmin + f.get_16() / 65535.0 * hr
+		smooth_heights(2)
 	else:
 		_generate_terrain(seed_value)
 
 func _generate_terrain(seed_value: int) -> void:
 	var n := FastNoiseLite.new()
 	n.seed = seed_value
-	n.frequency = 0.012
-	n.fractal_octaves = 4
+	n.frequency = 0.0075
+	n.fractal_octaves = 3
+	n.fractal_gain = 0.4
 	var n2 := FastNoiseLite.new()
 	n2.seed = seed_value + 17
 	n2.frequency = 0.035
 	var base: float = [9.0, 7.0, 11.0][climate]
-	var amp: float = [24.0, 26.0, 30.0][climate]
+	var amp: float = [16.0, 17.0, 20.0][climate]
 	for z in NZ + 1:
 		for x in NX + 1:
 			var v := n.get_noise_2d(x, z)
-			var h := base + v * amp + n2.get_noise_2d(x, z) * 2.0
+			var h := base + v * amp + n2.get_noise_2d(x, z) * 0.7
 			if climate == 1:
-				h += (0.55 - float(z) / NZ) * 26.0
+				h += (0.55 - float(z) / NZ) * 18.0
 			if h > 2.0 and h < 14.0:
 				h = 2.0 + (h - 2.0) * 0.55
 			var edge: float = min(min(x, z), min(NX - x, NZ - z))
 			if edge < 4:
 				h = lerp(-4.0, h, edge / 4.0)
 			heights[z * (NX + 1) + x] = h
+	smooth_heights(2)
+
+## Earthworks under a new road or track: the corners along the way are smoothed so the grade changes
+## gradually (embankments and cuttings) instead of following every kink of the terrain.
+func earthwork(path: Array, passes := 3) -> void:
+	var cs := {}
+	for t in path:
+		for dz in [0, 1]:
+			for dx in [0, 1]:
+				cs[Vector2i(t.x + dx, t.y + dz)] = true
+	var W := NX + 1
+	for p in passes:
+		var nh := {}
+		for c in cs:
+			if c.x <= 0 or c.y <= 0 or c.x >= NX or c.y >= NZ: continue
+			var ok := true
+			for dz in [-1, 0]:
+				for dx in [-1, 0]:
+					var t := Vector2i(c.x + dx, c.y + dz)
+					var i := idx(t.x, t.y)
+					if building[i] >= 0 or depot[i] >= 0 or industry[i] >= 0 or stop[i] >= 0 or objects.has(t) or jumps.has(t):
+						ok = false
+			if not ok: continue
+			var acc := 0.0; var wsum := 0.0
+			for dz in [-2, -1, 0, 1, 2]:
+				for dx in [-2, -1, 0, 1, 2]:
+					var wgt: float = 1.0 / (1.0 + dx * dx + dz * dz)
+					acc += corner(c.x + dx, c.y + dz) * wgt; wsum += wgt
+			var old := corner(c.x, c.y)
+			var v := acc / wsum
+			if old >= SEA + 0.6: v = maxf(v, SEA + 0.6)
+			nh[c] = v
+		for c in nh:
+			heights[c.y * W + c.x] = nh[c]
+			for dz in [-1, 0]:
+				for dx in [-1, 0]:
+					mark_dirty(c.x + dx, c.y + dz)
+
+## Box blur of the corner heights: gentler, more realistic slopes (a few metres per tile at most).
+func smooth_heights(passes: int) -> void:
+	var W := NX + 1; var H := NZ + 1
+	for p in passes:
+		var src := heights.duplicate()
+		for z in range(1, H - 1):
+			for x in range(1, W - 1):
+				var acc := 0.0
+				for dz in [-1, 0, 1]:
+					for dx in [-1, 0, 1]:
+						acc += src[(z + dz) * W + x + dx] * (4.0 if dx == 0 and dz == 0 else (2.0 if dx == 0 or dz == 0 else 1.0))
+				heights[z * W + x] = acc / 16.0
 
 func idx(x: int, z: int) -> int:
 	return z * NX + x
@@ -285,16 +349,62 @@ func remove_road(x: int, z: int) -> bool:
 			road[idx(n.x, n.y)] &= ~BITS8[OPP8[k]]
 			mark_dirty(n.x, n.y)
 	road[idx(x, z)] = 0
+	road_type[idx(x, z)] = 0
+	oneway.erase(Vector2i(x, z))
 	mark_dirty(x, z)
 	return true
 
-func road_neighbors(p: Vector2i) -> Array:
+func road_neighbors(p: Vector2i, layer := "road") -> Array:
 	var out: Array = []
-	var m := road[idx(p.x, p.y)]
+	var m: int = road[idx(p.x, p.y)] if layer == "road" else tram[idx(p.x, p.y)]
 	for k in 8:
 		if m & BITS8[k]:
 			out.append(step_to(p, k))
 	return out
+
+## Tram track: on a road, or on bare land like a road.
+func can_have_tram(x: int, z: int) -> bool:
+	if not inside(x, z): return false
+	if road[idx(x, z)] != 0: return true
+	return can_have_road(x, z)
+
+func tram_path_ok(path: Array) -> bool:
+	for i in path.size():
+		var p: Vector2i = path[i]
+		if not can_have_tram(p.x, p.y): return false
+		if i > 0 and (p - path[i - 1]).x != 0 and (p - path[i - 1]).y != 0 and not diagonal_clear(path[i - 1], p): return false
+	return true
+
+func build_tram_path(path: Array) -> int:
+	var added := 0
+	for i in path.size():
+		var p: Vector2i = path[i]
+		if tram[idx(p.x, p.y)] == 0: added += 1
+		if i > 0:
+			var k := DIRS8.find(p - path[i - 1])
+			tram[idx(path[i - 1].x, path[i - 1].y)] |= BITS8[k]
+			tram[idx(p.x, p.y)] |= BITS8[OPP8[k]]
+		tree_ovr[idx(p.x, p.y)] = TREES_CLEARED
+		mark_dirty(p.x, p.y)
+	return added
+
+func remove_tram(x: int, z: int) -> bool:
+	if not inside(x, z) or tram[idx(x, z)] == 0: return false
+	for k in 8:
+		var n: Vector2i = Vector2i(x, z) + DIRS8[k]
+		if inside(n.x, n.y):
+			tram[idx(n.x, n.y)] &= ~BITS8[OPP8[k]]
+			mark_dirty(n.x, n.y)
+	tram[idx(x, z)] = 0
+	mark_dirty(x, z)
+	return true
+
+## Speed limit in km/h for road vehicles on tile t.
+func road_speed(t: Vector2i, urban: bool) -> float:
+	if not inside(t.x, t.y): return 90.0
+	var v: float = ROAD_TYPES[road_type[idx(t.x, t.y)]].speed
+	if urban and road_type[idx(t.x, t.y)] != 2: v = minf(v, URBAN_SPEED)
+	return v
 
 ## Next tile when leaving tile p with heading k: across a bridge or tunnel the other end.
 func step_to(p: Vector2i, k: int) -> Vector2i:
@@ -341,10 +451,13 @@ func plan_link(a: Vector2i, b: Vector2i, kind: String, way: String) -> Dictionar
 				link_error = "Pod mostem stojí budova."; return {}
 			var need := CLEAR_WAY if (road[i2] != 0 or rail[i2] != 0 or stop[i2] >= 0 or is_water(t.x, t.y)) else CLEAR_LAND
 			deck = maxf(deck, maxf(tile_max(t.x, t.y), SEA) + need)
-		if deck - minf(ha, hb) > 8.0:
-			link_error = "Most by musel být o %d m výš než konec. Stav ho ze svahu nebo zvedni terén u konců." % int(deck - minf(ha, hb))
+		if deck - minf(ha, hb) > 1.2:
+			link_error = "Most by musel být o %d m výš než konec, nájezd by byl moc prudký. Postav ho ze svahu, nebo terén u konců zvedej postupně (W)." % int(ceil(deck - minf(ha, hb)))
 			return {}
 	else:
+		if absf(hb - ha) / (n * TS) > 0.08:
+			link_error = "Tunel by stoupal o %d %%, nejvýš jde 8 %%. Prodluž ho nebo vyrovnej výšku portálů." % int(ceil(absf(hb - ha) / (n * TS) * 100.0))
+			return {}
 		for i in mids.size():
 			var t2: Vector2i = mids[i]
 			var y := lerpf(ha, hb, float(i + 1) / n)
@@ -402,8 +515,9 @@ func link_speed(li: int) -> float:
 	return float(BRIDGE_TYPES[int(l.type)].speed)
 
 ## A* over the road network (binary heap). Returns tile list from a to b inclusive, or [] if unreachable.
-func find_path(a: Vector2i, b: Vector2i) -> Array:
-	if not inside(a.x, a.y) or not inside(b.x, b.y) or road[idx(a.x, a.y)] == 0 or road[idx(b.x, b.y)] == 0:
+func find_path(a: Vector2i, b: Vector2i, layer := "road") -> Array:
+	var lay: PackedByteArray = road if layer == "road" else tram
+	if not inside(a.x, a.y) or not inside(b.x, b.y) or lay[idx(a.x, a.y)] == 0 or lay[idx(b.x, b.y)] == 0:
 		return []
 	if a == b:
 		return [a]
@@ -422,9 +536,13 @@ func find_path(a: Vector2i, b: Vector2i) -> Array:
 				cur = came[cur]; path.push_front(cur)
 			return path
 		closed[cur] = true
-		for nb in road_neighbors(cur):
+		for nb in road_neighbors(cur, layer):
 			if not inside(nb.x, nb.y) or closed.has(nb):
 				continue
+			if layer == "road" and not oneway.is_empty():
+				var hk := DIRS8.find(Vector2i(signi(nb.x - cur.x), signi(nb.y - cur.y)))
+				if (oneway.has(cur) and int(oneway[cur]) != hk) or (oneway.has(nb) and int(oneway[nb]) != hk):
+					continue
 			var ng: float = g[cur] + (1.0 if nb.x == cur.x or nb.y == cur.y else 1.41) * maxf(1.0, float(maxi(absi(nb.x - cur.x), absi(nb.y - cur.y))))
 			if ng < g.get(nb, INF):
 				came[nb] = cur; g[nb] = ng
@@ -539,6 +657,7 @@ func remove_rail(x: int, z: int) -> bool:
 			rail[idx(n.x, n.y)] &= ~BITS8[OPP8[k]]
 			mark_dirty(n.x, n.y)
 	rail[idx(x, z)] = 0
+	rail_el[idx(x, z)] = 0
 	signals.erase(Vector2i(x, z))
 	mark_dirty(x, z)
 	return true
@@ -591,7 +710,7 @@ func field_id(x: int, z: int) -> int:
 ## Route for a train: A* over (tile, heading) so that turns are at most 45 degrees.
 ## goals: Dictionary of goal tiles; avoid: Dictionary of tiles taken by other trains.
 ## heading: direction index the train currently faces, or -1 if it may leave either way.
-func find_rail_path(a: Vector2i, goals: Dictionary, avoid: Dictionary = {}, heading := -1) -> Array:
+func find_rail_path(a: Vector2i, goals: Dictionary, avoid: Dictionary = {}, heading := -1, electric := false) -> Array:
 	if not inside(a.x, a.y) or rail[idx(a.x, a.y)] == 0 or goals.is_empty():
 		return []
 	var start := [a, heading]
@@ -624,6 +743,8 @@ func find_rail_path(a: Vector2i, goals: Dictionary, avoid: Dictionary = {}, head
 					continue
 			var nt: Vector2i = step_to(ct, k2)
 			if not inside(nt.x, nt.y) or avoid.has(nt):
+				continue
+			if electric and rail_el[idx(nt.x, nt.y)] == 0:
 				continue
 			if signals.has(nt) and int(signals[nt][0]) == SIG_ONEWAY and (int(signals[nt][1]) & BITS8[k2]) == 0:
 				continue
