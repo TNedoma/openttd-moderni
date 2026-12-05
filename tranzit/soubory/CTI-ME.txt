@@ -1,0 +1,221 @@
+TRANZIT – 3D dopravní hra (verze 0.16)
+====================================================
+
+SPUŠTĚNÍ
+Hra začíná v hlavním menu: Nová hra (číslo mapy, rok, počet měst, obtížnost)
+a Nastavení grafiky (kvalita, celá obrazovka, VSync, rozlišení vykreslování).
+Rozbal celou složku kamkoli (např. C:\Hry\Tranzit) a spusť Tranzit.exe.
+Hra potřebuje grafickou kartu s podporou Vulkan (každá herní karta z posledních let).
+
+CO UMÍ VERZE 0.1
+- 3D svět s volnou kamerou: kopce, moře, lesy, 8 měst.
+- Města sama rostou. Když je obsluhuješ autobusy, rostou rychleji.
+  Rodinné domy se postupně mění na bytové domy a v centru na věže.
+- Stavba silnic, zastávek a dep. Bourání.
+- Autobusové linky: autobusy si samy hledají cestu, jezdí vpravo,
+  nabírají a vozí cestující. Tržba závisí na vzdálenosti a rychlosti.
+- Peníze, datum, měsíční provozní náklady, 4 typy autobusů podle roku.
+- Aktualizace: hra se ptá na novou verzi při spuštění a pak každou hodinu.
+  Tlačítko Vyhledat aktualizaci nahoře ji zkontroluje hned. Soubor Aktualizovat.bat
+  udělá totéž bez spuštění hry.
+
+OVLÁDÁNÍ (klávesy jako v OpenTTD)
+Kamera:   pravé tlačítko + tah = posun (pohled je pevný jako v OpenTTD, otáčení jde zapnout v Nastavení),
+          kolečko nebo + / - = přiblížení, šipky = posun, C = vycentrovat na myš, Z = vycentrovat a přiblížit.
+          Pohled jako v OpenTTD (pravoúhlý, otáčení po 90°) se vypíná v Nastavení.
+Nástroje jsou nahoře vlevo jako ikony. Ikona druhu dopravy otevře druhý řádek s jeho nástroji.
+Všude:    F1 nebo Pause = pauza, F2 a F3 = menu (nastavení, uložit, načíst), F8 = finance,
+          Shift+F1 / Shift+F2 = vlaky / silniční vozidla (okno Linky), Shift+F7 = železnice,
+          Shift+F8 = silnice, A = stavba kolejí, D = bourání (dynamit), X = průhledné budovy,
+          Ctrl+1 popisky, Ctrl+2 stromy, Ctrl+3 budovy, Ctrl+S = snímek obrazovky,
+          Esc = zrušit nástroj, Delete = zavřít okna, Enter = dokončit linku.
+Železnice (Shift+F7): 1–5 koleje, 6 nebo R bourání, 7 depo, 8 průjezdný bod, 9 nádraží,
+          S návěstidla, C elektrizace, B most, T tunel.
+Silnice (Shift+F8): 1–3 nebo G silnice, 4 nebo R bourání, 5 depo, 6 autobusová zastávka,
+          7 nákladní rampa, 8 jednosměrka, C přestavba silnice, B most, T tunel.
+Voda (Shift+F9): 1 kanál, 3 bourání, 4 lodní depo, 5 přístav, 6 bóje, 7 řeka, 8 akvadukt.
+Letadla (Shift+F10): nástroje letišť v řádku, R otočí dráhu.
+Města: F5 seznam měst, F6 dotace, F12 průmysl.
+Krajina (L): Q snížit, W zvýšit, E srovnat, D dynamit, U koupit pozemek, I stromy, O cedule, P vysílač.
+Autobusová, nákladní a vlaková linka nemají klávesu (v OpenTTD také ne), jsou v řádku nástrojů.
+
+JAK ZAČÍT
+1. Shift+F8 a nástrojem Zastávka (6) postav dvě a více zastávek na rovných úsecích silnice.
+2. Nástrojem Depo (5) postav depo na volný pozemek vedle silnice.
+3. Nástrojem Nová autobusová linka klikni postupně na zastávky a potvrď klávesou Enter.
+   První autobus vyjede sám. Další přidáš v okně Linky (Shift+F2).
+4. Města propoj silnicí (3). Delší cesta = vyšší tržba za cestujícího.
+
+NOVÉ VE VERZI 0.3 (vzhled)
+- Nové modely vozidel všech druhů dopravy (zatím jezdí autobusy a auta ve městech,
+  ostatní čekají na další verze): tramvaje, vlaky, metro, nákladní auta, lodě, letadla.
+- Silnice a koleje v 8 směrech včetně šikmých, oblé zatáčky, přechody, lampy.
+  Mimo město je silnice bez chodníků. Koleje jde stavět, vlaky zatím nejezdí.
+- Krajina: pole, tři druhy stromů, keře, skály, stromy se hýbou ve větru.
+- Města: barevnější domy, zahrady, parky, průmysl na okraji, provoz aut.
+
+NOVÉ VE VERZI 0.6
+- Nová hra: volba velikosti mapy (až 512 × 512), krajiny (vnitrozemí, přímoří, Sibiř)
+  a hotové mapy Česká republika (1024 × 595 políček, 137 měst).
+- Mapa ČR: tvar a řeky podle skutečných dat, města na skutečných místech,
+  obyvatel = skutečný počet / 1000. Výšky jsou vymodelované podle pohoří, ne změřené.
+- Velké mapy se načítají postupně kolem kamery, vzdálená krajina je zjednodušená.
+
+NOVÉ VE VERZI 0.7
+- Průmysl: farmy, lesní závody, uhelné a rudné doly, ropné vrty, rybářské přístavy,
+  elektrárny, pily, ocelárny, továrny, rafinerie a potravinárny.
+  Suroviny vozíš do zpracovatelů, zboží a potraviny do měst.
+- Nákladní linky: zastávka u průmyslu (do 4 políček) funguje jako rampa.
+  Vozidla: koňský povoz, dodávka 3,5 t, nákladní auto 10 t, tahač s návěsem 40 t.
+- Autobusy navíc: koňský omnibus, dálkový autobus, patrový dálkový autobus.
+  Vozidlo si vybíráš v okně Linky tlačítkem + vozidlo.
+- Účetnictví: okno Finance (F). Jednou ročně se platí daň z příjmů 21 % ze základu
+  zaokrouhleného na tisíce dolů, splatná 1. dubna. Investice se odepisují
+  (vozidla 5 let, stavby 30 let), ztrátu lze uplatnit v dalších 5 letech.
+  Zjednodušeno podle českých pravidel, není to daňové poradenství.
+- Těžší pozdní hra: údržba roste rychleji než síť, stará vozidla jsou dražší na provoz,
+  náklady zdražují rychleji než jízdné.
+- Start hry už od roku 1900. Závory na přejezdech.
+
+NOVÉ VE VERZI 0.8
+- Ukládání a načítání hry: Esc → Uložit hru / Načíst hru, načíst jde i z hlavního menu.
+  Hra se navíc sama ukládá každého 1. ledna (automaticke-ulozeni).
+
+NOVÉ VE VERZI 0.9
+- Vlaky. Ikona vlaku nahoře: koleje, nádraží (táhni po rovné koleji), vlakové depo,
+  nová vlaková linka (klikej na nádraží, Enter). Vlak kupuješ v okně Linky tlačítkem + vlak:
+  vybereš lokomotivu, počet lokomotiv, typ a počet vagonů a uvidíš hmotnost a rozjezd.
+- Koleje nejdou stavět do pravého úhlu, oblouk je nejvýš 45° a odbočka musí plynule navazovat.
+- Vlak si před odjezdem obsadí celou cestu do další stanice, takže se vlaky nesrazí.
+  Na jedné koleji proto jezdí jen jeden vlak, víc vlaků potřebuje druhou kolej nebo výhybny.
+- Hmotnost: každý vagon má vlastní váhu prázdný a vlastní nosnost podle nákladu,
+  cestující váží 80 kg, pošta se počítá na tuny. Plný vlak se rozjíždí a brzdí hůř.
+  Víc lokomotiv táhne silněji, brzdná dráha zůstává stejná.
+  Zrychlení je proti skutečnosti šestkrát rychlejší, aby odpovídalo měřítku mapy.
+- Palivo: parní a dieselové lokomotivy, autobusy a nákladní auta spotřebovávají palivo
+  podle zatížení. Když dochází, zajedou do nejbližšího depa a doplní (platí se).
+  Bez depa zůstanou stát a nouzový dovoz stojí čtyřnásobek. Elektrické platí za proud průběžně.
+- Pošta: vzniká na zastávkách ve městech, vozí ji dodávky a poštovní vozy.
+- Nehody, burza, pojištění a úvěry (okno Finance): nehoda zničí vozidlo a sníží hodnocení
+  firmy na burze. Horší hodnocení = dražší měsíční pojištění vozidel a dražší úvěr.
+- Jména měst s počtem obyvatel jsou vidět nad městy.
+- Zvuky: stavba, bourání, pokladna, nehoda, houkání vlaku, motory vozidel poblíž kamery,
+  vítr, město, voda. Hlasitost je v Nastavení.
+
+NOVÉ VE VERZI 0.10
+- Příkazy u zastávek jako v OpenTTD: v okně Linky má každá zastávka tlačítko s nabídkou
+  Čekat na plné naložení, Nevykládat, Nenakládat a Překládka (vyložit a odjet prázdný,
+  vozidlo dostane 80 % jízdného za svůj úsek a náklad čeká na další linku).
+- Návěstidla: blokové, cestové a jednosměrné cestové. Ikona ? vysvětlí, co které dělá.
+  Za návěstidly jezdí po jedné trati víc vlaků za sebou.
+- Nádraží jde postavit i na holou zem, koleje se položí samy a napojí na trať u konce nástupiště.
+- Místo zelených čtverečků je při stavbě vidět poloprůhledný náhled koleje, silnice, nádraží,
+  zastávky, depa a návěstidla. Červený = tady to nejde. Při tažení se ukazuje převýšení a stoupání.
+- Výška terénu: vrstevnice, barva podle nadmořské výšky a tmavší svahy. Při stavbě je vidět
+  mřížka políček. Obojí se zapíná v okně Zobrazení (X).
+- Pohled jako v OpenTTD: pravoúhlá projekce pod úhlem 30°, otáčení po 90°. Méně hustý les.
+- Klávesy podle OpenTTD (viz Ovládání). Šipky posouvají mapu, W A S D a Q E už ne.
+- Zvuky zvířat (ptáci) jsou pryč, zůstal vítr.
+
+NOVÉ VE VERZI 0.11
+- Úpravy krajiny (ikona kopce, klávesa L): zvýšit a snížit terén o 1 m (klik na roh
+  nebo tažení plochy), srovnat plochu, dynamit tažením přes plochu (zbourá stavby,
+  vykácí stromy), sázení stromů, koupě pozemku (město na něm nestaví, prodáš ho bouráním),
+  cedule s vlastním textem, vysílač, maják a sídlo firmy.
+- Pod stavbami terén upravit nejde, stejně jako v OpenTTD.
+- Mosty pro koleje i silnice: táhni od konce ke konci a vyber typ. Dřevěný (do 5 políček,
+  50 km/h), ocelový příhradový (15 políček, 110 km/h), betonový (25 políček, 200 km/h)
+  a visutý (60 políček, 250 km/h). Most jde přes údolí, řeku, silnici i trať.
+  Nad cestou a vodou musí mít aspoň 7 m. Konec mostu smí stát ve svahu.
+  Vlak na mostě zpomalí na rychlost mostu.
+- Tunely pro koleje i silnice: táhni od portálu k portálu skrz kopec, nad tunelem musí
+  být aspoň 4 m země. Most i tunel zbouráš dynamitem na jeho konci.
+
+NOVÉ VE VERZI 0.12
+- Tramvaje: tramvajová trať po silnici i mimo ni, tramvajové zastávky, depo vedle trati
+  a tramvajové linky. Vozy: koňka (do 1925), elektrická tramvaj, Tatra T3, Škoda 15T.
+- Typy silnic: silnice (90 km/h, ve městě 50), prašná cesta (levná, 30 km/h)
+  a rychlostní silnice (130 km/h i ve městě, od 1955). Přestavba silnice tažením (C).
+- Jednosměrky: táhni po silnici ve směru jízdy, na silnici je šipka.
+- Autobusové zastávky a nákladní rampy jsou oddělené, jako v OpenTTD, a obě jdou postavit
+  i jako zálivové na volné políčko vedle silnice.
+- Průjezdné body (waypointy): vlak jimi projede bez zastavení, určují trasu linky.
+- Elektrizace: elektrické lokomotivy jezdí jen pod trolejí. Elektrizované koleje stavíš
+  rovnou, nebo trať elektrizuješ tažením (C), s Ctrl trolej odstraníš. Trati z uložených
+  her z dřívějších verzí jsou elektrizované celé.
+- Závory na přejezdech se zavírají, když se blíží vlak, a auta před nimi čekají.
+- Terén je pozvolnější, vrstevnice jsou řidší.
+- Pod novou silnicí a kolejí se terén zarovná (násyp a zářez) a vozidla jezdí po zaobleném
+  výškovém profilu, bez prudkých zlomů. Nájezd na most vede přes celé políčko a stoupá
+  nejvýš o 1,2 m. Vyšší most se staví ze svahu. Tunel smí stoupat nejvýš 8 %.
+
+NOVÉ VE VERZI 0.13
+- Vodní doprava (ikona lodi, Shift+F9): kanály (na svahu se samy udělají plavební komory),
+  řeky, přístavy na břehu, lodní depa, bóje a akvadukty (most pro kanál).
+  Lodě: parník, nákladní člun, motorová nákladní loď, osobní loď a rychlý katamarán.
+- Letecká doprava (ikona letadla, Shift+F10): malé, městské, metropolitní, mezinárodní
+  a mezikontinentální letiště, heliport, helidepo a heliport na střeše vysoké budovy.
+- Letadla: DC-3, L-410, Tu-134, Airbus A320, Boeing 787, Airbus A380 a vrtulníky Mi-8 a H145.
+  Jsou hodně drahá. Velké tryskáče potřebují velká letiště.
+- Po každém přistání se platí přistávací poplatek s kontrolou po letu a spálené palivo
+  podle skutečné spotřeby typu (litry na kilometr).
+- Kompletní údržbu si nastavíš v Nastavení (každé 3 až 36 měsíců). Letadlo ji udělá
+  v hangáru, trvá 8 dní a stojí 6 % ceny letadla. Odkládaná údržba zvyšuje riziko nehody.
+- Letecká nehoda srazí hodnocení na burze o 25 bodů, takže zdraží pojištění i úvěry.
+- Hluk: každé město snese jen omezený hluk z letišť do 40 políček. Větší město snese víc.
+
+NOVÉ VE VERZI 0.14
+- Města (ikona města, F5): seznam měst a okno města (klik na budovu) s hodnocením
+  vaší firmy u samosprávy, od Otřesné po Vynikající.
+- Akce samosprávy: malá, střední a velká reklamní kampaň, oprava silnic (půl roku se ve městě
+  jezdí 15 km/h), socha majitele firmy, financování nových budov, výhradní dopravní práva
+  a úplatek. Úplatek zvedne hodnocení, ale asi v 1 ze 6 případů prasknou: hodnocení
+  Otřesné, půl roku žádná jednání a pokles akcií.
+- Bourání budov a kácení stromů ve městě hodnocení snižuje, sázení stromů ho zvedá.
+  Při velmi špatném hodnocení město bourání nedovolí.
+- Hodnocení stanic (0–100 %): podle toho, jak často vozidla jezdí, jak jsou rychlá a nová,
+  kolik toho čeká, socha a reklama. Lepší hodnocení = víc cestujících a nákladu.
+- Dotace (F6): nabídky na nová spojení měst nebo závodů. Kdo je zajistí první,
+  má rok dvojnásobné tržby.
+- Průmysl (F12): seznam závodů, výrobní řetězce a financování nového závodu.
+  Doly a vrty vyžadují průzkum, který se může nepovést.
+- Založení nového města (ikona města).
+
+NOVÉ VE VERZI 0.15
+- Fotorealistické textury: tráva, pole (obilí, řepka, oranice), písek, skála, les,
+  asfalt, dlažba, štěrk, beton. Vypnout jdou v Nastavení.
+- Budovy podle období: fasády a střechy odpovídají roku stavby (secese a činžáky kolem 1900,
+  funkcionalismus, 50. léta, paneláky, zateplené domy, moderní a budoucí domy se zelení
+  a soláry). Ulice jsou do roku 1930 dlážděné kostkami, pak starý asfalt, nový asfalt
+  a po roce 2040 hladký povrch. Staré domy ve městě zůstávají staré.
+  V Nastavení jde přepnout zpět na kreslené budovy.
+- Pevný pohled jako v OpenTTD, bez otáčení kamery (jde zapnout v Nastavení).
+- Nový obrázek v hlavním menu.
+- Vozidla: spolehlivost a poruchy (nastavení Žádné / Snížené / Normální), pravidelný servis
+  v depu, autoobnova starých vozidel, hromadná výměna vozidel linky, interval odjezdů
+  (jízdní řád), podmíněné příkazy (přeskočit zastávku, když je vůz plný nebo prázdný).
+
+NOVÉ VE VERZI 0.16
+- Měřítko: 1 políčko = 10 × 10 metrů. Velké stavby proto zabírají víc políček:
+  kostel 2×3, radnice 2×2, škola 3×2, banka 2×3, obchodní dům 3×4, nemocnice 4×5,
+  stadion 6×8, mrakodrap 3×3, výstaviště 5×6. Město je staví podle počtu obyvatel.
+- Nový růst měst: město roste podle poptávky (cestující, zboží a potraviny, hodnocení stanic,
+  pracovní místa v průmyslu). V okně města vidíš, jestli roste rychle, běžně, pomalu,
+  nebo upadá. Zanedbané město ztrácí obyvatele.
+- Cena pozemku: u centra a stanice se staví výš a hustěji, u trati, továrny a letiště méně.
+  U trati vzniká průmyslová zóna, u vody vily.
+- Hlavní třídy míří k sousedním městům a můžou vést i šikmo.
+- Staré domy (přes 70 let) se v prosperujícím městě přestavují v novém stylu.
+- Vesnice pohlcená velkým městem se stane jeho čtvrtí. Stanice se samy přejmenují
+  (například Brno-Lhota nádraží) a linky jezdí dál beze změny.
+- Letadla mají dolet a potřebnou délku dráhy. Trasu delší než dolet s rezervou nejde obsadit.
+  Concorde (1976–2003): 2 150 km/h, dráha 3 600 m, hodně hlučný, velmi drahý provoz.
+- Hra je rozdělená na Tranzit.exe (engine), Tranzit.pck (program) a grafika.pck (grafika).
+  Aktualizace teď stahuje jen pár MB, grafiku jen když se změní.
+
+CO ZATÍM CHYBÍ (další verze)
+Podzemní metro, počítačoví protihráči, úplatky samosprávě, kopírování staveb,
+grafy, minimapa, editor scénářů.
+
+MODELY BUDOV
+Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.

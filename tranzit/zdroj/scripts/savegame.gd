@@ -25,12 +25,12 @@ static func save(g: Game, fname: String) -> bool:
 		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "tram": w.tram, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
 	for t in g.towns:
 		var td := {"name": t.name, "center": t.center, "served": t.served, "target": t.get("target", 0)}
-		for k in ["rating", "ad_days", "roadworks_days", "fund_days", "exclusive_days", "ban_days", "statue"]:
+		for k in ["rating", "ad_days", "roadworks_days", "fund_days", "exclusive_days", "ban_days", "statue", "merged", "districts", "goods", "demand", "interval"]:
 			if t.has(k): td[k] = t[k]
 		d.towns.append(td)
 	for b in w.buildings:
 		if b.kind != "":
-			d.buildings.append([b.kind, b.floors, b.variant, b.tile, b.town, b.dir])
+			d.buildings.append([b.kind, b.floors, b.variant, b.tile, b.town, b.dir, b.get("year", g.year), b.get("w", 0), b.get("h", 0), b.pop])
 	for s in g.stops:
 		d.stops.append({"tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false), "h": s.get("h", 0.0), "rating": s.get("rating", 50.0), "last_speed": s.get("last_speed", 0.0), "last_year": s.get("last_year", 0)})
 	for dp in g.depots:
@@ -96,14 +96,17 @@ static func restore(g: Game, d: Dictionary) -> void:
 	g._make_water()
 	for t in d.towns:
 		var tn := {"name": t.name, "center": t.center, "pop": 0, "served": t.served, "grow_timer": 0.0, "buildings": [], "target": t.target}
-		for k in ["rating", "ad_days", "roadworks_days", "fund_days", "exclusive_days", "ban_days", "statue"]:
+		for k in ["rating", "ad_days", "roadworks_days", "fund_days", "exclusive_days", "ban_days", "statue", "merged", "districts", "goods", "demand", "interval"]:
 			if t.has(k): tn[k] = t[k]
 		g.towns.append(tn)
 	for b in d.buildings:
 		var bd := {"kind": b[0], "floors": b[1], "variant": b[2], "tile": b[3], "town": b[4], "dir": b[5], "pop": g._pop_of(b[0], b[1]), "node": null}
+		if b.size() > 6: bd["year"] = b[6]
+		if b.size() > 8 and int(b[7]) > 0:
+			bd["w"] = b[7]; bd["h"] = b[8]; bd.pop = b[9]
 		var bi := w.buildings.size()
 		w.buildings.append(bd)
-		w.building[w.idx(bd.tile.x, bd.tile.y)] = bi
+		for ft in Towns.footprint(bd): w.building[w.idx(ft.x, ft.y)] = bi
 		g.towns[bd.town].pop += bd.pop
 		g.towns[bd.town].buildings.append(bi)
 		if not g.headless: g._make_building_node(bi)

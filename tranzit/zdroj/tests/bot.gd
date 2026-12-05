@@ -205,6 +205,50 @@ func _test_towns(g: Game) -> void:
 		if g.fund_industry(k, g.towns[0].center) >= 0: ok_i = true; break
 	check(ok_i and g.industries.size() > ni, "new industry funded")
 
+func _test_growth(g: Game) -> void:
+	var w := g.world
+	var big := 0
+	for b in w.buildings:
+		if b.kind != "" and b.has("w"): big += 1
+	check(big > 0, "towns have big buildings over several tiles (%d)" % big)
+	# force a hospital in the largest town: 4 x 5 tiles, all pointing at one building
+	var order: Array = range(g.towns.size())
+	order.sort_custom(func(a, b): return g.towns[a].pop > g.towns[b].pop)
+	var ti: int = order[0]
+	var ok := Towns.place_landmark(g, ti, Towns.LANDMARKS[5])
+	var hb := -1
+	for bi in g.towns[ti].buildings:
+		if w.buildings[bi].kind == "hospital": hb = bi
+	var n := 0
+	if hb >= 0:
+		for ft in Towns.footprint(w.buildings[hb]):
+			if w.building[w.idx(ft.x, ft.y)] == hb: n += 1
+	check(ok and n == 20, "hospital placed on 4 x 5 tiles (%d)" % n)
+	if hb >= 0:
+		g.remove_building(hb)
+		var left := 0
+		for i in w.building.size():
+			if w.building[i] == hb: left += 1
+		check(left == 0, "big building removed from all its tiles")
+	# demand follows service and supplies
+	Towns.month(g)
+	check(g.towns[ti].has("demand") and float(g.towns[ti].interval) >= 3.0, "town demand %d %%, growth step every %.1f days" % [int(float(g.towns[ti].demand) * 100), float(g.towns[ti].interval)])
+	# a village merges into a city: stations renamed, lines untouched
+	var a: int = order[0]; var b: int = order[order.size() - 1]
+	for cand in order:
+		for s in g.stops:
+			if s.alive and str(s.name).begins_with(g.towns[cand].name) and cand != a: b = cand
+	var bname: String = g.towns[b].name; var aname: String = g.towns[a].name
+	var pa: int = g.towns[a].pop; var pb: int = g.towns[b].pop
+	var lines_before := g.lines.size(); var stops_named := 0
+	for s in g.stops:
+		if s.alive and str(s.name).begins_with(bname): stops_named += 1
+	Towns.merge(g, a, b)
+	var renamed := 0
+	for s in g.stops:
+		if s.alive and str(s.name).begins_with(aname + "-" + bname): renamed += 1
+	check(g.towns[a].pop == pa + pb and g.towns[b].pop == 0 and renamed == stops_named and g.lines.size() == lines_before and g.town_of(g.towns[b].center) != b, "village %s merged into %s: %d stations renamed, lines kept" % [bname, aname, renamed])
+
 func _airport_site(g: Game, c: Vector2i, kind: int) -> Vector2i:
 	var w := g.world
 	for r in range(6, 70, 2):
@@ -224,10 +268,19 @@ func _test_air(g: Game) -> void:
 	g.money += 500000000
 	var big: Array = g.towns.duplicate()
 	big.sort_custom(func(a, b): return a.pop > b.pop)
-	var a1 := _airport_site(g, big[0].center, 0); var a2 := _airport_site(g, big[1].center, 0)
+	var second: Dictionary = big[1]
+	for cand in big.slice(1):
+		if int(cand.get("merged", -1)) < 0 and cand.pop > 0 and (Vector2(cand.center) - Vector2(big[0].center)).length() > 90.0:
+			second = cand; break
+	var a1 := _airport_site(g, big[0].center, 0); var a2 := _airport_site(g, second.center, 0)
 	if a1.x < 0 or a2.x < 0:
 		print("TEST SKIP no room for airports"); return
+	var msgs: Array = []
+	var cb := func(m: String) -> void: msgs.append(m)
+	g.message.connect(cb)
 	var s1 := g.build_airport(a1, 0); var s2 := g.build_airport(a2, 0)
+	g.message.disconnect(cb)
+	if s1 < 0 or s2 < 0: print("AIRPORT REFUSED: ", msgs, " year ", g.year)
 	check(s1 >= 0 and s2 >= 0, "two small airports built")
 	if s1 < 0 or s2 < 0: return
 	# noise: a town will not take an unlimited number of airports
@@ -774,6 +827,7 @@ func run(main) -> void:
 	_test_water(g)
 	_test_air(g)
 	_test_towns(g)
+	_test_growth(g)
 	# a station on bare land brings its own track
 	var site := _station_site(g, g.towns[g.towns.size() - 1].center, 3)
 	if not site.is_empty():

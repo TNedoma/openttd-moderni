@@ -46,6 +46,11 @@ var sun: DirectionalLight3D
 var menu: Menu
 
 func _ready() -> void:
+	# graphics live in their own pack next to the game, so updates of the game stay small
+	if not ResourceLoader.exists("res://assets/tex/trava.png") or OS.has_feature("template"):
+		var gp := OS.get_executable_path().get_base_dir() + "/grafika.pck"
+		if FileAccess.file_exists(gp): ProjectSettings.load_resource_pack(gp, false)
+		print("grafika.pck: ", FileAccess.file_exists(gp), ", textury: ", ResourceLoader.exists("res://assets/tex/trava.png"), ", modely: ", ResourceLoader.exists("res://assets/sfx/click.wav"))
 	args = OS.get_cmdline_user_args()
 	Settings.load_settings()
 	_setup_environment()
@@ -594,7 +599,7 @@ func set_tool(t: int) -> void:
 		Tool.INFO: "Klikni na budovu, zastávku nebo průmysl. Kamera: pravé tlačítko posun, prostřední otáčení, kolečko zoom.",
 		Tool.ROAD: "%s: táhni levým tlačítkem (%s za políčko, nejvýš %d km/h)." % [World.ROAD_TYPES[road_kind].name, Game.fmt_money(int(World.ROAD_TYPES[road_kind].cost * game.cost_index())), int(World.ROAD_TYPES[road_kind].speed)],
 		Tool.STOP: {"bus": "Autobusová zastávka: klikni na rovný úsek silnice.", "bus_bay": "Zálivová autobusová zastávka: klikni na volné políčko vedle silnice.", "truck": "Nákladní rampa: klikni na rovný úsek silnice. Nakládá a vykládá zboží z průmyslu do 4 políček.", "truck_bay": "Zálivová nákladní rampa: klikni na volné políčko vedle silnice.", "tram": "Tramvajová zastávka: klikni na rovný úsek tramvajové trati."}.get(stop_mode, "Zastávka") + " (%s)" % Game.fmt_money(int(Game.STOP_COST * game.cost_index())),
-		Tool.AIRPORT: "%s: klikni na levý horní roh volné plochy (%s). R otočí dráhu. Hlučnost %d – města snesou jen omezený hluk." % [Game.AIRPORTS[ap_kind].name, Game.fmt_money(int(Game.AIRPORTS[ap_kind].price * game.cost_index())), Game.AIRPORTS[ap_kind].noise],
+		Tool.AIRPORT: "%s, dráha %d m: klikni na levý horní roh volné plochy (%s). R otočí dráhu. Hlučnost %d – města snesou jen omezený hluk." % [Game.AIRPORTS[ap_kind].name, Game.AIRPORTS[ap_kind].runway, Game.fmt_money(int(Game.AIRPORTS[ap_kind].price * game.cost_index())), Game.AIRPORTS[ap_kind].noise],
 		Tool.FOUNDTOWN: "Založit město: klikni na volnou zem aspoň 16 políček od jiných měst (%s)." % Game.fmt_money(int(Game.FOUND_TOWN_COST * game.cost_index())),
 		Tool.CANAL: "Kanál: táhni po zemi (%s za políčko). Na svahu vznikne plavební komora (%s). Kanál se napojí na moře, jezero nebo řeku." % [Game.fmt_money(int(Game.CANAL_COST * game.cost_index())), Game.fmt_money(int(Game.LOCK_COST * game.cost_index()))],
 		Tool.RIVER: "Řeka: táhni po rovném nebo mírně svažitém terénu (%s za políčko)." % Game.fmt_money(int(Game.RIVER_COST * game.cost_index())),
@@ -749,7 +754,7 @@ func _refresh_lines() -> void:
 		buy.get_popup().id_pressed.connect(func(id): game.add_bus(liv, models[id]); _refresh_lines())
 		if l.kind == "air":
 			for mi2 in models.size():
-				buy.get_popup().set_item_text(mi2, "%s – %d míst, %d km/h, %s, provoz %s/rok" % [models[mi2].name, models[mi2].cap, int(models[mi2].speed), Game.fmt_money(int(models[mi2].price * game.cost_index())), Game.fmt_money(int(models[mi2].run * game.cost_index()))])
+				buy.get_popup().set_item_text(mi2, "%s – %d míst, %d km/h, dolet %d km, dráha %d m, %s, provoz %s/rok" % [models[mi2].name, models[mi2].cap, int(models[mi2].speed), int(models[mi2].range), int(models[mi2].runway), Game.fmt_money(int(models[mi2].price * game.cost_index())), Game.fmt_money(int(models[mi2].run * game.cost_index()))])
 		var rem := Button.new(); rem.text = "− vozidlo"
 		rem.pressed.connect(func(): game.remove_bus(liv); _refresh_lines())
 		row.add_child(buy); row.add_child(rem)
@@ -1002,6 +1007,7 @@ func _towns_window() -> void:
 	order.sort_custom(func(a, b): return game.towns[a].pop > game.towns[b].pop)
 	for ti in order:
 		var t: Dictionary = game.towns[ti]
+		if not Towns.active(t): continue
 		TownHall.ensure(t)
 		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text = "%s – %d obyv., hodnocení: %s" % [t.name, t.pop, TownHall.rating_name(t.rating)]
@@ -1017,7 +1023,10 @@ func _town_window(ti: int) -> void:
 	var st := 0
 	for s in game.stops:
 		if s.alive and game.town_of(s.tile) == ti and not s.get("buoy", false): st += 1
-	info.text = "Obyvatel: %d\nVaše hodnocení u samosprávy: %s (%d)\nVaše stanice ve městě: %d\nPřepraveno cestujících tento měsíc: %d%s%s%s%s" % [t.pop, TownHall.rating_name(t.rating), int(t.rating), st, t.served,
+	var dm: float = float(t.get("demand", 0.5))
+	var head := "Růst: %s (poptávka %d %%)\n" % ["rychlý" if dm > 0.9 else ("běžný" if dm > 0.5 else ("pomalý" if dm >= 0.3 else "úpadek")), int(dm * 100)]
+	if t.has("districts"): head = "Čtvrti: %s\n" % ", ".join(t.districts) + head
+	info.text = head + "Obyvatel: %d\nVaše hodnocení u samosprávy: %s (%d)\nVaše stanice ve městě: %d\nPřepraveno cestujících tento měsíc: %d%s%s%s%s" % [t.pop, TownHall.rating_name(t.rating), int(t.rating), st, t.served,
 		"\nSocha majitele firmy stojí." if t.statue else "", ("\nOprava silnic: %d dní" % int(t.roadworks_days)) if t.roadworks_days > 0 else "", ("\nVýhradní práva: %d dní" % int(t.exclusive_days)) if t.exclusive_days > 0 else "", ("\nSamospráva nejedná ještě %d dní." % int(t.ban_days)) if t.ban_days > 0 else ""]
 	body.add_child(info)
 	var go := Button.new(); go.text = "Ukázat na mapě"
@@ -1196,7 +1205,7 @@ func _show_info(t: Vector2i) -> void:
 	elif w.building[i] >= 0:
 		var b: Dictionary = w.buildings[w.building[i]]
 		var tn: Dictionary = game.towns[b.town]
-		const KN := {"house": "Rodinný dům", "apartment": "Bytový dům", "shop": "Obchody a byty", "office": "Kancelářská věž"}
+		const KN := {"house": "Rodinný dům", "apartment": "Bytový dům", "shop": "Obchody a byty", "office": "Kancelářská věž", "church": "Kostel", "townhall": "Radnice", "school": "Škola", "bank": "Banka", "store": "Obchodní dům", "hospital": "Nemocnice", "stadium": "Stadion", "tower": "Mrakodrap", "hall": "Výstaviště"}
 		txt = "%s\n%s, %d podl.\nLidí: %d\n\nMěsto %s: %d obyvatel" % [tn.name, KN.get(b.kind, b.kind), b.floors, b.pop, tn.name, tn.pop]
 		_town_window(b.town)
 	else:

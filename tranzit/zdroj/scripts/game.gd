@@ -15,25 +15,26 @@ const COVER := 4                      # stop catchment radius in tiles
 ## Aircraft. size: smallest airport the type can use (0 small .. 4 intercontinental); heli lands on heliports too.
 ## fuel_l_km: litres of fuel per kilometre (DC-3 about 380 l/h at 270 km/h, A320 about 3 000 l/h at 830 km/h).
 const PLANE_MODELS := [
-	{"name": "Douglas DC-3", "kind": "air", "from": 1936, "to": 1975, "cap": 28, "mail": 1, "speed": 300.0, "size": 0, "price": 18000000, "run": 900000, "fuel_l_km": 1.4, "mesh": "plane_prop", "scale": 0.8},
-	{"name": "L-410 Turbolet", "kind": "air", "from": 1971, "to": 9999, "cap": 19, "mail": 1, "speed": 300.0, "size": 0, "price": 25000000, "run": 1100000, "fuel_l_km": 1.3, "mesh": "plane_prop", "scale": 0.75},
-	{"name": "Tupolev Tu-134", "kind": "air", "from": 1967, "to": 2000, "cap": 80, "mail": 3, "speed": 850.0, "size": 2, "price": 90000000, "run": 4200000, "fuel_l_km": 4.2, "mesh": "plane_jet", "scale": 0.8},
-	{"name": "Airbus A320", "kind": "air", "from": 1988, "to": 9999, "cap": 180, "mail": 5, "speed": 830.0, "size": 2, "price": 180000000, "run": 7000000, "fuel_l_km": 3.4, "mesh": "plane_jet", "scale": 1.0},
-	{"name": "Boeing 787", "kind": "air", "from": 2011, "to": 9999, "cap": 290, "mail": 10, "speed": 900.0, "size": 3, "price": 420000000, "run": 14000000, "fuel_l_km": 7.0, "mesh": "plane_jet", "scale": 1.25},
-	{"name": "Airbus A380", "kind": "air", "from": 2007, "to": 9999, "cap": 520, "mail": 15, "speed": 900.0, "size": 4, "price": 900000000, "run": 26000000, "fuel_l_km": 14.0, "mesh": "plane_jet", "scale": 1.6},
-	{"name": "Mil Mi-8 (vrtulník)", "kind": "air", "heli": true, "from": 1967, "to": 9999, "cap": 24, "mail": 1, "speed": 230.0, "size": 0, "price": 22000000, "run": 1300000, "fuel_l_km": 3.8, "mesh": "heli", "scale": 1.0},
-	{"name": "Airbus H145 (vrtulník)", "kind": "air", "heli": true, "from": 2014, "to": 9999, "cap": 9, "mail": 0, "speed": 240.0, "size": 0, "price": 30000000, "run": 1200000, "fuel_l_km": 1.3, "mesh": "heli", "scale": 0.8},
+	{"name": "Douglas DC-3", "range": 2400, "runway": 1000, "kind": "air", "from": 1936, "to": 1975, "cap": 28, "mail": 1, "speed": 300.0, "size": 0, "price": 18000000, "run": 900000, "fuel_l_km": 1.4, "mesh": "plane_prop", "scale": 0.8},
+	{"name": "L-410 Turbolet", "range": 1400, "runway": 600, "kind": "air", "from": 1971, "to": 9999, "cap": 19, "mail": 1, "speed": 300.0, "size": 0, "price": 25000000, "run": 1100000, "fuel_l_km": 1.3, "mesh": "plane_prop", "scale": 0.75},
+	{"name": "Tupolev Tu-134", "range": 3000, "runway": 2200, "kind": "air", "from": 1967, "to": 2000, "cap": 80, "mail": 3, "speed": 850.0, "size": 2, "price": 90000000, "run": 4200000, "fuel_l_km": 4.2, "mesh": "plane_jet", "scale": 0.8},
+	{"name": "Concorde", "range": 7200, "runway": 3600, "noise": 6, "kind": "air", "from": 1976, "to": 2003, "cap": 100, "mail": 1, "speed": 2150.0, "size": 4, "price": 1200000000, "run": 60000000, "fuel_l_km": 11.9, "mesh": "plane_jet", "scale": 1.6},
+	{"name": "Airbus A320", "range": 6100, "runway": 2100, "kind": "air", "from": 1988, "to": 9999, "cap": 180, "mail": 5, "speed": 830.0, "size": 2, "price": 180000000, "run": 7000000, "fuel_l_km": 3.4, "mesh": "plane_jet", "scale": 1.0},
+	{"name": "Boeing 787", "range": 14000, "runway": 2800, "kind": "air", "from": 2011, "to": 9999, "cap": 290, "mail": 10, "speed": 900.0, "size": 3, "price": 420000000, "run": 14000000, "fuel_l_km": 7.0, "mesh": "plane_jet", "scale": 1.25},
+	{"name": "Airbus A380", "range": 15000, "runway": 3000, "kind": "air", "from": 2007, "to": 9999, "cap": 520, "mail": 15, "speed": 900.0, "size": 4, "price": 900000000, "run": 26000000, "fuel_l_km": 14.0, "mesh": "plane_jet", "scale": 1.6},
+	{"name": "Mil Mi-8 (vrtulník)", "range": 600, "runway": 0, "kind": "air", "heli": true, "from": 1967, "to": 9999, "cap": 24, "mail": 1, "speed": 230.0, "size": 0, "price": 22000000, "run": 1300000, "fuel_l_km": 3.8, "mesh": "heli", "scale": 1.0},
+	{"name": "Airbus H145 (vrtulník)", "range": 650, "runway": 0, "kind": "air", "heli": true, "from": 2014, "to": 9999, "cap": 9, "mail": 0, "speed": 240.0, "size": 0, "price": 30000000, "run": 1200000, "fuel_l_km": 1.3, "mesh": "heli", "scale": 0.8},
 ]
 ## Airports: w x h tiles with the runway along h. size: largest aircraft class; noise for town limits.
 const AIRPORTS := [
-	{"name": "Malé letiště", "w": 4, "h": 6, "size": 0, "noise": 3, "from": 1920, "price": 3000000, "hangar": true},
-	{"name": "Městské letiště", "w": 6, "h": 9, "size": 1, "noise": 4, "from": 1950, "price": 12000000, "hangar": true},
-	{"name": "Metropolitní letiště", "w": 8, "h": 12, "size": 2, "noise": 6, "from": 1970, "price": 40000000, "hangar": true},
-	{"name": "Mezinárodní letiště", "w": 10, "h": 15, "size": 3, "noise": 8, "from": 1990, "price": 120000000, "hangar": true},
-	{"name": "Mezikontinentální letiště", "w": 12, "h": 20, "size": 4, "noise": 10, "from": 2005, "price": 300000000, "hangar": true},
-	{"name": "Heliport", "w": 1, "h": 1, "size": -1, "noise": 1, "from": 1960, "price": 1500000, "hangar": false},
-	{"name": "Helidepo", "w": 2, "h": 1, "size": -1, "noise": 1, "from": 1965, "price": 3500000, "hangar": true},
-	{"name": "Heliport na střeše", "w": 1, "h": 1, "size": -1, "noise": 1, "from": 1975, "price": 2500000, "hangar": false},
+	{"name": "Malé letiště", "runway": 800, "w": 4, "h": 6, "size": 0, "noise": 3, "from": 1920, "price": 3000000, "hangar": true},
+	{"name": "Městské letiště", "runway": 1500, "w": 6, "h": 9, "size": 1, "noise": 4, "from": 1950, "price": 12000000, "hangar": true},
+	{"name": "Metropolitní letiště", "runway": 2500, "w": 8, "h": 12, "size": 2, "noise": 6, "from": 1970, "price": 40000000, "hangar": true},
+	{"name": "Mezinárodní letiště", "runway": 3200, "w": 10, "h": 15, "size": 3, "noise": 8, "from": 1990, "price": 120000000, "hangar": true},
+	{"name": "Mezikontinentální letiště", "runway": 4000, "w": 12, "h": 20, "size": 4, "noise": 10, "from": 2005, "price": 300000000, "hangar": true},
+	{"name": "Heliport", "runway": 0, "w": 1, "h": 1, "size": -1, "noise": 1, "from": 1960, "price": 1500000, "hangar": false},
+	{"name": "Helidepo", "runway": 0, "w": 2, "h": 1, "size": -1, "noise": 1, "from": 1965, "price": 3500000, "hangar": true},
+	{"name": "Heliport na střeše", "runway": 0, "w": 1, "h": 1, "size": -1, "noise": 1, "from": 1975, "price": 2500000, "hangar": false},
 ]
 const BUS_MODELS := [
 	{"name": "Koňský omnibus", "kind": "bus", "from": 1800, "to": 1929, "cap": 14, "speed": 14.0, "price": 30000, "run": 9000, "mesh": "bus0", "fuel": [0, 0]},
@@ -154,6 +155,7 @@ func setup(seed_value: int, start_year: int, n_towns: int, opts: Dictionary = {}
 ## Town names floating above the towns, readable at any zoom.
 func make_town_labels() -> void:
 	for t in towns:
+		if int(t.get("merged", -1)) >= 0 or t.has("label"): continue
 		var lbl := Label3D.new()
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.fixed_size = true; lbl.pixel_size = 0.0008; lbl.font_size = 36; lbl.outline_size = 12
@@ -167,7 +169,7 @@ func make_town_labels() -> void:
 
 func update_town_labels() -> void:
 	for t in towns:
-		if t.has("label"):
+		if t.has("label") and is_instance_valid(t.label):
 			t.label.text = "%s\n%d obyv." % [t.name, t.pop]
 
 func spawn_traffic() -> void:
@@ -653,12 +655,12 @@ func airport_tiles(t: Vector2i, kind: int, rot: int) -> Array:
 func airport_noise_ok(center: Vector2i, noise: int) -> String:
 	for ti in towns.size():
 		var tw: Dictionary = towns[ti]
-		if (Vector2(tw.center) - Vector2(center)).length() > 40.0: continue
+		if int(tw.get("merged", -1)) >= 0 or (Vector2(tw.center) - Vector2(center)).length() > 14.0 + Towns.radius(tw): continue
 		var used := noise
 		for s in stops:
-			if s.alive and s.get("airport", false) and (Vector2(s.tile) - Vector2(tw.center)).length() <= 40.0:
+			if s.alive and s.get("airport", false) and (Vector2(s.tile) - Vector2(tw.center)).length() <= 14.0 + Towns.radius(tw):
 				used += int(AIRPORTS[int(s.akind)].noise)
-		var allowed := 2 + int(tw.pop / 1500)
+		var allowed := 3 + int(tw.pop / 1500)
 		if used > allowed:
 			return "Město %s nedovolí tolik hluku (%d z povolených %d). Postav letiště dál nebo počkej, až město vyroste." % [tw.name, used, allowed]
 	return ""
@@ -806,13 +808,22 @@ func plane_fits(m: Dictionary, s: Dictionary) -> bool:
 	if not s.get("airport", false): return false
 	var k := int(s.akind)
 	if m.get("heli", false): return true
-	return k < 5 and int(m.size) <= int(AIRPORTS[k].size)
+	return k < 5 and int(m.get("runway", 0)) <= int(AIRPORTS[k].runway)
 
 func add_plane(li: int, m: Dictionary) -> bool:
 	var line: Dictionary = lines[li]
-	for sid in line.stops:
-		if not plane_fits(m, stops[sid]):
-			message.emit("%s nemůže přistát na %s (malé letiště nebo heliport)." % [m.name, stops[sid].name]); return false
+	for k in line.stops.size():
+		var sa: Dictionary = stops[line.stops[k]]
+		if not plane_fits(m, sa):
+			message.emit("%s nemůže přistát na %s: potřebuje dráhu %d m, letiště má %d m." % [m.name, sa.name, int(m.runway), int(AIRPORTS[int(sa.akind)].runway)]); return false
+		var sb: Dictionary = stops[line.stops[(k + 1) % line.stops.size()]]
+		var km := (Vector2(sa.tile) - Vector2(sb.tile)).length() * World.TS * Train.KM_PER_M
+		if km > float(m.range) * 0.9:
+			message.emit("%s nedoletí z %s do %s: je to %d km, dolet s rezervou paliva je %d km." % [m.name, sa.name, sb.name, int(km), int(float(m.range) * 0.9)]); return false
+		if int(m.get("noise", 0)) > 0:
+			var why := airport_noise_ok(sa.tile, int(m.noise))
+			if why != "":
+				message.emit("%s je příliš hlučný pro %s. %s" % [m.name, sa.name, why]); return false
 	if not spend(int(m.price * cost_index()), "vehicles"): return false
 	var pl := Aircraft.new()
 	pl.setup(self, li, m, 0, line.colour)
@@ -1087,6 +1098,7 @@ func _found_town(c: Vector2i, tname: String, target: int) -> void:
 func town_of(tile: Vector2i) -> int:
 	var best := -1; var bd := 1e9
 	for i in towns.size():
+		if int(towns[i].get("merged", -1)) >= 0: continue
 		var d := float((towns[i].center - tile).length())
 		if d < bd:
 			bd = d; best = i
@@ -1097,55 +1109,7 @@ func _on_grid(t: Dictionary, p: Vector2i) -> bool:
 	return posmod(d.x, 4) == 0 or posmod(d.y, 4) == 0
 
 func _grow_town(ti: int) -> void:
-	var t: Dictionary = towns[ti]
-	var c: Vector2i = t.center
-	var radius := 4 + int(sqrt(float(t.pop)) / 2.2)
-	# collect town road tiles
-	var roads: Array = []
-	for dz in range(-radius, radius + 1):
-		for dx in range(-radius, radius + 1):
-			var p := c + Vector2i(dx, dz)
-			if world.inside(p.x, p.y) and world.road[world.idx(p.x, p.y)] != 0:
-				roads.append(p)
-	if roads.is_empty():
-		return
-	for attempt in 12:
-		var r: Vector2i = roads[rng.randi() % roads.size()]
-		var dist := float((r - c).length())
-		if rng.randf() < 0.75:
-			# build or upgrade a building next to the road
-			var k := rng.randi() % 4
-			var lot: Vector2i = r + World.DIRS[k]
-			if world.inside(lot.x, lot.y) and world.building[world.idx(lot.x, lot.y)] >= 0:
-				if _try_upgrade(ti, lot, dist):
-					return
-				continue
-			if world.can_build_lot(lot.x, lot.y) and not _on_grid(t, lot) and not world.owned.has(lot):
-				_add_building(ti, lot, (k + 2) % 4, _pick_kind(t, dist))
-				return
-		else:
-			# extend the street grid
-			var k := rng.randi() % 4
-			var d: Vector2i = World.DIRS[k]
-			var n := r + d
-			if not world.inside(n.x, n.y) or world.road[world.idx(n.x, n.y)] != 0 or world.owned.has(n):
-				continue
-			if not _on_grid(t, n) or (n - c).length() > radius + 2:
-				continue
-			# only extend along the grid line we are on
-			var rel: Vector2i = n - c
-			if (d.x != 0 and posmod(rel.y, 4) != 0) or (d.y != 0 and posmod(rel.x, 4) != 0):
-				continue
-			if world.can_have_road(n.x, n.y) and world.tile_max(n.x, n.y) - world.tile_min(n.x, n.y) < 3.0:
-				world.connect_tiles(r, n)
-				# join with any road ahead/sides on the grid
-				for k2 in 4:
-					var m: Vector2i = n + World.DIRS[k2]
-					if m != r and world.inside(m.x, m.y) and world.road[world.idx(m.x, m.y)] != 0 and _on_grid(t, m):
-						var rel2: Vector2i = m - c
-						if posmod(rel2.x, 4) == 0 and posmod(rel2.y, 4) == 0 or (World.DIRS[k2].x != 0 and posmod(rel.y, 4) == 0) or (World.DIRS[k2].y != 0 and posmod(rel.x, 4) == 0):
-							world.connect_tiles(n, m)
-				return
+	Towns.grow(self, ti)
 
 func _pick_kind(t: Dictionary, dist: float) -> Array:
 	var pop: int = t.pop
@@ -1215,6 +1179,17 @@ func _replace_building(bi: int, kf: Array) -> void:
 
 func _make_building_node(bi: int) -> void:
 	var b: Dictionary = world.buildings[bi]
+	if b.has("w"):
+		if headless: return
+		var lm := MeshInstance3D.new()
+		Mats.era = int(b.get("year", year))
+		lm.mesh = Landmarks.mesh(b)
+		Mats.era = year
+		var o: Vector2i = b.tile
+		lm.position = Vector3((o.x + int(b.w) * 0.5) * World.TS, world.corner(o.x, o.y), (o.y + int(b.h) * 0.5) * World.TS)
+		bld_root.add_child(lm)
+		b.node = lm
+		return
 	var mi: Node3D = null
 	if not (Mats.photo_ok() and Settings.realistic_buildings):
 		mi = Kit.building(b.kind, b.floors, b.variant)
@@ -1240,8 +1215,9 @@ func remove_building(bi: int) -> void:
 		return
 	towns[b.town].pop -= b.pop
 	towns[b.town].buildings.erase(bi)
-	world.building[world.idx(b.tile.x, b.tile.y)] = -1
-	world.mark_dirty(b.tile.x, b.tile.y)
+	for ft in Towns.footprint(b):
+		world.building[world.idx(ft.x, ft.y)] = -1
+		world.mark_dirty(ft.x, ft.y)
 	if b.node != null:
 		b.node.queue_free()
 	b.node = null; b.kind = ""; b.pop = 0
@@ -2240,6 +2216,7 @@ func deliver_cargo(si: int, load: Array) -> int:
 		var ti := town_of(s.tile)
 		if ti >= 0:
 			towns[ti].served += int(load[1]) * 2
+			towns[ti]["goods"] = float(towns[ti].get("goods", 0.0)) + float(load[1])
 	delivered_cargo += int(load[1])
 	earn(income)
 	return income
@@ -2358,7 +2335,8 @@ func _new_day() -> void:
 	for ti in towns.size():
 		var t: Dictionary = towns[ti]
 		t.grow_timer += 1.0
-		var interval := 14.0 if t.served < 20 else 4.0
+		if int(t.get("merged", -1)) >= 0: continue
+		var interval: float = float(t.get("interval", 14.0 if t.served < 20 else 4.0))
 		if t.grow_timer >= interval:
 			t.grow_timer = 0.0
 			_grow_town(ti)
@@ -2401,6 +2379,7 @@ func _new_month() -> void:
 			accident(tr, "Vlak", 12.0)
 	rating = clampf(rating + (0.6 if income_month * fare_index() > running + upkeep else -0.3), 5.0, 100.0)
 	TownHall.town_month(self)
+	Towns.month(self)
 	TownHall.subsidy_month(self)
 	for t in towns:
 		t.served = int(t.served * 0.5)
