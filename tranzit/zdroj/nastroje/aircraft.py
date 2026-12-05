@@ -48,11 +48,13 @@ GEAR = {
 ENG = {"let_a320": (2.3, 4.6), "let_b787": (3.5, 6.6), "let_a380": (3.5, 6.6), "let_tu134": (1.5, 5.6), "let_dc3": (1.45, 4.6), "let_l410": (0.75, 2.9), "let_concorde": ((2.9, 1.5), 11.0)}
 # what the pictures cannot tell
 HINTS = {
-    "let_dc3": dict(prop=3, prop_d=0.178, single=True, wing_root=0.22, eng_up=0.45, tail_wheel=True,
+    "let_dc3": dict(vbox=[(0.0, 0.18, 0.50, 0.575)], prop=3, prop_d=0.178, single=True, wing_root=0.22, eng_up=0.45, tail_wheel=True,
                     paint=[(0.465, 0.67, 0.53, 1.0, "u"), (0.66, 0.905, 0.455, 1.0, "u"), (0.852, 0.888, 0.27, 0.46, "p")]),
-    "let_l410": dict(prop=5, prop_d=0.16, single=True, paint=[(0.39, 0.745, 0.0, 0.345, "u"), (0.696, 0.724, 0.345, 0.67, "p")]),
+    "let_l410": dict(vbox=[(0.09, 0.23, 0.36, 0.445)], prop=5, prop_d=0.16, single=True, gear_pod=(0.44, 0.63, 0.195, 0.042, 0.42), paint=[(0.39, 0.745, 0.0, 0.345, "u"), (0.696, 0.724, 0.345, 0.67, "p")]),
     "let_concorde": dict(boxy=True, tc=0.035, eng_x=(0.155, 0.385), eng_z=0.38, paint=[(0.10, 0.79, 0.70, 1.0, "u")]),
-    "let_a380": dict(n_eng=2, lower=1.3, paint=[(0.325, 0.83, 0.57, 1.0, "u"), (0.285, 0.52, 0.335, 0.57, "pf")], win=[(0.56, 0.74, 0.33, 0.555, 0.44, 0.57)]),
+    "let_a380": dict(vbox=[(0.0, 0.18, 0.545, 0.67, "d")], n_eng=2, lower=1.3, paint=[(0.325, 0.83, 0.57, 1.0, "u"), (0.285, 0.52, 0.335, 0.57, "pf")], win=[(0.56, 0.74, 0.33, 0.555, 0.44, 0.57)]),
+    "let_a320": dict(vbox=[(0.0, 0.16, 0.495, 0.635, "d")]),
+    "let_b787": dict(vbox=[(0.0, 0.16, 0.545, 0.665, "d")]),
     "let_tu134": dict(pods=True, lower=0.9, paint=[(0.20, 0.635, 0.755, 1.0, "u"), (0.175, 0.345, 0.12, 0.68, "pf")]),
 }
 
@@ -70,6 +72,32 @@ def pad_edges(img, depth=2):
     if not inside.any(): return img
     idx = ndimage.distance_transform_edt(~inside, return_distances=False, return_indices=True)
     img[..., :3] = img[idx[0], idx[1], :3]
+    return img
+
+
+def vfill(img, boxes):
+    """Paint out what a box holds (the tailplane drawn on the body or the fin): in every column the paint just above the
+    box runs into the paint just below it. Boxes (from, to across, from, to down) as parts of the picture."""
+    img = img.copy(); H, W = img.shape[:2]
+    for bx in boxes:
+        x0, x1, y0, y1 = bx[:4]; below = len(bx) > 4                # a fifth entry: only the paint below counts (a fin stands above)
+        a, b = int(y0 * H), int(np.ceil(y1 * H))
+        last = None
+        for x in range(min(int(np.ceil(x1 * W)), W) - 1, int(x0 * W) - 1, -1):
+            def band(r0, r1):
+                seg = img[max(r0, 0):min(r1, H), x]
+                seg = seg[seg[:, 3] > 200]
+                return seg[:, :3].astype(np.float32).mean(axis=0) if len(seg) else None
+            up, dn = (None if below else band(a - 4, a - 1)), band(b + 1, b + 4)
+            if up is None and dn is None:
+                if last is None: continue
+                up, dn = last
+            elif up is None: up = dn
+            elif dn is None: dn = up
+            last = (up, dn)
+            t = (np.arange(a, b) - a + 0.5) / max(b - a, 1)
+            opaque = img[a:b, x, 3] > 100
+            img[a:b, x, :3] = np.where(opaque[:, None], up[None, :] * (1 - t[:, None]) + dn[None, :] * t[:, None], img[a:b, x, :3])
     return img
 
 
@@ -395,6 +423,13 @@ def emit_plane(L):
                         rg.append(np.stack([xb - cc * c_, np.full(len(cc), yy), cz + (tt / tt.max()) * hz], axis=-1))
                     M.loft(np.array(rg), col, caps=(False, False))
 
+    if "gear_pod" in hint:
+        # the fairings of the main gear on the sides of the body, as the side picture shows them (and paints them)
+        px0, px1, pyc, phh, pw_m = hint["gear_pod"]
+        xi_ = int(np.clip(round((px0 + px1) / 2.0 * nx), 0, nx - 1))
+        prof = [(0.0, 0.08), (0.07, 0.5), (0.2, 0.86), (0.42, 1.0), (0.66, 0.9), (0.86, 0.55), (1.0, 0.08)]
+        for sgn in (1.0, -1.0):
+            M.loft(revolve(prof, px0 * nx, px1 * nx, pyc * ny, zce + sgn * float(w[xi_]) * 0.82, phh * ny, pw_m / Lr / dz), 3, caps=(True, True))
     # ------------------------------------------------------------ landing gear: places from the pictures, sizes of the real machine
     M.shift = 0.0
     gh = GEAR.get(name)
@@ -951,6 +986,7 @@ def build(src, name, meta, dst, target):
             if kind == "tail" and ty_ < Ht - 1.0:
                 tx = np.where(m.any(axis=1))[0]; mark(other_cols, tx.min(), tx.max())
         other_cols &= ~zone_cols
+        if HINTS.get(name, {}).get("vbox"): other_cols[:int(0.3 * nx)] = False     # the tail is painted out by hand
     xv_px = (np.arange(Wd) + 0.5) / Wd * nx - 0.5                    # voxel column of every picture column
     xi_px = np.clip(np.round(xv_px).astype(int), 0, nx - 1)
     topr = (1 - np.interp(xv_px, np.arange(nx), yt) / ny) * Hh        # the band of the body in picture rows
@@ -1127,9 +1163,12 @@ def build(src, name, meta, dst, target):
             med = np.median(np.array(cols), axis=0)
             selr = cov_px[r, x]
             img[r[selr], x, :3] = med[selr]; img[r[selr], x, 3] = 255
-    Image.fromarray(pad_edges(img), "RGBA").save(f"{dst}/{name}_rear.png")
+    vb_ = HINTS.get(name, {}).get("vbox", [])
+    Image.fromarray(pad_edges(vfill(img, vb_)), "RGBA").save(f"{dst}/{name}_rear.png")
     for view in ("side", "top"):
-        Image.fromarray(pad_edges(np.asarray(Image.open(f"{src}/{name}_{view}.png").convert("RGBA"))), "RGBA").save(f"{dst}/{name}_{view}.png")
+        pic = np.asarray(Image.open(f"{src}/{name}_{view}.png").convert("RGBA"))
+        if view == "side": pic = vfill(pic, vb_)
+        Image.fromarray(pad_edges(pic), "RGBA").save(f"{dst}/{name}_{view}.png")
     if not heli:
         return emit_plane(locals())
     if name in HELI:

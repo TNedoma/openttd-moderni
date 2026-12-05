@@ -50,17 +50,18 @@ func _ready() -> void:
 			root.add_child(shade)
 	show_main()
 
-func _panel() -> VBoxContainer:
+## compact: for long pages, so they fit a 720 pixel high screen
+func _panel(compact := false) -> VBoxContainer:
 	if page != null:
 		page.queue_free()
 	var center := CenterContainer.new(); center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
 	page = center
 	var pc := PanelContainer.new()
-	var sb := OttdTheme.panel(); sb.set_content_margin_all(26)
+	var sb := OttdTheme.panel(); sb.set_content_margin_all(14 if compact else 26)
 	pc.add_theme_stylebox_override("panel", sb)
 	center.add_child(pc)
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 4 if compact else 12)
 	vb.custom_minimum_size = Vector2(460, 0)
 	pc.add_child(vb)
 	return vb
@@ -168,8 +169,8 @@ func _on_start() -> void:
 	start_game.emit(params)
 
 func show_settings() -> void:
-	var vb := _panel()
-	_title(vb, "Nastavení", 32)
+	var vb := _panel(true)
+	_title(vb, "Nastavení", 26)
 	var q := OptionButton.new()
 	for n in Settings.QUALITY_NAMES: q.add_item(n)
 	q.selected = Settings.quality

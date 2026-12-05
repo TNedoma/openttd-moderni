@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.32)
+TRANZIT – 3D dopravní hra (verze 0.33)
 ====================================================
 
 SPUŠTĚNÍ
@@ -387,6 +387,10 @@ NOVÉ VE VERZI 0.31
 
 NOVÉ VE VERZI 0.32
 - Airbus A380 a Tu-134 stojí na podvozku níž, ve výšce skutečných strojů.
+
+NOVÉ VE VERZI 0.33
+- Letadla: na zádi trupu už není otisk výškovky z obrázku. L-410 má boční gondoly podvozku.
+- Nastavení v hlavním menu se vejde na obrazovku 1280 × 720.
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.

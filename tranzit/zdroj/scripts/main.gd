@@ -87,7 +87,7 @@ func _ready() -> void:
 	Settings.apply(get_viewport(), env, sun)
 	if DisplayServer.get_name() != "headless":
 		add_child(Sound.new())
-	var auto := "--test" in args or "--uishot" in args or "--uiflow" in args or "--gallery" in args or "--shot" in args
+	var auto := "--test" in args or "--uishot" in args or "--uiflow" in args or "--gallery" in args or "--shot" in args or "--airtest" in args or "--destcmp" in args
 	if auto:
 		var seed_value := 7
 		for a in args:
@@ -217,6 +217,22 @@ func _start_game(p: Dictionary) -> void:
 		var gal := preload("res://tests/gallery.gd").new()
 		add_child(gal)
 		gal.run(self)
+	elif "--destcmp" in args:
+		# how much the rule "passengers have a destination" changes the takings of the same network
+		var bot2 := preload("res://tests/bot.gd").new()
+		add_child(bot2)
+		bot2.build_demo(self)
+		game.rules["destinations"] = not ("--dest=0" in args)
+		var m0 := game.money; var d0 := game.delivered_total; var y0 := game.year
+		for i in 60000:
+			game.step(0.05)
+			if game.year >= y0 + 3: break
+		print("DEST %s: years %d, money change %d, delivered %d, vehicles %d" % [str(game.rule("destinations")), game.year - y0, game.money - m0, game.delivered_total - d0, game.buses.size() + game.trains.size()])
+		get_tree().quit()
+	elif "--airtest" in args:
+		var at := preload("res://tests/airtest.gd").new()
+		add_child(at)
+		at.run(self)
 	elif "--shot" in args:
 		_shot()
 
@@ -1407,6 +1423,24 @@ func _uishot() -> void:
 	await get_tree().create_timer(4.0).timeout
 	game.add_news("Nové modely v roce 1990: Kloubový 18. Koupíš je v depu.")
 	_pick_cat("rail"); _update_top()
+	if "--allwin" in OS.get_cmdline_user_args():
+		# every window in turn, on a small demo network
+		var bot := preload("res://tests/bot.gd").new()
+		add_child(bot)
+		bot.build_demo(self)
+		for i in 600: game.step(0.05)
+		var wins := {"vehicles": func(): Windows.vehicles(self), "graphs": func(): Windows.graphs(self), "news": func(): Windows.news(self),
+			"league": func(): Windows.league(self), "goals": func(): Windows.goals(self), "score": func(): Windows.score(self),
+			"stations": func(): Windows.stations(self), "rates": func(): Windows.cargo_rates(self), "blueprints": func(): Windows.blueprints(self),
+			"cheats": func(): Windows.cheats(self), "towns": func(): _towns_window(), "town": func(): _town_window(0),
+			"vehicle": func(): if not game.buses.is_empty(): Windows.vehicle(self, game.buses[0]),
+			"station": func(): Windows.station(self, 0)}
+		for k in wins:
+			(wins[k] as Callable).call()
+			await get_tree().create_timer(0.8).timeout
+			get_viewport().get_texture().get_image().save_png("/tmp/win_%s.png" % k)
+		get_tree().quit()
+		return
 	Windows.rules(self)
 	await get_tree().create_timer(1.5).timeout
 	get_viewport().get_texture().get_image().save_png("/tmp/ui_0.png")
