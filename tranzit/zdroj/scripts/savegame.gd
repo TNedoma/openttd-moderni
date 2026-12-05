@@ -22,7 +22,7 @@ static func save(g: Game, fname: String) -> bool:
 		"year": g.year, "day": g.day_of_year, "money": g.money, "start_year": g.start_year, "player_tiles": g.player_tiles,
 		"delivered_total": g.delivered_total, "delivered_cargo": g.delivered_cargo, "ledger": g.ledger, "ledger_last": g.ledger_last,
 		"loss_carry": g.loss_carry, "assets": g.assets, "tax_due": g.tax_due, "rng": g.rng.state, "rating": g.rating, "loan": g.loan, "accidents": g.accidents,
-		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "tram": w.tram, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
+		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "history": g.history, "news": g.news, "cheated": g.cheated, "companies": g.companies, "tram": w.tram, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
 	for t in g.towns:
 		var td := {"name": t.name, "center": t.center, "served": t.served, "target": t.get("target", 0)}
 		for k in ["rating", "ad_days", "roadworks_days", "fund_days", "exclusive_days", "ban_days", "statue", "merged", "districts", "goods", "demand", "interval"]:
@@ -32,9 +32,9 @@ static func save(g: Game, fname: String) -> bool:
 		if b.kind != "":
 			d.buildings.append([b.kind, b.floors, b.variant, b.tile, b.town, b.dir, b.get("year", g.year), b.get("w", 0), b.get("h", 0), b.pop])
 	for s in g.stops:
-		d.stops.append({"tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false), "h": s.get("h", 0.0), "rating": s.get("rating", 50.0), "last_speed": s.get("last_speed", 0.0), "last_year": s.get("last_year", 0)})
+		d.stops.append({"owner": s.get("owner", 0), "tile": s.tile, "waiting": s.waiting, "name": s.name, "alive": s.alive, "cargo": s.cargo, "served_days": s.served_days, "rail": s.get("rail", false), "tiles": s.get("tiles", []), "skind": s.get("skind", "both"), "bay": s.get("bay", false), "waypoint": s.get("waypoint", false), "dock": s.get("dock", false), "buoy": s.get("buoy", false), "berth": s.get("berth", s.tile), "airport": s.get("airport", false), "akind": s.get("akind", 0), "rot": s.get("rot", 0), "hangar": s.get("hangar", false), "h": s.get("h", 0.0), "rating": s.get("rating", 50.0), "last_speed": s.get("last_speed", 0.0), "last_year": s.get("last_year", 0)})
 	for dp in g.depots:
-		d.depots.append([dp.tile, dp.entrance, dp.get("face", 0), dp.get("rail", false), dp.get("ship", false), dp.get("dead", false)])
+		d.depots.append([dp.tile, dp.entrance, dp.get("face", 0), dp.get("rail", false), dp.get("ship", false), dp.get("dead", false), dp.get("owner", 0)])
 	for ind in g.industries:
 		d.industries.append({"kind": ind.kind, "tile": ind.tile, "name": ind.name, "stock": ind.stock, "delivered": ind.delivered})
 	for l in g.lines:
@@ -47,7 +47,7 @@ static func save(g: Game, fname: String) -> bool:
 				vs.append({"train": true, "loco": b.loco.name, "nl": b.n_locos, "wagon": b.wagon.name, "wagons": b.wagons, "bought": b.bought, "profit": b.profit_year, "target": b.target, "tile": b.tile, "fuel": b.fuel})
 				continue
 			vs.append({"fuel": b.fuel, "model": b.model.name, "bought": b.bought, "profit": b.profit_year, "target": b.target, "tile": b.tile, "riders": b.riders, "load": b.load})
-		d.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "kind": l.kind, "alive": l.alive, "buses": vs, "orders": l.get("orders", [])})
+		d.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "kind": l.kind, "alive": l.alive, "buses": vs, "orders": l.get("orders", []), "owner": l.get("owner", 0), "interval": l.get("interval", 0)})
 	var f := FileAccess.open_compressed(DIR + "/" + fname, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
@@ -78,6 +78,8 @@ static func restore(g: Game, d: Dictionary) -> void:
 	w.owned = d.get("owned", {}); w.objects = d.get("objects", {}); g.signs = d.get("signs", {})
 	w.links = d.get("links", []); w.reindex_links()
 	g.subsidies = d.get("subsidies", [])
+	g.companies = d.get("companies", []); g.company = 0; g.ensure_companies()
+	g.history = d.get("history", []); g.news = d.get("news", []); g.cheated = bool(d.get("cheated", false))
 	if d.has("tram"): w.tram = d.tram
 	if d.has("road_type"): w.road_type = d.road_type
 	w.oneway = d.get("oneway", {})
@@ -127,6 +129,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 		if s.get("airport", false):
 			sdict["tiles"] = s.tiles
 			g._airport_geometry(sdict, float(s.h))
+		if int(s.get("owner", 0)) != 0: sdict["owner"] = int(s.owner)
 		g.stops.append(sdict)
 		if s.alive:
 			for stt in sdict.get("tiles", [s.tile]):
@@ -142,11 +145,11 @@ static func restore(g: Game, d: Dictionary) -> void:
 		var is_ship: bool = dp.size() > 4 and dp[4]
 		var dead: bool = dp.size() > 5 and dp[5]
 		if not is_rail and not dead: w.depot[w.idx(dp[0].x, dp[0].y)] = di
-		g.depots.append({"tile": dp[0], "entrance": dp[1], "face": dp[2], "rail": is_rail, "ship": is_ship, "dead": dead, "node": null})
+		g.depots.append({"tile": dp[0], "entrance": dp[1], "face": dp[2], "rail": is_rail, "ship": is_ship, "dead": dead, "node": null, "owner": dp[6] if dp.size() > 6 else 0})
 		if not g.headless and not dead: g._make_depot_node(di)
 	for l in d.lines:
 		var li := g.lines.size()
-		g.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "buses": [], "alive": l.alive, "kind": l.kind, "orders": l.get("orders", [])})
+		g.lines.append({"name": l.name, "colour": l.colour, "stops": l.stops, "buses": [], "alive": l.alive, "kind": l.kind, "orders": l.get("orders", []), "owner": int(l.get("owner", 0)), "interval": l.get("interval", 0)})
 		for v in l.buses:
 			if v.get("air", false):
 				var pm := {}

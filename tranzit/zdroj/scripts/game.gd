@@ -67,6 +67,17 @@ var depots: Array = []         # {tile, entrance, node}
 var industries: Array = []     # see Industry
 var ledger := {}               # this year's accounts
 var ledger_last := {}
+var history: Array = []          # one record a month for the graphs
+var news: Array = []             # [date, text], newest last
+var cheated := false
+## Companies: [0] is the player, the others are rivals run by Rival (ai.gd). The finance variables
+## (money, loan, ledger…) always belong to the acting company; act_as() swaps them.
+var companies: Array = []
+var company := 0
+var pending_news: Array = []
+const CO_FIELDS := ["money", "loan", "ledger", "ledger_last", "tax_due", "loss_carry", "assets", "rating", "accidents", "player_tiles", "income_month", "history", "_hist_income", "_hist_pass", "delivered_total"]
+var _hist_income := 0
+var _hist_pass := 0
 var loss_carry: Array = []     # losses of up to 5 past years
 var assets: Array = []         # [cost, year, life] for depreciation
 var tax_due := 0
@@ -1224,8 +1235,46 @@ func remove_building(bi: int) -> void:
 
 # ------------------------------------------------------------------ player construction
 
+func ensure_companies() -> void:
+	if companies.is_empty():
+		companies.append({"name": "Moje firma", "colour": "0.1,0.35,0.7", "ai": false, "state": {}})
+
+## Add a rival company with the same starting money as the player.
+func add_rival(name: String, colour: String, style: String, start_money: int) -> int:
+	ensure_companies()
+	var st := {"money": start_money, "loan": 0, "ledger": {"income": 0, "running": 0, "maintenance": 0, "infra": 0, "vehicles": 0, "other": 0, "tax": 0}, "ledger_last": {}, "tax_due": 0, "loss_carry": [], "assets": [],
+		"rating": 60.0, "accidents": 0, "player_tiles": 0, "income_month": 0, "history": [], "_hist_income": 0, "_hist_pass": 0, "delivered_total": 0}
+	companies.append({"name": name, "colour": colour, "ai": true, "style": style, "state": st, "mem": {}})
+	return companies.size() - 1
+
+## Switch the finance variables to company ci. Rivals act silently (no messages, no sounds).
+func act_as(ci: int) -> void:
+	if ci == company or ci >= companies.size(): return
+	var cur: Dictionary = companies[company].state
+	for f in CO_FIELDS: cur[f] = get(f)
+	var nxt: Dictionary = companies[ci].state
+	for f in CO_FIELDS: set(f, nxt[f])
+	company = ci
+	set_block_signals(ci != 0)
+
+func owner_of(v) -> int:
+	if v is Car: return 0
+	return int(lines[v.line_index].get("owner", 0))
+
+func mine(v) -> bool:
+	return owner_of(v) == company
+
+## Value of company ci without switching to it.
+func value_of(ci: int) -> int:
+	var prev := company
+	act_as(ci)
+	var val := company_value()
+	act_as(prev)
+	return val
+
 func _reset_ledger() -> void:
 	ledger = {"income": 0, "running": 0, "maintenance": 0, "infra": 0, "vehicles": 0, "other": 0, "tax": 0}
+	_hist_income = 0
 
 ## cat: infra (roads, rails, stops, depots), vehicles, running, maintenance, other, tax
 func spend(cost: int, cat := "infra") -> bool:
@@ -1677,6 +1726,8 @@ func bulldoze(t: Vector2i, quiet := false) -> void:
 		if spend(int(80000 * cost_index()), "other"): remove_object(t)
 		return
 	if world.stop[i] >= 0:
+		if int(stops[world.stop[i]].get("owner", 0)) != company:
+			message.emit("Tahle zastávka patří jiné firmě (%s)." % companies[int(stops[world.stop[i]].owner)].name); return
 		remove_stop(world.stop[i]); message.emit("Zastávka zbourána."); return
 	if world.depot[i] >= 0 and depots[world.depot[i]].get("ship", false):
 		var dpi := world.depot[i]
@@ -1758,6 +1809,9 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 	if stop_ids.size() < 2:
 		message.emit("Linka potřebuje aspoň dvě zastávky.")
 		return -1
+	for sid in stop_ids:
+		if int(stops[sid].get("owner", 0)) != company:
+			message.emit("Zastávka %s patří jiné firmě." % stops[sid].name); return -1
 	for i in stop_ids.size():
 		var a: Vector2i = stops[stop_ids[i]].tile
 		var b: Vector2i = stops[stop_ids[(i + 1) % stop_ids.size()]].tile
@@ -1850,6 +1904,43 @@ func remove_bus(li: int) -> void:
 	buses.erase(bus)
 	earn(int(bus.model.price * 0.3))
 	bus.queue_free()
+
+## Sell one particular vehicle for 30 % of its price.
+func sell_vehicle(v) -> void:
+	var l: Dictionary = lines[v.line_index]
+	l.buses.erase(v)
+	if v is Train:
+		earn(int(v.price() * 0.3)); _drop_train(v); return
+	earn(int(float(v.model.price) * 0.3))
+	if v is Aircraft: planes.erase(v)
+	else: buses.erase(v)
+	v.queue_free()
+
+func company_value() -> int:
+	var val := float(money - loan)
+	for bus in buses:
+		if mine(bus): val += float(bus.model.price) * maxf(0.2, 1.0 - (year - int(bus.bought)) / 12.0)
+	for tr in trains:
+		if mine(tr): val += float(tr.price()) * maxf(0.2, 1.0 - (year - int(tr.bought)) / 25.0)
+	for pl in planes:
+		if mine(pl): val += float(pl.model.price) * maxf(0.2, 1.0 - (year - int(pl.bought)) / 25.0)
+	return int(val)
+
+func _record_history() -> void:
+	history.append({"y": year, "m": clampi(day_of_year / 30, 1, 12), "money": money, "income": int(ledger.income) - _hist_income, "value": company_value(),
+		"pass": delivered_total - _hist_pass, "rating": int(rating), "fleet": fleet_count()})
+	_hist_income = int(ledger.income); _hist_pass = delivered_total
+	if history.size() > 600: history = history.slice(history.size() - 600)
+
+func fleet_count() -> int:
+	var n := 0
+	for v in buses + trains + planes:
+		if not (v is Car) and mine(v): n += 1
+	return n
+
+func add_news(text: String) -> void:
+	news.append(["%d. %d. %d" % [day_of_year % 30 + 1, mini(12, day_of_year / 30 + 1), year], text])
+	if news.size() > 80: news = news.slice(news.size() - 80)
 
 func _drop_train(tr: Train) -> void:
 	tr.release_all()
@@ -2288,26 +2379,39 @@ func step(dt: float) -> void:
 	while day_timer >= 1.0:
 		day_timer -= 1.0
 		_new_day()
+	var multi := companies.size() > 1
 	for bus in buses:
+		if multi: act_as(owner_of(bus))
 		bus.advance(dt)
+	if multi: act_as(0)
 	for car in cars:
 		car.advance(dt)
 	for tr in trains:
+		if multi: act_as(owner_of(tr))
 		tr.advance(dt)
 	for pl in planes.duplicate():
+		if multi: act_as(owner_of(pl))
 		pl.advance(dt)
+	if multi: act_as(0)
 
 func _new_day() -> void:
 	day_of_year += 1
 	if day_of_year % 30 == 0:
 		_new_month()
-	if day_of_year == 90 and tax_due > 0:
-		charge(tax_due, "tax")
-		message.emit("Zaplacena daň z příjmů %s." % fmt_money(tax_due))
-		tax_due = 0
+	if day_of_year == 90:
+		for ci in maxi(1, companies.size()):
+			act_as(ci)
+			if tax_due > 0:
+				charge(tax_due, "tax")
+				message.emit("Zaplacena daň z příjmů %s." % fmt_money(tax_due))
+				tax_due = 0
+		act_as(0)
 	Industry.produce(self)
 	if day_of_year >= 365:
-		_new_year_accounts()
+		for ci in maxi(1, companies.size()):
+			act_as(ci)
+			_new_year_accounts()
+		act_as(0)
 		day_of_year = 0
 		year += 1
 		if not headless:
@@ -2345,24 +2449,52 @@ func _new_day() -> void:
 					_update_acceptance(si)
 
 func _new_month() -> void:
+	for ci in maxi(1, companies.size()):
+		act_as(ci)
+		_company_month()
+	act_as(0)
+	for ci in range(1, companies.size()):
+		act_as(ci)
+		Rival.month(self, ci)
+	act_as(0)
+	for n in pending_news: message.emit(n)
+	pending_news.clear()
+	TownHall.town_month(self)
+	Towns.month(self)
+	TownHall.subsidy_month(self)
+	for t in towns:
+		t.served = int(t.served * 0.5)
+	update_town_labels()
+
+## Monthly costs of the acting company.
+func _company_month() -> void:
+	_record_history()
 	var running := 0.0
+	var nbus := 0
 	for bus in buses:
+		if bus is Car or not mine(bus): continue
+		nbus += 1
 		var age: int = year - int(bus.bought)
 		running += bus.model.run / 12.0 * (1.0 + maxf(0.0, age - 6.0) * 0.07)
 	charge(int(running * cost_index()), "running")
 	# upkeep grows faster than the network: a big company is expensive to run
 	var alive_stops := 0
 	for st in stops:
-		if st.alive: alive_stops += 1
-	var upkeep := (player_tiles * 70.0 * (1.0 + player_tiles / 600.0) + alive_stops * 900.0 + depots.size() * 3500.0 + buses.size() * buses.size() * 40.0) * cost_index()
+		if st.alive and int(st.get("owner", 0)) == company: alive_stops += 1
+	var ndep := 0
+	for dp in depots:
+		if int(dp.get("owner", 0)) == company and not dp.get("dead", false): ndep += 1
+	var upkeep := (player_tiles * 70.0 * (1.0 + player_tiles / 600.0) + alive_stops * 900.0 + ndep * 3500.0 + nbus * nbus * 40.0) * cost_index()
 	charge(int(upkeep), "maintenance")
 	# insurance depends on the value of the fleet and on the stock market rating
 	var fleet := 0.0
 	for bus in buses:
+		if bus is Car or not mine(bus): continue
 		fleet += float(bus.model.price) * maxf(0.2, 1.0 - (year - int(bus.bought)) / 12.0)
 	for tr in trains:
-		fleet += float(tr.price()) * maxf(0.2, 1.0 - (year - int(tr.bought)) / 25.0)
+		if mine(tr): fleet += float(tr.price()) * maxf(0.2, 1.0 - (year - int(tr.bought)) / 25.0)
 	for pl in planes:
+		if not mine(pl): continue
 		fleet += float(pl.model.price) * maxf(0.2, 1.0 - (year - int(pl.bought)) / 25.0)
 		running += float(pl.model.run) / 12.0
 		charge(int(float(pl.model.run) / 12.0 * cost_index()), "running")
@@ -2372,19 +2504,14 @@ func _new_month() -> void:
 		charge(int(loan * loan_rate() / 12.0), "other")
 	# accidents happen by chance; old vehicles crash more often
 	for bus in buses.duplicate():
+		if bus is Car or not mine(bus): continue
 		if rng.randf() < 0.0006 * (1.0 + (year - int(bus.bought)) / 8.0):
 			accident(bus, "Nákladní auto" if lines[bus.line_index].kind == "truck" else "Autobus", 4.0)
 	for tr in trains.duplicate():
-		if rng.randf() < 0.00025 * (1.0 + (year - int(tr.bought)) / 15.0):
+		if mine(tr) and rng.randf() < 0.00025 * (1.0 + (year - int(tr.bought)) / 15.0):
 			accident(tr, "Vlak", 12.0)
 	rating = clampf(rating + (0.6 if income_month * fare_index() > running + upkeep else -0.3), 5.0, 100.0)
-	TownHall.town_month(self)
-	Towns.month(self)
-	TownHall.subsidy_month(self)
-	for t in towns:
-		t.served = int(t.served * 0.5)
 	income_month = 0
-	update_town_labels()
 
 func date_string() -> String:
 	const MONTHS := ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"]

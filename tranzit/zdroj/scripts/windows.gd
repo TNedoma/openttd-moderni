@@ -1,0 +1,241 @@
+class_name Windows
+extends RefCounted
+## Company windows after OpenTTD: vehicle list, vehicle detail, graphs, news history, cheats.
+## Every function takes the main node (it owns the window frame and the game).
+
+const KINDS := [["", "Vše"], ["bus", "Autobusy"], ["truck", "Nákladní auta"], ["tram", "Tramvaje"], ["train", "Vlaky"], ["ship", "Lodě"], ["air", "Letadla"]]
+const GRAPHS := [["money", "Peníze na účtu"], ["income", "Tržby za měsíc"], ["value", "Hodnota firmy"], ["pass", "Cestující za měsíc"], ["rating", "Hodnocení na burze"], ["fleet", "Počet vozidel"]]
+
+static func _label(text: String, size := 15, col := Color(1, 1, 1)) -> Label:
+	var l := Label.new(); l.text = text
+	l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", col)
+	return l
+
+static func status(g: Game, v) -> String:
+	if v.lost: return "nenašlo cestu"
+	if v.stopped: return "zastaveno"
+	if not (v is Aircraft) and v.broken > 0.0: return "porucha"
+	if v is Aircraft: return "v hangáru" if v.in_hangar else ("letí" if v.flying else "na letišti")
+	if v.to_depot: return "jede do depa"
+	if v.loading: return "čeká na náklad"
+	return "jede"
+
+static func position(v) -> Vector3:
+	if v is Train:
+		return v.cars[0].global_position if not v.cars.is_empty() else Vector3.ZERO
+	return v.global_position
+
+## ---------------------------------------------------------------- vehicle list
+static func vehicles(m, kind := "", sort := "profit") -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Vozidla", 860)
+	var bar := HBoxContainer.new(); body.add_child(bar)
+	for k in KINDS:
+		var b := Button.new(); b.text = k[1]; b.toggle_mode = true; b.button_pressed = k[0] == kind
+		var kk: String = k[0]
+		b.pressed.connect(func(): vehicles(m, kk, sort))
+		bar.add_child(b)
+	var sbar := HBoxContainer.new(); body.add_child(sbar)
+	sbar.add_child(_label("Řadit podle: ", 14, Color(0.75, 0.8, 0.86)))
+	for s in [["profit", "zisku"], ["age", "stáří"], ["rel", "spolehlivosti"], ["line", "linky"]]:
+		var b := Button.new(); b.text = s[1]; b.toggle_mode = true; b.button_pressed = s[0] == sort
+		var ss: String = s[0]
+		b.pressed.connect(func(): vehicles(m, kind, ss))
+		sbar.add_child(b)
+	var list: Array = []
+	for v in Fleet.all(g):
+		if kind == "" or Fleet.kind_of(g, v) == kind: list.append(v)
+	match sort:
+		"profit": list.sort_custom(func(a, b): return a.profit_last + a.profit_year > b.profit_last + b.profit_year)
+		"age": list.sort_custom(func(a, b): return a.bought < b.bought)
+		"rel": list.sort_custom(func(a, b): return a.rel < b.rel)
+		"line": list.sort_custom(func(a, b): return a.line_index < b.line_index)
+	var total := 0
+	for v in list: total += int(v.profit_year)
+	body.add_child(_label("Vozidel: %d, zisk letos celkem: %s" % [list.size(), Game.fmt_money(total)], 15))
+	if list.is_empty():
+		body.add_child(_label("Zatím žádná vozidla. Postav linku a kup na ni vozidlo v okně Linky.", 15, Color(0.75, 0.8, 0.86)))
+	for v in list:
+		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true
+		b.text = "%s  |  %s  |  %d let  |  spolehlivost %d %%  |  letos %s, loni %s  |  %s" % [Fleet.vname(v), g.lines[v.line_index].name, Fleet.age(g, v), int(v.rel * 100), Game.fmt_money(v.profit_year), Game.fmt_money(v.profit_last), status(g, v)]
+		if v.lost or (not (v is Aircraft) and v.broken > 0.0): b.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
+		elif v.profit_last < 0 and Fleet.age(g, v) >= 2: b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+		b.pressed.connect(func(): vehicle(m, v))
+		body.add_child(b)
+
+## ---------------------------------------------------------------- vehicle detail
+static func vehicle(m, v) -> void:
+	if not is_instance_valid(v): vehicles(m); return
+	var g: Game = m.game
+	var l: Dictionary = g.lines[v.line_index]
+	var k := Fleet.kind_of(g, v)
+	var body: VBoxContainer = m._window(Fleet.vname(v), 700)
+	var life: int = Fleet.LIFE.get(k, 20)
+	var t := "Linka: %s\nStav: %s\nRok výroby: %d (stáří %d let, životnost %d let)\nSpolehlivost: %d %%\nZisk letos: %s, loni: %s\n" % [l.name, status(g, v), int(v.bought), Fleet.age(g, v), life, int(v.rel * 100), Game.fmt_money(v.profit_year), Game.fmt_money(v.profit_last)]
+	if v is Train:
+		t += "Rychlost: %d km/h, výkon: %d kW, palivo: %s\nVagony: %d× %s\n" % [int(v.loco.vmax), int(v.loco.power) * v.n_locos, {"coal": "uhlí", "diesel": "nafta", "electric": "elektřina"}.get(v.loco.fuel, str(v.loco.fuel)), v.wagons.size(), v.wagon.name]
+	elif v is Aircraft:
+		t += "Rychlost: %d km/h, míst: %d, dolet: %d km, potřebná dráha: %d m\nLetů: %d, do údržby zbývá: %d měs.\n" % [int(v.model.speed), int(v.model.cap), int(v.model.get("range", 0)), int(v.model.get("runway", 0)), v.flights, maxi(0, int(Settings.air_maint - v.months_since_maint))]
+	else:
+		t += "Rychlost: %d km/h, kapacita: %d\n" % [int(v.model.speed), int(v.model.cap)]
+	body.add_child(_label(t, 15))
+	var row := HBoxContainer.new(); body.add_child(row)
+	var add := func(text: String, tip: String, fn: Callable) -> void:
+		var b := Button.new(); b.text = text; b.tooltip_text = tip; b.pressed.connect(fn); row.add_child(b)
+	add.call("Ukázat", "Přesune pohled na vozidlo.", func(): m.rig.look_at_point(position(v)))
+	add.call("Rozjet" if v.stopped else "Zastavit", "Zastavené vozidlo stojí, dokud ho nerozjedeš.", func():
+		v.stopped = not v.stopped; vehicle(m, v))
+	if not (v is Aircraft):
+		add.call("Do depa", "Vozidlo zajede do nejbližšího depa na servis.", func():
+			v.to_depot = true; vehicle(m, v))
+	add.call("Klonovat", "Koupí stejné vozidlo na stejnou linku.", func():
+		if Fleet.clone(g, v): Sound.play("cash")
+		vehicle(m, v))
+	var suc := Fleet.successor(g, v)
+	var cur_name: String = v.loco.name if v is Train else v.model.name
+	if not suc.is_empty() and suc.name != cur_name:
+		add.call("Vyměnit za %s" % suc.name, "Výměna za nejnovější model. Staré vozidlo se odečte ve 30 % ceny.", func():
+			if Fleet.renew(g, v): Sound.play("cash")
+			else: m.toast("Na výměnu nemáš dost peněz.")
+			vehicle(m, v))
+	add.call("Prodat", "Prodá vozidlo za 30 % ceny.", func():
+		g.sell_vehicle(v); Sound.play("cash"); vehicles(m))
+	if v is Train:
+		body.add_child(_label("\nPřestavba vagonů (15 % ceny vagonu)", 17))
+		var fl := HFlowContainer.new(); body.add_child(fl)
+		for w in Train.WAGONS:
+			if w.name == v.wagon.name: continue
+			var b := Button.new(); b.text = w.name
+			var ww: Dictionary = w
+			b.pressed.connect(func():
+				Fleet.refit(g, v, ww); vehicle(m, v))
+			fl.add_child(b)
+	body.add_child(_label("\nJízdní řád linky", 17))
+	var ir := HBoxContainer.new(); body.add_child(ir)
+	ir.add_child(_label("Odjezd z první zastávky každých ", 15))
+	var sp := SpinBox.new(); sp.min_value = 0; sp.max_value = 60; sp.step = 1; sp.value = float(l.get("interval", 0)); sp.suffix = "dní"
+	sp.tooltip_text = "0 = bez intervalu, vozidla jedou hned. Jinak čekají, aby mezi nimi byl stejný odstup."
+	sp.value_changed.connect(func(x: float): l["interval"] = x)
+	ir.add_child(sp)
+	var names: Array = []
+	for si in l.stops: names.append(str(g.stops[si].name))
+	var sl := _label("Zastávky: %s" % " → ".join(names), 14, Color(0.75, 0.8, 0.86)); sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(sl)
+	var back := Button.new(); back.text = "← Seznam vozidel"; back.pressed.connect(func(): vehicles(m, k)); body.add_child(back)
+
+## ---------------------------------------------------------------- graphs
+class Graph extends Control:
+	var data: PackedFloat64Array = PackedFloat64Array()
+	var labels: PackedStringArray = PackedStringArray()
+	var money := true
+	func _draw() -> void:
+		var r := Rect2(Vector2(90, 10), size - Vector2(100, 40))
+		draw_rect(r, Color(0.08, 0.1, 0.13), true)
+		var font := get_theme_default_font()
+		if data.size() < 2:
+			draw_string(font, r.position + Vector2(20, 40), "Graf se objeví po dvou měsících hry.", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.8, 0.84, 0.9))
+			return
+		var lo := 0.0; var hi := 1.0
+		for v in data:
+			lo = minf(lo, v); hi = maxf(hi, v)
+		if hi - lo < 1.0: hi = lo + 1.0
+		for i in 5:
+			var f := i / 4.0
+			var y := r.position.y + r.size.y * (1.0 - f)
+			draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(1, 1, 1, 0.12), 1.0)
+			var val := lo + (hi - lo) * f
+			draw_string(font, Vector2(4, y + 5), Game.fmt_money(int(val)) if money else str(int(val)), HORIZONTAL_ALIGNMENT_LEFT, 84, 12, Color(0.8, 0.84, 0.9))
+		if lo < 0.0:
+			var y0 := r.position.y + r.size.y * (1.0 - (0.0 - lo) / (hi - lo))
+			draw_line(Vector2(r.position.x, y0), Vector2(r.end.x, y0), Color(1, 0.5, 0.4, 0.7), 1.5)
+		var pts := PackedVector2Array()
+		for i in data.size():
+			pts.append(Vector2(r.position.x + r.size.x * i / float(data.size() - 1), r.position.y + r.size.y * (1.0 - (data[i] - lo) / (hi - lo))))
+		draw_polyline(pts, Color(0.35, 0.8, 1.0), 2.5, true)
+		var step := maxi(1, data.size() / 6)
+		for i in range(0, data.size(), step):
+			draw_string(font, Vector2(pts[i].x - 16, r.end.y + 18), labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.8, 0.84, 0.9))
+
+static func graphs(m, key := "money") -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Grafy firmy", 860)
+	var bar := HFlowContainer.new(); body.add_child(bar)
+	for gr in GRAPHS:
+		var b := Button.new(); b.text = gr[1]; b.toggle_mode = true; b.button_pressed = gr[0] == key
+		var kk: String = gr[0]
+		b.pressed.connect(func(): graphs(m, kk))
+		bar.add_child(b)
+	var c := Graph.new(); c.custom_minimum_size = Vector2(800, 340)
+	c.money = key in ["money", "income", "value"]
+	for h in g.history:
+		c.data.append(float(h.get(key, 0)))
+		c.labels.append("%d/%d" % [int(h.m), int(h.y) % 100])
+	body.add_child(c)
+	if not g.history.is_empty():
+		var h: Dictionary = g.history[g.history.size() - 1]
+		body.add_child(_label("Poslední měsíc: peníze %s, tržby %s, hodnota firmy %s, cestující %d, vozidel %d" % [Game.fmt_money(int(h.money)), Game.fmt_money(int(h.income)), Game.fmt_money(int(h.value)), int(h.pass), int(h.fleet)], 14, Color(0.75, 0.8, 0.86)))
+
+## ---------------------------------------------------------------- news history
+static func news(m) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Zprávy", 760)
+	if g.news.is_empty():
+		body.add_child(_label("Zatím žádné zprávy.", 15, Color(0.75, 0.8, 0.86)))
+	for i in range(g.news.size() - 1, -1, -1):
+		var n: Array = g.news[i]
+		var l := _label("%s   %s" % [n[0], n[1]], 14)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(l)
+
+## ---------------------------------------------------------------- cheats
+static func cheats(m) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Cheaty", 520)
+	body.add_child(_label("Pro zkoušení hry. Použité cheaty se zapíšou do uložené hry.", 14, Color(0.75, 0.8, 0.86)))
+	var add := func(text: String, fn: Callable) -> void:
+		var b := Button.new(); b.text = text; b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func():
+			fn.call(); g.cheated = true; cheats(m))
+		body.add_child(b)
+	add.call("Přidat 10 000 000 Kč", func(): g.money += 10000000)
+	add.call("Přidat 1 000 000 000 Kč", func(): g.money += 1000000000)
+	add.call("Posunout rok o 1 dopředu (teď %d)" % g.year, func(): g.year += 1)
+	add.call("Posunout rok o 10 dopředu", func(): g.year += 10)
+	add.call("Posunout rok o 10 zpět", func(): g.year = maxi(1900, g.year - 10))
+	add.call("Poruchy vozidel: %s" % ["žádné", "omezené", "běžné"][Settings.breakdowns], func(): Settings.breakdowns = (Settings.breakdowns + 1) % 3)
+	add.call("Opravit všechna vozidla (spolehlivost 100 %)", func():
+		for v in Fleet.all(g):
+			v.rel = 1.0
+			if not (v is Aircraft): v.broken = 0.0)
+	if g.cheated: body.add_child(_label("V této hře už byly cheaty použité.", 14, Color(1.0, 0.85, 0.4)))
+
+## ---------------------------------------------------------------- companies and league table
+static func league(m) -> void:
+	var g: Game = m.game
+	g.ensure_companies()
+	var body: VBoxContainer = m._window("Firmy a žebříček", 760)
+	var rows: Array = []
+	for ci in g.companies.size():
+		var co: Dictionary = g.companies[ci]
+		var nl := 0; var nv := 0
+		for l in g.lines:
+			if l.alive and int(l.get("owner", 0)) == ci:
+				nl += 1; nv += l.buses.size()
+		var st: Dictionary = co.state if ci != g.company else {"money": g.money, "loan": g.loan, "rating": g.rating}
+		rows.append([g.value_of(ci), ci, nl, nv, st])
+	rows.sort_custom(func(a, b): return a[0] > b[0])
+	var place := 1
+	for r in rows:
+		var co: Dictionary = g.companies[r[1]]
+		var st: Dictionary = r[4]
+		var col := Color(1, 1, 1)
+		var parts: PackedStringArray = str(co.colour).split(",")
+		if parts.size() == 3: col = Color(float(parts[0]), float(parts[1]), float(parts[2])).lightened(0.45)
+		var head := _label("%d. %s%s" % [place, co.name, "  (ty)" if r[1] == 0 else ("  – zkrachovala" if co.get("dead", false) else "")], 19, col)
+		body.add_child(head)
+		var txt := "Hodnota firmy: %s   |   peníze: %s   |   úvěr: %s\nLinky: %d   |   vozidla: %d   |   hodnocení na burze: %d" % [Game.fmt_money(int(r[0])), Game.fmt_money(int(st.money)), Game.fmt_money(int(st.loan)), r[2], r[3], int(st.rating)]
+		if co.get("ai", false): txt += "\nPovaha: %s – %s" % [co.style, Rival.STYLE_INFO.get(co.style, "")]
+		body.add_child(_label(txt + "\n", 14, Color(0.8, 0.84, 0.9)))
+		place += 1
+	if g.companies.size() == 1:
+		body.add_child(_label("Hraješ bez konkurence. Konkurenty zvolíš při zakládání nové hry.", 14, Color(0.75, 0.8, 0.86)))

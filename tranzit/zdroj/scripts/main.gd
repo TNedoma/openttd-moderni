@@ -16,6 +16,11 @@ const HELP := -1
 const HELP_TOWNS := -2
 const HELP_INDS := -3
 const HELP_SUBS := -4
+const WIN_VEH := -5
+const WIN_GRAPH := -6
+const WIN_NEWS := -7
+const WIN_CHEAT := -8
+const WIN_LEAGUE := -9
 var sig_type := 1
 var help_panel: PanelContainer
 
@@ -67,6 +72,7 @@ func _ready() -> void:
 		for a in args:
 			if a.begins_with("--map="): gp["map"] = a.substr(6)
 			if a.begins_with("--climate="): gp["climate"] = int(a.substr(10))
+			if a.begins_with("--rivals="): gp["rivals"] = int(a.substr(9))
 		_start_game(gp)
 	elif not pending_start.is_empty():
 		var ps := pending_start
@@ -146,6 +152,8 @@ func _start_game(p: Dictionary) -> void:
 		SaveGame.restore(game, p.load)
 	else:
 		game.setup(int(p.seed), int(p.year), int(p.towns), p)
+		Rival.create(game, int(p.get("rivals", 0)), game.money)
+	game.ensure_companies()
 	rig = CameraRig.new(); rig.game = game
 	add_child(rig)
 	var c: Vector2i = game.towns[0].center if not game.towns.is_empty() else Vector2i(World.NX / 2, World.NZ / 2)
@@ -158,6 +166,7 @@ func _start_game(p: Dictionary) -> void:
 	_build_ui()
 	game.money_changed.connect(_update_top)
 	game.message.connect(toast)
+	game.message.connect(game.add_news)
 	game.sfx.connect(func(n): Sound.play(n))
 	if Sound.inst != null: Sound.inst.game = game
 	_update_top()
@@ -346,6 +355,7 @@ var CATS := [
 	["ship", "ship", "Vodní doprava (Shift+F9)", [[Tool.CANAL, "canal", "Kanál (1) – táhni, na svahu vznikne plavební komora", ""], [Tool.RIVER, "river", "Řeka (7) – táhni", ""], [Tool.DOCK, "dock", "Přístav (5) – na břeh u vody", ""], [Tool.SDEPOT, "ship_depot", "Lodní depo (4) – na vodu", ""], [Tool.BUOY, "buoy", "Bóje (6) – loď kolem ní propluje, určuje trasu", ""], [Tool.BRIDGE, "aqueduct", "Akvadukt (8) – most pro kanál, táhni mezi dvěma kanály", ""], [Tool.LINE, "ship", "Nová lodní linka – klikej na přístavy a bóje", "ship"]]],
 	["plane", "plane", "Letecká doprava (Shift+F10)", [[Tool.AIRPORT, "airport", "Malé letiště 4×6 (od 1920) – R otočí", "", 0], [Tool.AIRPORT, "airport", "Městské letiště 6×9 (od 1950)", "", 1], [Tool.AIRPORT, "airport", "Metropolitní letiště 8×12 (od 1970)", "", 2], [Tool.AIRPORT, "airport", "Mezinárodní letiště 10×15 (od 1990)", "", 3], [Tool.AIRPORT, "airport", "Mezikontinentální letiště 12×20 (od 2005)", "", 4], [Tool.AIRPORT, "heliport", "Heliport (od 1960)", "", 5], [Tool.AIRPORT, "heli", "Helidepo s hangárem (od 1965)", "", 6], [Tool.AIRPORT, "hq", "Heliport na střeše budovy s aspoň 4 patry (od 1975)", "", 7], [Tool.LINE, "plane", "Nová letecká linka – klikej na letiště", "air"]]],
 	["towns", "city", "Města, průmysl a dotace (F5, F6, F12)", [[HELP_TOWNS, "city", "Seznam měst (F5)", ""], [HELP_INDS, "factory", "Průmysl (F12)", ""], [HELP_SUBS, "subsidy", "Dotace (F6)", ""], [Tool.FOUNDTOWN, "newtown", "Založit nové město", ""]]],
+	["firm", "hq", "Firma: vozidla, grafy, zprávy", [[WIN_VEH, "bus", "Seznam vozidel (F9)", ""], [WIN_GRAPH, "money", "Grafy firmy (F11)", ""], [WIN_NEWS, "sign", "Zprávy (F10)", ""], [WIN_LEAGUE, "hq", "Firmy a žebříček (F4)", ""], [WIN_CHEAT, "help", "Cheaty (Ctrl+Alt+C)", ""]]],
 	["bulldoze", "bulldoze", "Bourání (D)", []],
 	["lines", "lines", "Linky a vozidla (Shift+F1, Shift+F2)", []],
 	["money", "money", "Finance a daně (F8)", []],
@@ -505,6 +515,11 @@ func _show_sub(cid: String) -> void:
 					if tv == HELP_TOWNS: _towns_window(); return
 					if tv == HELP_INDS: _industry_window(); return
 					if tv == HELP_SUBS: _subsidy_window(); return
+					if tv == WIN_VEH: Windows.vehicles(self); return
+					if tv == WIN_GRAPH: Windows.graphs(self); return
+					if tv == WIN_NEWS: Windows.news(self); return
+					if tv == WIN_CHEAT: Windows.cheats(self); return
+					if tv == WIN_LEAGUE: Windows.league(self); return
 					if lk != "": line_kind = lk
 					if prm != null: _set_param(tv, prm)
 					set_tool(tv))
@@ -717,7 +732,7 @@ func _refresh_lines() -> void:
 	var any := false
 	for li in game.lines.size():
 		var l: Dictionary = game.lines[li]
-		if not l.alive:
+		if not l.alive or int(l.get("owner", 0)) != 0:
 			continue
 		any = true
 		var row := HBoxContainer.new()
@@ -866,6 +881,8 @@ func _key(e: InputEventKey) -> void:
 			KEY_2: _toggle_view("trees")
 			KEY_3, KEY_X: _toggle_view("bld")
 			KEY_S: _screenshot()
+			KEY_C:
+				if e.alt_pressed: Windows.cheats(self)
 		return
 	if e.shift_pressed:
 		match k:
@@ -899,6 +916,10 @@ func _key(e: InputEventKey) -> void:
 		KEY_F5: _towns_window()
 		KEY_F6: _subsidy_window()
 		KEY_F12: _industry_window()
+		KEY_F9: Windows.vehicles(self)
+		KEY_F4: Windows.league(self)
+		KEY_F10: Windows.news(self)
+		KEY_F11: Windows.graphs(self)
 		KEY_A: _show_sub("rail"); set_tool(Tool.RAIL)
 		KEY_D: set_tool(Tool.BULLDOZE)
 		KEY_Q: set_tool(Tool.LOWER)

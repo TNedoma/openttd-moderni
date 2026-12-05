@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.16)
+TRANZIT – 3D dopravní hra (verze 0.17)
 ====================================================
 
 SPUŠTĚNÍ
@@ -212,6 +212,24 @@ NOVÉ VE VERZI 0.16
   Concorde (1976–2003): 2 150 km/h, dráha 3 600 m, hodně hlučný, velmi drahý provoz.
 - Hra je rozdělená na Tranzit.exe (engine), Tranzit.pck (program) a grafika.pck (grafika).
   Aktualizace teď stahuje jen pár MB, grafiku jen když se změní.
+
+NOVÉ VE VERZI 0.17
+- Konkurenční firmy. Při zakládání hry zvolíš 0 až 4 konkurenty. Mají stejné peníze
+  a stejná pravidla jako ty: úvěry, daně, údržbu, pojištění, poruchy i nehody.
+  Staví zastávky, depa, silnice mezi městy a později letiště. Sledují, které tvoje linky
+  vydělávají, a jdou ti tam konkurovat. Ztrátové linky ruší. Zadlužená firma zkrachuje.
+  Každá má povahu: dravá si bere úvěry, opatrná staví jen za své, kopírák jde za tebou.
+  Občas zkusí uplatit radnici. Když jí to projde, klesne ti hodnocení ve městě.
+  Když ne, dostane pokutu a propadne se na burze.
+- Okno Firmy a žebříček (F4): pořadí firem podle hodnoty, peníze, úvěr, linky, vozidla.
+- Seznam vozidel (F9): řazení podle zisku, stáří, spolehlivosti a linky.
+  Klikni na vozidlo: zastavit, poslat do depa, klonovat, vyměnit za novější, prodat,
+  přestavět vagony, nastavit interval odjezdů linky.
+- Grafy firmy (F11): peníze, tržby, hodnota firmy, cestující, hodnocení, počet vozidel.
+- Zprávy (F10): posledních 80 zpráv s datem.
+- Cheaty (Ctrl+Alt+C): peníze, posun roku, poruchy, oprava vozidel.
+- Nová skupina tlačítek Firma na horní liště.
+- Zastávky konkurence nejde zbourat ani použít na vlastní lince.
 
 CO ZATÍM CHYBÍ (další verze)
 Podzemní metro, počítačoví protihráči, úplatky samosprávě, kopírování staveb,

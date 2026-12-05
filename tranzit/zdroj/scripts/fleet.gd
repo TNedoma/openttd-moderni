@@ -5,8 +5,12 @@ extends RefCounted
 
 const LIFE := {"bus": 12, "truck": 12, "tram": 25, "ship": 30, "train": 30, "air": 25}
 
+## Vehicles of the acting company.
 static func all(g: Game) -> Array:
-	return g.buses + g.trains + g.planes
+	var out: Array = []
+	for v in g.buses + g.trains + g.planes:
+		if not (v is Car) and g.mine(v): out.append(v)
+	return out
 
 static func kind_of(g: Game, v) -> String:
 	return g.lines[v.line_index].kind

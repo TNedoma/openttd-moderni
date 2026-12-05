@@ -249,6 +249,55 @@ func _test_growth(g: Game) -> void:
 		if s.alive and str(s.name).begins_with(aname + "-" + bname): renamed += 1
 	check(g.towns[a].pop == pa + pb and g.towns[b].pop == 0 and renamed == stops_named and g.lines.size() == lines_before and g.town_of(g.towns[b].center) != b, "village %s merged into %s: %d stations renamed, lines kept" % [bname, aname, renamed])
 
+func _test_company(g: Game) -> void:
+	var n0 := g.history.size()
+	g._new_month()
+	check(g.history.size() == n0 + 1 and g.history[-1].has("value"), "monthly record for graphs kept")
+	g.add_news("zkouška")
+	check(g.news.size() > 0 and g.news[-1][1] == "zkouška", "news history kept")
+	var all := Fleet.all(g)
+	if all.is_empty(): return
+	var v = all[0]
+	var cnt := all.size(); var m0 := g.money
+	g.sell_vehicle(v)
+	check(Fleet.all(g).size() == cnt - 1 and g.money > m0, "single vehicle sold")
+
+func _test_rivals(g: Game) -> void:
+	var m0 := g.money
+	Rival.create(g, 2, 30000000)
+	var opened := 0
+	for ci in range(1, g.companies.size()):
+		g.act_as(ci)
+		g.set_block_signals(false)
+		var cb := func(m: String) -> void: print("RIVAL MSG: ", m)
+		g.message.connect(cb)
+		for k in 3:
+			if Rival._expand_bus(g, ci, g.companies[ci]): opened += 1
+		Rival._expand_air(g, ci, g.companies[ci])
+		Rival._politics(g, ci, g.companies[ci])
+		Rival.month(g, ci)
+		g.message.disconnect(cb)
+	g.act_as(0)
+	check(g.money == m0 and g.company == 0, "rivals spend their own money, not the player's")
+	var rl := 0; var rv := 0
+	for l in g.lines:
+		if int(l.get("owner", 0)) > 0 and l.alive:
+			rl += 1; rv += l.buses.size()
+	check(opened > 0 and rl > 0 and rv > 0, "rivals opened %d lines with %d vehicles" % [rl, rv])
+	var before: int = g.companies[1].state.money
+	for i in 1500: g.step(0.1)
+	check(g.company == 0 and int(g.companies[1].state.money) != before, "rival accounts run on their own (%s -> %s)" % [Game.fmt_money(before), Game.fmt_money(int(g.companies[1].state.money))])
+	var earned := 0
+	for ci in range(1, g.companies.size()): earned += int(g.companies[ci].state.ledger.income) + int(g.companies[ci].state.ledger_last.get("income", 0))
+	check(earned > 0, "rival vehicles earn money (%s)" % Game.fmt_money(earned))
+	var si := -1
+	for k in g.stops.size():
+		if g.stops[k].alive and int(g.stops[k].get("owner", 0)) > 0 and not g.stops[k].get("airport", false): si = k
+	if si >= 0:
+		g.bulldoze(g.stops[si].tile)
+		check(g.stops[si].alive, "player cannot demolish a rival's stop")
+	check(g.value_of(1) != 0 and g.pending_news.size() >= 0, "league values computed")
+
 func _airport_site(g: Game, c: Vector2i, kind: int) -> Vector2i:
 	var w := g.world
 	for r in range(6, 70, 2):
@@ -828,6 +877,27 @@ func run(main) -> void:
 	_test_air(g)
 	_test_towns(g)
 	_test_growth(g)
+	_test_company(g)
+	_test_rivals(g)
+	if OS.has_environment("AISIM"):
+		for y in 8:
+			for i in 3650: g.step(0.1)
+			for ci in range(1, g.companies.size()):
+				var co: Dictionary = g.companies[ci]
+				var nl := 0; var nv := 0
+				for l in g.lines:
+					if l.alive and int(l.get("owner", 0)) == ci:
+						nl += 1; nv += l.buses.size()
+				print("AISIM %d %s money %s loan %s lines %d veh %d last income %s dead %s" % [g.year, co.name, Game.fmt_money(int(co.state.money)), Game.fmt_money(int(co.state.loan)), nl, nv, Game.fmt_money(int(co.state.ledger_last.get("income", 0))), str(co.get("dead", false))])
+	# every company window opens without a script error
+	if main.get("lines_panel") != null and main.lines_panel != null:
+		Windows.vehicles(main); Windows.vehicles(main, "train", "age")
+		for v in Fleet.all(g).slice(0, 40): Windows.vehicle(main, v)
+		for gr in Windows.GRAPHS: Windows.graphs(main, gr[0])
+		Windows.news(main); Windows.cheats(main); Windows.league(main)
+		main._towns_window(); main._industry_window(); main._subsidy_window()
+		main._close_win()
+		check(true, "company windows open")
 	# a station on bare land brings its own track
 	var site := _station_site(g, g.towns[g.towns.size() - 1].center, 3)
 	if not site.is_empty():
