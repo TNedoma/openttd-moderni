@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.26)
+TRANZIT – 3D dopravní hra (verze 0.27)
 ====================================================
 
 SPUŠTĚNÍ
@@ -337,8 +337,20 @@ NOVÉ VE VERZI 0.26
 - Dole je stavový řádek jako v OpenTTD: datum, poslední zpráva a peníze.
   Klik na zprávu otevře historii zpráv.
 
+NOVÉ VE VERZI 0.27
+- Úprava příkazů linky (okno Linky): klikni na zastávku v seznamu. Jde posunout dřív nebo
+  později, odebrat, a přidat příkaz „po této zastávce zajet do depa na servis“.
+  Tlačítkem + zastávka přidáš na konec linky další zastávky klikáním na mapě.
+- Okno stanice: klikni na zastávku nebo nádraží. Vidíš hodnocení, čekající cestující a náklad,
+  co stanice přijímá, které linky sem jezdí, a můžeš ji přejmenovat.
+- Výkupní ceny nákladu (nabídka Firma): kolik dostaneš za tunu podle doby přepravy.
+- Skupiny linek: v okně vozidla napíšeš skupinu linky a v seznamu vozidel podle ní filtruješ.
+- Špendlík v titulku okna: okno zůstane otevřené, i když otevřeš další.
+- Vrtulníky mají správný trup, ocas a ocasní rotor. Letadla mají skutečné délky
+  (A380 72,7 m, Concorde 61,7 m, L-410 14,4 m).
+
 CO ZATÍM CHYBÍ (další verze)
-cestující s cílem cesty, mapa toků nákladu, další pohledová okna, hra po síti.
+Cestující s cílem cesty (cargodist), hra po síti, plovoucí stavební lišty.
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.

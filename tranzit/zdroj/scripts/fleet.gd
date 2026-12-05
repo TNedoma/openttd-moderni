@@ -145,3 +145,9 @@ static func skip_stop(g: Game, l: Dictionary, k: int, load: float) -> bool:
 	if o & Game.ORD_SKIP_FULL and load >= 0.95: return true
 	if o & Game.ORD_SKIP_EMPTY and load < 0.02: return true
 	return false
+
+## Order "visit the depot after this stop": called when a vehicle has finished at stop k.
+static func depot_order(g: Game, v, k: int) -> void:
+	if g.order_at(g.lines[v.line_index], k) & Game.ORD_DEPOT:
+		if v is Aircraft: v.months_since_maint = float(Settings.air_maint) + 1.0
+		else: v.need_fuel = true

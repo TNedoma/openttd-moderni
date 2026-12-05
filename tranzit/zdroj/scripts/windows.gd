@@ -42,9 +42,21 @@ static func vehicles(m, kind := "", sort := "profit") -> void:
 		var ss: String = s[0]
 		b.pressed.connect(func(): vehicles(m, kind, ss))
 		sbar.add_child(b)
+	var groups := {}
+	for l in g.lines:
+		if l.alive and int(l.get("owner", 0)) == 0 and str(l.get("group", "")) != "": groups[str(l.group)] = true
+	if not groups.is_empty():
+		var gb := HFlowContainer.new(); body.add_child(gb)
+		gb.add_child(_label("Skupina: ", 14, Color(0.75, 0.8, 0.86)))
+		for gname in [""] + groups.keys():
+			var b := Button.new(); b.text = "všechny" if gname == "" else str(gname); b.toggle_mode = true; b.button_pressed = m.get("veh_group") == gname
+			var gv: String = gname
+			b.pressed.connect(func():
+				m.veh_group = gv; vehicles(m, kind, sort))
+			gb.add_child(b)
 	var list: Array = []
 	for v in Fleet.all(g):
-		if kind == "" or Fleet.kind_of(g, v) == kind: list.append(v)
+		if (kind == "" or Fleet.kind_of(g, v) == kind) and (m.veh_group == "" or str(g.lines[v.line_index].get("group", "")) == m.veh_group): list.append(v)
 	match sort:
 		"profit": list.sort_custom(func(a, b): return a.profit_last + a.profit_year > b.profit_last + b.profit_year)
 		"age": list.sort_custom(func(a, b): return a.bought < b.bought)
@@ -110,6 +122,11 @@ static func vehicle(m, v) -> void:
 			b.pressed.connect(func():
 				Fleet.refit(g, v, ww); vehicle(m, v))
 			fl.add_child(b)
+	var gr := HBoxContainer.new(); body.add_child(gr)
+	gr.add_child(_label("Skupina linky: ", 15))
+	var gle := LineEdit.new(); gle.text = str(l.get("group", "")); gle.placeholder_text = "např. Příměstské, Uhlí, Expresy"; gle.custom_minimum_size = Vector2(300, 0); gle.max_length = 24
+	gle.text_changed.connect(func(t: String): l["group"] = t.strip_edges())
+	gr.add_child(gle)
 	body.add_child(_label("\nJízdní řád linky", 17))
 	var ir := HBoxContainer.new(); body.add_child(ir)
 	ir.add_child(_label("Odjezd z první zastávky každých ", 15))
@@ -471,3 +488,70 @@ static func stations(m) -> void:
 		var tv: Vector2i = s.tile
 		b.pressed.connect(func(): m.rig.look_at_point(g.world.center(tv.x, tv.y)))
 		body.add_child(b)
+
+## ---------------------------------------------------------------- station window
+static func station(m, si: int) -> void:
+	var g: Game = m.game
+	var s: Dictionary = g.stops[si]
+	if not s.alive: return
+	var body: VBoxContainer = m._window(str(s.name), 700)
+	var own: bool = int(s.get("owner", 0)) == 0
+	if own:
+		var rr := HBoxContainer.new(); body.add_child(rr)
+		rr.add_child(_label("Název: ", 14, Color(0.75, 0.8, 0.86)))
+		var le := LineEdit.new(); le.text = str(s.name); le.custom_minimum_size = Vector2(360, 0); le.max_length = 40
+		le.text_submitted.connect(func(t: String):
+			if t.strip_edges() != "":
+				s.name = t.strip_edges()
+				if s.has("label"): s.label.text = s.name
+			station(m, si))
+		rr.add_child(le)
+	else:
+		body.add_child(_label("Patří firmě %s." % g.companies[int(s.owner)].name, 15))
+	var rating := int(s.get("rating", 50.0))
+	var txt := "Hodnocení stanice: %d %% (%s)\nČeká cestujících: %d\nObyvatel v dosahu: %d (dosah %d políček)\n%s" % [rating, "výborné" if rating >= 80 else ("dobré" if rating >= 60 else ("průměrné" if rating >= 40 else "špatné – cestující odcházejí")), int(s.waiting), int(s.catchment), g.cover_of(s), "Přijímá cestující." if s.accepts else "V dosahu bydlí málo lidí, cestující sem nejezdí."]
+	if s.has("station_name"): txt += "\nSoučást stanice %s (%d částí, společní cestující i náklad)." % [s.station_name, g.group_members(g.group_of(si)).size()]
+	body.add_child(_label(txt, 15))
+	body.add_child(_label("\nČekající náklad", 17))
+	var anyc := false
+	for c in s.cargo:
+		if int(s.cargo[c]) > 0:
+			anyc = true
+			body.add_child(_label("%s: %d t" % [Industry.cargo_name(c), int(s.cargo[c])], 15))
+	if not anyc: body.add_child(_label("Žádný.", 14, Color(0.75, 0.8, 0.86)))
+	var acc: Array = []
+	for c in Industry.CARGO:
+		if Industry.accepts(g, si, c) != -1: acc.append(Industry.cargo_name(c))
+	var al := _label("\nPřijímá náklad: %s" % (", ".join(acc) if not acc.is_empty() else "nic"), 15); al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(al)
+	for ii in s.inds: body.add_child(_label("V dosahu: %s" % g.industries[ii].name, 14, Color(0.75, 0.8, 0.86)))
+	body.add_child(_label("\nLinky", 17))
+	var nl := 0
+	for li in g.lines.size():
+		var l: Dictionary = g.lines[li]
+		if not l.alive or not l.stops.has(si): continue
+		nl += 1
+		body.add_child(_label("%s – %d vozidel%s" % [l.name, l.buses.size(), "" if int(l.get("owner", 0)) == 0 else " (konkurence)"], 15))
+	if nl == 0: body.add_child(_label("Sem zatím nejezdí žádná linka.", 14, Color(1.0, 0.85, 0.4)))
+	var go := Button.new(); go.text = "Ukázat na mapě"; go.focus_mode = Control.FOCUS_NONE
+	var tv: Vector2i = s.tile
+	go.pressed.connect(func(): m.rig.look_at_point(g.world.center(tv.x, tv.y)))
+	body.add_child(go)
+
+## ---------------------------------------------------------------- cargo payment rates
+static func cargo_rates(m) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Výkupní ceny", 760)
+	var note := _label("Kolik dostaneš za 1 cestujícího nebo 1 tunu vezenou 40 políček (20 km). Čím déle je náklad na cestě, tím méně. Pomalá doprava se u drahého zboží nevyplatí.", 14, Color(0.75, 0.8, 0.86))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; body.add_child(note)
+	var grid := GridContainer.new(); grid.columns = 5; grid.add_theme_constant_override("h_separation", 26); body.add_child(grid)
+	for h in ["Náklad", "do 10 dní", "30 dní", "60 dní", "90 dní"]: grid.add_child(_label(h, 15))
+	var dist := 40.0
+	var rows: Array = [["Cestující", 45.0, 12.0, 0.35]]
+	for c in Industry.CARGO: rows.append([str(Industry.CARGO[c][0]), float(Industry.CARGO[c][1]), 20.0, 0.4])
+	rows.sort_custom(func(a, b): return a[1] > b[1])
+	for r in rows:
+		grid.add_child(_label(str(r[0]), 15))
+		for days in [10.0, 30.0, 60.0, 90.0]:
+			var fac := clampf(1.6 - days / (dist * 0.5 + float(r[2])), float(r[3]), 1.0)
+			grid.add_child(_label(Game.fmt_money(int(dist * float(r[1]) * fac * g.fare_index())), 15))

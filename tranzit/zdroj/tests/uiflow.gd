@@ -161,5 +161,25 @@ func run(main) -> void:
 				if trn.tile.x >= gs2.x + 26: reached_b = true
 				if reached_b and trn.tile.x <= gs2.x + 5: back_a = true; break
 			check(not trn.lost and reached_b and back_a, "train runs to the far station and back")
+	# order list editing
+	var el := -1
+	for lq in g.lines.size():
+		if g.lines[lq].alive and g.lines[lq].kind == "bus" and int(g.lines[lq].get("owner", 0)) == 0: el = lq
+	if el >= 0 and spots.size() >= 3:
+		main._set_param(main.Tool.STOP, "bus"); main.set_tool(main.Tool.STOP); main._click(spots[1])
+		var s3: int = w.stop[w.idx(spots[1].x, spots[1].y)]
+		var n_before: int = g.lines[el].stops.size()
+		main.line_kind = "bus"; main.set_tool(main.Tool.LINE); main.append_li = el
+		main._click(spots[1])
+		check(s3 >= 0 and g.lines[el].stops.size() == n_before + 1 and g.lines.size() > el, "stop added to an existing line with the line tool")
+		main._finish_line()
+		var first: int = g.lines[el].stops[0]
+		check(g.line_move_stop(el, 0, 1) and g.lines[el].stops[1] == first, "stop moved later in the order")
+		check(g.line_remove_stop(el, 1) and g.lines[el].stops.size() == n_before, "stop removed from the line")
+		g.set_order(el, 0, Game.ORD_DEPOT, true)
+		main.toggle_lines(); main._refresh_lines()
+		Windows.station(main, s3); Windows.cargo_rates(main); main.veh_group = ""; Windows.vehicles(main)
+		for i in 600: g.step(0.1)
+		check(not g.lines[el].buses.is_empty() and not g.lines[el].buses[0].lost, "vehicles keep running after the order list changed")
 	print("UI RESULT %s (%d)" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit()

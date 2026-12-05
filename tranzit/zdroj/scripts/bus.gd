@@ -378,6 +378,7 @@ func _arrive() -> void:
 		loading = false
 	else:
 		retry = 0.5
+	Fleet.depot_order(game, self, target % l.stops.size())
 	target = (target + 1) % l.stops.size()
 	if need_fuel: to_depot = true
 	pts = PackedVector3Array()

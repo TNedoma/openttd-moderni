@@ -577,6 +577,7 @@ func _arrive() -> void:
 		loading = true
 		return
 	loading = false
+	Fleet.depot_order(game, self, target % l.stops.size())
 	target = (target + 1) % l.stops.size()
 	if need_fuel:
 		for dp in game.depots:

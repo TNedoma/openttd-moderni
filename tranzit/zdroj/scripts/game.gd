@@ -183,7 +183,7 @@ const ORD_NO_LOAD := 4
 const ORD_TRANSFER := 8
 const ORD_SKIP_FULL := 16
 const ORD_SKIP_EMPTY := 32
-const ORDER_NAMES := [[1, "Čekat na plné naložení"], [2, "Nevykládat"], [4, "Nenakládat"], [8, "Překládka: vyložit sem a odjet prázdný"], [16, "Podmínka: přeskočit, když je vůz plný"], [32, "Podmínka: přeskočit, když je vůz prázdný"]]
+const ORDER_NAMES := [[1, "Čekat na plné naložení"], [2, "Nevykládat"], [4, "Nenakládat"], [64, "Po této zastávce zajet do depa na servis"], [8, "Překládka: vyložit sem a odjet prázdný"], [16, "Podmínka: přeskočit, když je vůz plný"], [32, "Podmínka: přeskočit, když je vůz prázdný"]]
 const ORDER_SHORT := {1: "plně naložit", 2: "nevykládat", 4: "nenakládat", 8: "překládka", 16: "přeskočit plný", 32: "přeskočit prázdný"}
 const RAIL_DEPOT_COST := 120000
 var money := 3000000
@@ -2655,10 +2655,59 @@ func set_order(li: int, k: int, flag: int, on: bool) -> void:
 	if on and flag == ORD_NO_UNLOAD: o[k] = int(o[k]) & ~ORD_TRANSFER
 	l["orders"] = o
 
+## ---------------------------------------------------------------- editing the order list of a line
+const ORD_DEPOT := 64
+
+func _vehicles_replan(li: int) -> void:
+	var n: int = lines[li].stops.size()
+	for v in lines[li].buses:
+		v.target = v.target % maxi(n, 1)
+
+## Move stop k of line li one place earlier (d = -1) or later (d = 1).
+func line_move_stop(li: int, k: int, d: int) -> bool:
+	var l: Dictionary = lines[li]
+	var j := k + d
+	if j < 0 or j >= l.stops.size(): return false
+	var o: Array = l.get("orders", [])
+	while o.size() < l.stops.size(): o.append(0)
+	var t = l.stops[k]; l.stops[k] = l.stops[j]; l.stops[j] = t
+	var t2 = o[k]; o[k] = o[j]; o[j] = t2
+	l["orders"] = o
+	_vehicles_replan(li)
+	return true
+
+func line_remove_stop(li: int, k: int) -> bool:
+	var l: Dictionary = lines[li]
+	if l.stops.size() <= 2:
+		message.emit("Linka musí mít aspoň dvě zastávky."); return false
+	var o: Array = l.get("orders", [])
+	while o.size() < l.stops.size(): o.append(0)
+	l.stops.remove_at(k); o.remove_at(k)
+	l["orders"] = o
+	_vehicles_replan(li)
+	return true
+
+## Add stop si at the end of line li (the same checks as for a new line).
+func line_add_stop(li: int, si: int) -> bool:
+	var l: Dictionary = lines[li]
+	if l.stops.has(si) and l.stops[l.stops.size() - 1] == si:
+		message.emit("Tahle zastávka už je na konci linky."); return false
+	var probe: Array = [l.stops[l.stops.size() - 1], si]
+	var n0 := lines.size()
+	var test := create_line(probe, str(l.kind))
+	if test < 0: return false
+	lines.remove_at(n0)          # the probe line was only a connectivity check
+	l.stops.append(si)
+	var o: Array = l.get("orders", [])
+	while o.size() < l.stops.size(): o.append(0)
+	l["orders"] = o
+	message.emit("Zastávka %s přidána na linku %s." % [stops[si].name, l.name])
+	return true
+
 func orders_text(l: Dictionary, k: int) -> String:
 	var parts: Array = []
 	for f in ORDER_NAMES:
-		if order_at(l, k) & int(f[0]): parts.append(ORDER_SHORT[f[0]])
+		if order_at(l, k) & int(f[0]): parts.append(str(ORDER_SHORT.get(f[0], "depo")))
 	return ", ".join(parts)
 
 ## Is there another stop on the line where cargo c can be unloaded (accepted or transferred)?

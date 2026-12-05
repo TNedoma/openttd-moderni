@@ -28,6 +28,7 @@ const WIN_BP := -13
 const WIN_RULES := -14
 const WIN_SCORE := -15
 const WIN_STATIONS := -16
+const WIN_RATES := -17
 var sig_type := 1
 var help_panel: PanelContainer
 var minimap: Minimap
@@ -40,6 +41,8 @@ var st_money: Label
 var line_bar_label: Label
 var pending_model: Dictionary = {}     # vehicle chosen in a depot, bought when the new line is finished
 var sig_gap := 4
+var veh_group := ""
+var append_li := -1                    # line that gets more stops from the line tool
 var st_tracks := 1
 var st_len := 4
 var st_rot := 0
@@ -392,7 +395,7 @@ var CATS := [
 	["ship", "ship", "Vodní doprava (Shift+F9)", [[Tool.CANAL, "canal", "Kanál (1) – táhni, na svahu vznikne plavební komora", ""], [Tool.RIVER, "river", "Řeka (7) – táhni", ""], [Tool.DOCK, "dock", "Přístav (5) – na břeh u vody", ""], [Tool.SDEPOT, "ship_depot", "Lodní depo (4) – na vodu", ""], [Tool.BUOY, "buoy", "Bóje (6) – loď kolem ní propluje, určuje trasu", ""], [Tool.BRIDGE, "aqueduct", "Akvadukt (8) – most pro kanál, táhni mezi dvěma kanály", ""], [Tool.LINE, "ship", "Nová lodní linka – klikej na přístavy a bóje", "ship"]]],
 	["plane", "plane", "Letecká doprava (Shift+F10)", [[Tool.AIRPORT, "airport", "Malé letiště 4×6 (od 1920) – R otočí", "", 0], [Tool.AIRPORT, "airport", "Městské letiště 6×9 (od 1950)", "", 1], [Tool.AIRPORT, "airport", "Metropolitní letiště 8×12 (od 1970)", "", 2], [Tool.AIRPORT, "airport", "Mezinárodní letiště 10×15 (od 1990)", "", 3], [Tool.AIRPORT, "airport", "Mezikontinentální letiště 12×20 (od 2005)", "", 4], [Tool.AIRPORT, "heliport", "Heliport (od 1960)", "", 5], [Tool.AIRPORT, "heli", "Helidepo s hangárem (od 1965)", "", 6], [Tool.AIRPORT, "hq", "Heliport na střeše budovy s aspoň 4 patry (od 1975)", "", 7], [Tool.LINE, "plane", "Nová letecká linka – klikej na letiště", "air"]]],
 	["towns", "city", "Města, průmysl a dotace (F5, F6, F12)", [[HELP_TOWNS, "city", "Seznam měst (F5)", ""], [HELP_INDS, "factory", "Průmysl (F12)", ""], [HELP_SUBS, "subsidy", "Dotace (F6)", ""], [Tool.FOUNDTOWN, "newtown", "Založit nové město", ""]]],
-	["firm", "hq", "Firma: vozidla, grafy, zprávy", [[WIN_VEH, "bus", "Seznam vozidel (F9)", ""], [WIN_GRAPH, "money", "Grafy firmy (F11)", ""], [WIN_NEWS, "sign", "Zprávy (F10)", ""], [WIN_LEAGUE, "hq", "Firmy a žebříček (F4)", ""], [WIN_MAP, "terrain", "Mapa světa (M)", ""], [WIN_GOALS, "subsidy", "Cíle firmy", ""], [WIN_SCORE, "money", "Hodnocení výkonu firmy (0 až 1000)", ""], [WIN_STATIONS, "stop", "Seznam stanic", ""], [WIN_RULES, "menu", "Nastavení hry (ekonomika, vozidla, města, katastrofy)", ""], [WIN_STARTSC, "newtown", "Editor scénáře: spustit hru", ""], [WIN_CHEAT, "help", "Cheaty (Ctrl+Alt+C)", ""]]],
+	["firm", "hq", "Firma: vozidla, grafy, zprávy", [[WIN_VEH, "bus", "Seznam vozidel (F9)", ""], [WIN_GRAPH, "money", "Grafy firmy (F11)", ""], [WIN_NEWS, "sign", "Zprávy (F10)", ""], [WIN_LEAGUE, "hq", "Firmy a žebříček (F4)", ""], [WIN_MAP, "terrain", "Mapa světa (M)", ""], [WIN_GOALS, "subsidy", "Cíle firmy", ""], [WIN_SCORE, "money", "Hodnocení výkonu firmy (0 až 1000)", ""], [WIN_STATIONS, "stop", "Seznam stanic", ""], [WIN_RATES, "subsidy", "Výkupní ceny nákladu", ""], [WIN_RULES, "menu", "Nastavení hry (ekonomika, vozidla, města, katastrofy)", ""], [WIN_STARTSC, "newtown", "Editor scénáře: spustit hru", ""], [WIN_CHEAT, "help", "Cheaty (Ctrl+Alt+C)", ""]]],
 	["bulldoze", "bulldoze", "Bourání (D)", []],
 	["lines", "lines", "Linky a vozidla (Shift+F1, Shift+F2)", []],
 	["money", "money", "Finance a daně (F8)", []],
@@ -615,6 +618,7 @@ func _show_sub(cid: String) -> void:
 					if tv == WIN_RULES: Windows.rules(self); return
 					if tv == WIN_SCORE: Windows.score(self); return
 					if tv == WIN_STATIONS: Windows.stations(self); return
+					if tv == WIN_RATES: Windows.cargo_rates(self); return
 					if tv == WIN_STARTSC:
 						if game.editor: game.start_scenario()
 						else: toast("Editor scénáře zapneš při zakládání nové hry.")
@@ -709,7 +713,8 @@ func toast(t: String) -> void:
 
 func set_tool(t: int) -> void:
 	tool = t
-	if t != Tool.LINE: pending_model = {}
+	if t != Tool.LINE:
+		pending_model = {}; append_li = -1
 	call_deferred("_update_line_bar")
 	if cur_cat == "rail" or cur_cat == "road": link_way = cur_cat
 	elif cur_cat == "ship": link_way = "water"
@@ -827,8 +832,13 @@ func _order_rows(l: Dictionary, li: int) -> Control:
 		for f in Game.ORDER_NAMES:
 			pm.add_check_item(f[1], int(f[0]))
 			pm.set_item_checked(pm.get_item_index(int(f[0])), game.order_at(l, k) & int(f[0]) != 0)
+		pm.add_separator()
+		pm.add_item("Posunout v pořadí dřív", 1001); pm.add_item("Posunout v pořadí později", 1002); pm.add_item("Odebrat zastávku z linky", 1003)
 		pm.id_pressed.connect(func(id):
-			game.set_order(li, kv, id, game.order_at(game.lines[li], kv) & id == 0)
+			if id == 1001: game.line_move_stop(li, kv, -1)
+			elif id == 1002: game.line_move_stop(li, kv, 1)
+			elif id == 1003: game.line_remove_stop(li, kv)
+			else: game.set_order(li, kv, id, game.order_at(game.lines[li], kv) & id == 0)
 			Sound.play("click", -10.0)
 			_refresh_lines())
 		flow.add_child(mb)
@@ -872,6 +882,15 @@ func _refresh_lines() -> void:
 				tl.add_theme_color_override("font_color", OttdTheme.DIM); tl.add_theme_font_size_override("font_size", 14)
 				lines_box.add_child(tl)
 			continue
+		var addst := Button.new(); addst.text = "+ zastávka"; addst.focus_mode = Control.FOCUS_NONE
+		addst.tooltip_text = "Přidat další zastávky na konec linky. Pořadí a mazání: klikni na zastávku v seznamu níž."
+		var li_add: int = li
+		addst.pressed.connect(func():
+			line_kind = str(game.lines[li_add].kind)
+			set_tool(Tool.LINE)
+			append_li = li_add
+			_update_line_bar())
+		row.add_child(addst)
 		var buy := MenuButton.new(); buy.text = "+ vozidlo"; buy.flat = false
 		var models: Array = game.current_models(l.kind)
 		for mi in models.size():
@@ -1153,11 +1172,25 @@ func _window(title: String, width := 640) -> VBoxContainer:
 	cap.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	outer.add_child(cap)
 	var hb := HBoxContainer.new(); cap.add_child(hb)
-	var x := Button.new(); x.text = "✕"; x.focus_mode = Control.FOCUS_NONE; x.pressed.connect(_close_win); hb.add_child(x)
+	var wself := win
+	var x := Button.new(); x.text = "✕"; x.focus_mode = Control.FOCUS_NONE
+	x.pressed.connect(func():
+		if win == wself: win = null
+		if is_instance_valid(wself): wself.queue_free())
+	hb.add_child(x)
 	var lt := Label.new(); lt.text = title; lt.add_theme_font_size_override("font_size", 18); lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lt.add_theme_color_override("font_color", Color(1, 1, 1))
 	lt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(lt)
+	# the pin keeps this window open while you open others (like the sticky pin in OpenTTD)
+	var pin := Button.new(); pin.text = "📌"; pin.focus_mode = Control.FOCUS_NONE; pin.toggle_mode = true
+	pin.tooltip_text = "Připíchnout: okno zůstane otevřené, i když otevřeš další. Zavřeš ho křížkem."
+	pin.toggled.connect(func(on: bool):
+		if on and win == wself:
+			win = null
+			wself.offset_left -= 60; wself.offset_right -= 60
+		pin.disabled = true)
+	hb.add_child(pin)
 	var wref := win
 	cap.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and is_instance_valid(wref):
@@ -1339,6 +1372,9 @@ func _click(t: Vector2i) -> void:
 			var si: int = game.world.mstop.get(t, -1) if line_kind == "metro" else game.world.stop[game.world.idx(t.x, t.y)]
 			if si < 0:
 				toast("Klikni na zastávku.")
+			elif append_li >= 0:
+				if game.line_add_stop(append_li, si): Sound.play("click")
+				_update_line_bar(); _update_top(); return
 			elif not line_draft.is_empty() and line_draft[line_draft.size() - 1] == si and line_draft.size() >= 2:
 				_finish_line(); return
 			elif line_draft.is_empty() or line_draft[line_draft.size() - 1] != si:
@@ -1370,6 +1406,9 @@ func _update_line_bar() -> void:
 	if not line_bar.visible: return
 	var names: Array = []
 	for si in line_draft: names.append(str(game.stops[si].name))
+	if append_li >= 0 and append_li < game.lines.size():
+		line_bar_label.text = "Přidávání zastávek na linku %s: klikni na další zastávku. Hotovo = Dokončit." % game.lines[append_li].name
+		return
 	var what: String = ("Vozidlo: %s. " % pending_model.name) if not pending_model.is_empty() else ""
 	line_bar_label.text = what + ("Klikej na zastávky v pořadí, jak má linka jet." if names.is_empty() else "%d: %s" % [names.size(), " → ".join(names)])
 
@@ -1384,6 +1423,8 @@ func _input(e: InputEvent) -> void:
 func _finish_line() -> void:
 	if tool != Tool.LINE:
 		return
+	if append_li >= 0:
+		append_li = -1; set_tool(Tool.INFO); lines_panel.visible = true; _refresh_lines(); return
 	if line_draft.size() < 2:
 		toast("Linka potřebuje aspoň dvě zastávky. Klikni na další."); return
 	var li := game.create_line(line_draft, line_kind)
@@ -1426,6 +1467,7 @@ func _show_info(t: Vector2i) -> void:
 		if ty.has("make"): txt += "Z dodaných surovin vyrábí: %s\n" % Industry.cargo_name(ty.make[0])
 		txt += "Dodáno celkem: %d t\nZastávek v dosahu: %d" % [ind.delivered, ind.nstops]
 	elif w.stop[i] >= 0:
+		Windows.station(self, w.stop[i])
 		var s: Dictionary = game.stops[w.stop[i]]
 		txt = "%s\nHodnocení stanice: %d %%\nČeká cestujících: %d\nObyvatel v dosahu: %d\n%s" % [s.name, int(s.get("rating", 50.0)), s.waiting, s.catchment, "Přijímá cestující" if s.accepts else "Málo obyvatel, cestující tu nevystoupí"]
 		for c in s.cargo:

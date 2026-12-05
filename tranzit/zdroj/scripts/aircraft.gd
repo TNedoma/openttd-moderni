@@ -39,6 +39,8 @@ func setup(g: Game, li: int, m: Dictionary, stop_index: int, colour: String) -> 
 		mesh_node = MeshInstance3D.new()
 		mesh_node.mesh = Vehicles.mesh(m.mesh, colour)
 		mesh_node.scale = Vector3.ONE * float(m.get("scale", 1.0))
+		# photo models already come in their real size
+		if str(m.mesh).contains("@") and Settings.photo and Vehicles.REAL_LEN.has(str(m.mesh).get_slice("@", 1)): mesh_node.scale = Vector3.ONE
 		add_child(mesh_node)
 	position = _gate(_stop(at_stop))
 

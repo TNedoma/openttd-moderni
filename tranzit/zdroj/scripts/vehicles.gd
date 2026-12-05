@@ -34,7 +34,8 @@ const REAL_LEN := {"auto_1930": 4.3, "auto_1965": 4.1, "auto_1995": 4.0, "auto_2
 	"nakl_1900_povoz": 7.5, "tahac_naves": 16.5, "bus_1900_omnibus": 8.5, "bus_1930": 9.0, "bus_1975": 11.0, "bus_kloubovy": 18.0, "bus_2025_elektro": 12.0,
 	"bus_dalkovy": 12.5, "bus_patrovy": 13.5, "tram_1900_konka": 9.5, "tram_1910": 9.5, "tram_t3": 14.0, "tram_2015": 30.0, "metro_vuz": 19.0, "loko_parni": 20.0,
 	"loko_diesel_1965": 16.5, "loko_diesel_1980": 16.5, "loko_el_1970": 16.8, "loko_el_2015": 18.9, "jednotka_2030": 25.0, "vuz_osobni": 24.5, "vuz_postovni": 24.5,
-	"vuz_kryty": 10.0, "vuz_chladici": 12.0, "vuz_dobytek": 10.0, "vuz_vysypny_uhli": 12.5, "vuz_obili": 14.0, "vuz_klanicovy": 14.0, "vuz_cisterna": 12.5}
+	"vuz_kryty": 10.0, "vuz_chladici": 12.0, "vuz_dobytek": 10.0, "vuz_vysypny_uhli": 12.5, "vuz_obili": 14.0, "vuz_klanicovy": 14.0, "vuz_cisterna": 12.5,
+	"let_dc3": 19.7, "let_l410": 14.4, "let_tu134": 37.1, "let_concorde": 61.7, "let_a320": 37.6, "let_b787": 56.7, "let_a380": 72.7, "vrt_mi8": 18.2, "vrt_h145": 13.6}
 
 static func class_width(base: String, sheet: String) -> float:
 	if sheet.begins_with("metro"): return 2.7
@@ -59,7 +60,9 @@ static func dims(name: String) -> Vector3:
 		"ship_cargo": 70.0, "ship_ferry": 40.0, "plane_prop": 14.0, "plane_jet": 38.0, "heli": 18.0}.get(base, 10.0)
 	var wl: float = float(meta.get("w_per_len", 0.0)); var hl: float = float(meta.h_per_len)
 	var W := class_width(base, sheet)
-	if W <= 0.0 or wl <= 0.0: return Vector3(Lb, Lb * wl, Lb * hl)
+	if W <= 0.0 or wl <= 0.0:
+		var La: float = float(REAL_LEN.get(sheet, Lb))
+		return Vector3(La, La * wl, La * hl)
 	var natural := W / wl
 	var key := sheet.trim_suffix("_prazdny").trim_suffix("_pul")
 	var L: float = clampf(float(REAL_LEN.get(key, natural)), natural * 0.9, natural * 1.12)
