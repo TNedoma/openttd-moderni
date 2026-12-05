@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.31)
+TRANZIT – 3D dopravní hra (verze 0.32)
 ====================================================
 
 SPUŠTĚNÍ
@@ -384,6 +384,9 @@ NOVÉ VE VERZI 0.31
 - Na bocích trupu už není namalované křídlo a motor z obrázku. Okna pokračují i za křídlem.
 - Zmizely zelené a fialové okraje na křídlech a oknech.
 - Airbus H145 má správnou délku (11,7 m místo 13,6 m).
+
+NOVÉ VE VERZI 0.32
+- Airbus A380 a Tu-134 stojí na podvozku níž, ve výšce skutečných strojů.
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.

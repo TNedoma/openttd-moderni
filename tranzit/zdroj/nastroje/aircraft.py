@@ -52,8 +52,8 @@ HINTS = {
                     paint=[(0.465, 0.67, 0.53, 1.0, "u"), (0.66, 0.905, 0.455, 1.0, "u"), (0.852, 0.888, 0.27, 0.46, "p")]),
     "let_l410": dict(prop=5, prop_d=0.16, single=True, paint=[(0.39, 0.745, 0.0, 0.345, "u"), (0.696, 0.724, 0.345, 0.67, "p")]),
     "let_concorde": dict(boxy=True, tc=0.035, eng_x=(0.155, 0.385), eng_z=0.38, paint=[(0.10, 0.79, 0.70, 1.0, "u")]),
-    "let_a380": dict(n_eng=2, paint=[(0.325, 0.83, 0.57, 1.0, "u"), (0.285, 0.52, 0.335, 0.57, "pf")], win=[(0.56, 0.74, 0.33, 0.555, 0.44, 0.57)]),
-    "let_tu134": dict(pods=True, paint=[(0.20, 0.635, 0.755, 1.0, "u"), (0.175, 0.345, 0.12, 0.68, "pf")]),
+    "let_a380": dict(n_eng=2, lower=1.3, paint=[(0.325, 0.83, 0.57, 1.0, "u"), (0.285, 0.52, 0.335, 0.57, "pf")], win=[(0.56, 0.74, 0.33, 0.555, 0.44, 0.57)]),
+    "let_tu134": dict(pods=True, lower=0.9, paint=[(0.20, 0.635, 0.755, 1.0, "u"), (0.175, 0.345, 0.12, 0.68, "pf")]),
 }
 
 
@@ -111,7 +111,7 @@ def aerofoil(n=9):
 
 class Mesh:
     def __init__(self, scale):
-        self.chunks = []; self.scale = np.asarray(scale, np.float64); self.tilt = None
+        self.chunks = []; self.scale = np.asarray(scale, np.float64); self.tilt = None; self.shift = 0.0
 
     def add(self, v, f, tex, ref=None, flatshade=False, inward=False):
         v = np.asarray(v, np.float64); f = np.asarray(f, np.int64)
@@ -128,7 +128,7 @@ class Mesh:
             vn = np.zeros_like(r)
             for k in range(3): np.add.at(vn, f[:, k], n)
         vn = vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
-        self.chunks.append((v, vn, f, tex))
+        self.chunks.append((v, vn, f, tex, self.shift))
 
     def loft(self, rings, tex, caps=(True, True), cap_tex=None, **kw):
         rings = np.asarray(rings, np.float64)
@@ -145,12 +145,12 @@ class Mesh:
         out = [struct.pack("<i", len(texes))]; total = 0
         for t in texes:
             P = []; N = []; U = []; I = []; off = 0
-            for v, vn, f, tex in self.chunks:
+            for v, vn, f, tex, shift in self.chunks:
                 fs = f[tex == t]
                 if not len(fs): continue
                 used, inv = np.unique(fs.reshape(-1), return_inverse=True)
                 g = v[used]
-                pos = np.stack([g[:, 0] / nx - 0.5, g[:, 1] * dy, (g[:, 2] / nz - 0.5) * wl], axis=1); nrm = vn[used].copy()
+                pos = np.stack([g[:, 0] / nx - 0.5, (g[:, 1] + shift) * dy, (g[:, 2] / nz - 0.5) * wl], axis=1); nrm = vn[used].copy()   # the paint is taken at the place in the picture, the part may sit lower
                 if self.tilt:                                         # nose up about the main wheels
                     th, xm = self.tilt; c_, s_ = np.cos(th), np.sin(th)
                     px, py = pos[:, 0] - xm, pos[:, 1].copy()
@@ -183,6 +183,8 @@ def emit_plane(L):
     DARK = 4
     cc, tt = aerofoil(9)
     fus_h = 2.0 * float(np.max(hy))                                    # fuselage height in y voxels
+    drop = hint.get("lower", 0.0) / REAL_LEN[name] / dy             # the picture stands higher on its legs than the real machine
+    M.shift = -drop
     props = []
 
     # ------------------------------------------------------------ fuselage
@@ -394,6 +396,7 @@ def emit_plane(L):
                     M.loft(np.array(rg), col, caps=(False, False))
 
     # ------------------------------------------------------------ landing gear: places from the pictures, sizes of the real machine
+    M.shift = 0.0
     gh = GEAR.get(name)
     if gh:
         HUB = flat((172, 174, 180)); LEG = flat((150, 153, 160))
@@ -421,6 +424,7 @@ def emit_plane(L):
                         cv, cf = cap(hub); M.add(cv, cf, HUB, ref=[cx, cy, zw], flatshade=True)
             rl = 0.1 * D / Lr
             tx, ty_, tz = top(cy)
+            ty_ = max(ty_ - drop, cy + 0.5)
             rg = np.array([np.stack([px + rl / dx * np.cos(a8), np.full(8, py), pz + rl / dz * np.sin(a8)], axis=-1) for px, py, pz in ((xc, cy, zce + z0), (tx, ty_, tz))])
             M.loft(rg, LEG, caps=(False, False))
             if n > 1 or dual:                                         # the bogie beam and the axles
