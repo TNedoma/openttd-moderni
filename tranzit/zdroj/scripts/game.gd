@@ -1,0 +1,585 @@
+class_name Game
+extends Node3D
+## Game state, simulation and the 3D scene of the world.
+
+signal money_changed
+signal message(text: String)
+
+const ROAD_COST := 4000
+const STOP_COST := 15000
+const DEPOT_COST := 60000
+const DEMOLISH_ROAD := 1500
+const COVER := 4                      # stop catchment radius in tiles
+const BUS_MODELS := [
+	{"name": "Klasik 30", "from": 1930, "to": 1978, "cap": 35, "speed": 55.0, "price": 180000, "run": 22000, "mesh": 0},
+	{"name": "Městský 80", "from": 1972, "to": 2018, "cap": 70, "speed": 70.0, "price": 360000, "run": 30000, "mesh": 1},
+	{"name": "Kloubový 18", "from": 1990, "to": 2060, "cap": 120, "speed": 70.0, "price": 620000, "run": 42000, "mesh": 2},
+	{"name": "eBus Aero", "from": 2020, "to": 9999, "cap": 95, "speed": 85.0, "price": 720000, "run": 26000, "mesh": 3},
+]
+const LINE_COLOURS := ["0.85,0.2,0.15", "0.1,0.45,0.85", "0.1,0.6,0.3", "0.95,0.6,0.05", "0.55,0.25,0.75", "0.05,0.65,0.7", "0.85,0.3,0.6"]
+
+var world: World
+var towns: Array = []          # {name, center, pop, served, grow_timer, buildings}
+var stops: Array = []          # {tile, waiting, name, node, accepts, served_days}
+var depots: Array = []         # {tile, entrance, node}
+var lines: Array = []          # {name, colour, stops: [stop ids], buses: []}
+var buses: Array = []          # Bus nodes
+var money := 3000000
+var year := 1990
+var day_of_year := 0
+var day_timer := 0.0
+var speed := 1.0
+var delivered_total := 0
+var income_month := 0
+var rng := RandomNumberGenerator.new()
+var headless := false
+
+var terrain_nodes := {}
+var road_nodes := {}
+var tree_nodes := {}
+var forest := FastNoiseLite.new()
+var bld_root := Node3D.new()
+var veh_root := Node3D.new()
+var obj_root := Node3D.new()
+
+func setup(seed_value: int, start_year: int, n_towns: int) -> void:
+	rng.seed = seed_value
+	year = start_year
+	world = World.new(seed_value)
+	forest.seed = seed_value + 99; forest.frequency = 0.045
+	add_child(bld_root); add_child(veh_root); add_child(obj_root)
+	_make_water()
+	_place_towns(n_towns)
+	for i in 450:
+		for t in towns.size():
+			if i < 150 + t * 50:
+				_grow_town(t)
+	refresh_chunks(true)
+
+# ------------------------------------------------------------------ visuals
+
+func _make_water() -> void:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(World.N * World.TS + 4000, World.N * World.TS + 4000)
+	pm.subdivide_width = 4; pm.subdivide_depth = 4
+	mi.mesh = pm
+	mi.material_override = Mats.get_mat("water")
+	mi.position = Vector3(World.N * World.TS * 0.5, World.SEA, World.N * World.TS * 0.5)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+func refresh_chunks(all := false) -> void:
+	var keys: Array = []
+	if all:
+		for cz in ceili(float(World.N) / World.CH):
+			for cx in ceili(float(World.N) / World.CH):
+				keys.append(Vector2i(cx, cz))
+	else:
+		keys = world.dirty_chunks.keys()
+	world.dirty_chunks.clear()
+	for k in keys:
+		_rebuild_chunk(k)
+
+func _rebuild_chunk(k: Vector2i) -> void:
+	for d in [terrain_nodes, road_nodes, tree_nodes]:
+		if d.has(k):
+			d[k].queue_free(); d.erase(k)
+	var t := MeshInstance3D.new()
+	t.mesh = Meshes.terrain_chunk(world, k.x, k.y)
+	add_child(t); terrain_nodes[k] = t
+	var rm := Meshes.road_chunk(world, k.x, k.y)
+	if rm != null:
+		var r := MeshInstance3D.new(); r.mesh = rm
+		add_child(r); road_nodes[k] = r
+	var mm := MultiMeshInstance3D.new()
+	mm.multimesh = Meshes.trees_chunk(world, k.x, k.y, forest)
+	add_child(mm); tree_nodes[k] = mm
+
+# ------------------------------------------------------------------ towns
+
+const NAME_A := ["Nová", "Horní", "Dolní", "Velká", "Malá", "Stará", "Česká", "Zelená", ""]
+const NAME_B := ["Lhota", "Ves", "Bystřice", "Hora", "Lhotka", "Rovná", "Dubová", "Lipová", "Habrovany", "Radkov", "Kamenice", "Libina", "Brodek", "Polná", "Svatava", "Rokytná"]
+
+func _town_name() -> String:
+	var a: String = NAME_A[rng.randi() % NAME_A.size()]
+	var b: String = NAME_B[rng.randi() % NAME_B.size()]
+	var n := (a + " " + b).strip_edges()
+	for t in towns:
+		if t.name == n:
+			return _town_name()
+	return n
+
+func _place_towns(n: int) -> void:
+	var tries := 0
+	while towns.size() < n and tries < 4000:
+		tries += 1
+		var c := Vector2i(rng.randi_range(10, World.N - 11), rng.randi_range(10, World.N - 11))
+		var ok := true
+		for t in towns:
+			if (t.center - c).length() < 26:
+				ok = false; break
+		if not ok:
+			continue
+		var flat := 0
+		for dz in range(-4, 5):
+			for dx in range(-4, 5):
+				var p := c + Vector2i(dx, dz)
+				if world.can_have_road(p.x, p.y) and world.tile_max(p.x, p.y) - world.tile_min(p.x, p.y) < 2.5:
+					flat += 1
+		if flat < 60:
+			continue
+		var town := {"name": _town_name(), "center": c, "pop": 0, "served": 0, "grow_timer": 0.0, "buildings": []}
+		towns.append(town)
+		# initial cross of streets on the grid
+		for k in 4:
+			var d: Vector2i = World.DIRS[k]
+			var path: Array = [c]
+			for s in range(1, 5):
+				var p := c + d * s
+				if not world.can_have_road(p.x, p.y):
+					break
+				path.append(p)
+			world.build_road_path(path)
+
+func town_of(tile: Vector2i) -> int:
+	var best := -1; var bd := 1e9
+	for i in towns.size():
+		var d := float((towns[i].center - tile).length())
+		if d < bd:
+			bd = d; best = i
+	return best
+
+func _on_grid(t: Dictionary, p: Vector2i) -> bool:
+	var d: Vector2i = p - t.center
+	return posmod(d.x, 4) == 0 or posmod(d.y, 4) == 0
+
+func _grow_town(ti: int) -> void:
+	var t: Dictionary = towns[ti]
+	var c: Vector2i = t.center
+	var radius := 4 + int(sqrt(float(t.pop)) / 3.0)
+	# collect town road tiles
+	var roads: Array = []
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var p := c + Vector2i(dx, dz)
+			if world.inside(p.x, p.y) and world.road[world.idx(p.x, p.y)] != 0:
+				roads.append(p)
+	if roads.is_empty():
+		return
+	for attempt in 12:
+		var r: Vector2i = roads[rng.randi() % roads.size()]
+		var dist := float((r - c).length())
+		if rng.randf() < 0.75:
+			# build or upgrade a building next to the road
+			var k := rng.randi() % 4
+			var lot: Vector2i = r + World.DIRS[k]
+			if world.inside(lot.x, lot.y) and world.building[world.idx(lot.x, lot.y)] >= 0:
+				if _try_upgrade(ti, lot, dist):
+					return
+				continue
+			if world.can_build_lot(lot.x, lot.y) and not _on_grid(t, lot):
+				_add_building(ti, lot, (k + 2) % 4, _pick_kind(t, dist))
+				return
+		else:
+			# extend the street grid
+			var k := rng.randi() % 4
+			var d: Vector2i = World.DIRS[k]
+			var n := r + d
+			if not world.inside(n.x, n.y) or world.road[world.idx(n.x, n.y)] != 0:
+				continue
+			if not _on_grid(t, n) or (n - c).length() > radius + 2:
+				continue
+			# only extend along the grid line we are on
+			var rel: Vector2i = n - c
+			if (d.x != 0 and posmod(rel.y, 4) != 0) or (d.y != 0 and posmod(rel.x, 4) != 0):
+				continue
+			if world.can_have_road(n.x, n.y) and world.tile_max(n.x, n.y) - world.tile_min(n.x, n.y) < 3.0:
+				world.connect_tiles(r, n)
+				# join with any road ahead/sides on the grid
+				for k2 in 4:
+					var m: Vector2i = n + World.DIRS[k2]
+					if m != r and world.inside(m.x, m.y) and world.road[world.idx(m.x, m.y)] != 0 and _on_grid(t, m):
+						var rel2: Vector2i = m - c
+						if posmod(rel2.x, 4) == 0 and posmod(rel2.y, 4) == 0 or (World.DIRS[k2].x != 0 and posmod(rel.y, 4) == 0) or (World.DIRS[k2].y != 0 and posmod(rel.x, 4) == 0):
+							world.connect_tiles(n, m)
+				return
+
+func _pick_kind(t: Dictionary, dist: float) -> Array:
+	var pop: int = t.pop
+	var r := rng.randf()
+	if pop > 3000 and dist < 3 and r < 0.25 and year >= 1965:
+		return ["office", rng.randi_range(8, 12 + mini(pop / 1500, 14))]
+	if pop > 400 and dist < 6 and r < 0.4:
+		return ["shop", rng.randi_range(2, 3)]
+	if pop > 200 and dist < 8 and r < 0.65:
+		return ["apartment", rng.randi_range(3, 4 + mini(pop / 800, 6))]
+	return ["house", rng.randi_range(1, 2)]
+
+func _try_upgrade(ti: int, lot: Vector2i, dist: float) -> bool:
+	var bi := world.building[world.idx(lot.x, lot.y)]
+	var b: Dictionary = world.buildings[bi]
+	var t: Dictionary = towns[ti]
+	if b.kind == "house" and t.pop > 400 and dist < 6 and rng.randf() < 0.45:
+		_replace_building(bi, ["apartment", rng.randi_range(3, 5 + mini(t.pop / 1000, 5))])
+		return true
+	if b.kind == "apartment" and t.pop > 4000 and dist < 3 and rng.randf() < 0.15 and year >= 1965:
+		_replace_building(bi, ["office", rng.randi_range(10, 16 + mini(t.pop / 2000, 10))])
+		return true
+	return false
+
+func _pop_of(kind: String, floors: int) -> int:
+	match kind:
+		"house": return 3 + floors * 2
+		"apartment": return floors * 16
+		"shop": return floors * 6
+		"office": return floors * 20
+	return 5
+
+func _add_building(ti: int, lot: Vector2i, face_dir: int, kf: Array) -> void:
+	world.flatten(lot.x, lot.y)
+	var b := {"kind": kf[0], "floors": kf[1], "variant": rng.randi() % 8, "tile": lot, "town": ti, "dir": face_dir, "pop": _pop_of(kf[0], kf[1]), "node": null}
+	var bi := world.buildings.size()
+	world.buildings.append(b)
+	world.building[world.idx(lot.x, lot.y)] = bi
+	world.mark_dirty(lot.x, lot.y)
+	towns[ti].pop += b.pop
+	towns[ti].buildings.append(bi)
+	_make_building_node(bi)
+
+func _replace_building(bi: int, kf: Array) -> void:
+	var b: Dictionary = world.buildings[bi]
+	towns[b.town].pop -= b.pop
+	b.kind = kf[0]; b.floors = kf[1]; b.pop = _pop_of(kf[0], kf[1])
+	towns[b.town].pop += b.pop
+	if b.node != null:
+		b.node.queue_free()
+	_make_building_node(bi)
+
+func _make_building_node(bi: int) -> void:
+	var b: Dictionary = world.buildings[bi]
+	var mi := MeshInstance3D.new()
+	mi.mesh = Meshes.building_mesh(b.kind, b.floors, b.variant)
+	var c := world.center(b.tile.x, b.tile.y)
+	mi.position = Vector3(c.x, world.tile_h(b.tile.x, b.tile.y), c.z)
+	# mesh front is +z; face_dir index into World.DIRS
+	var d: Vector2i = World.DIRS[b.dir]
+	mi.rotation.y = atan2(float(d.x), float(d.y))
+	bld_root.add_child(mi)
+	b.node = mi
+
+func remove_building(bi: int) -> void:
+	var b: Dictionary = world.buildings[bi]
+	if b.kind == "":
+		return
+	towns[b.town].pop -= b.pop
+	towns[b.town].buildings.erase(bi)
+	world.building[world.idx(b.tile.x, b.tile.y)] = -1
+	world.mark_dirty(b.tile.x, b.tile.y)
+	if b.node != null:
+		b.node.queue_free()
+	b.node = null; b.kind = ""; b.pop = 0
+
+# ------------------------------------------------------------------ player construction
+
+func spend(cost: int) -> bool:
+	if money < cost:
+		message.emit("Nedostatek peněz (potřeba %s)." % fmt_money(cost))
+		return false
+	money -= cost
+	money_changed.emit()
+	return true
+
+func build_road(a: Vector2i, b: Vector2i) -> bool:
+	var path := world.plan_road(a, b)
+	if not world.road_path_ok(path):
+		message.emit("Silnici tudy postavit nejde (voda, budova nebo příliš strmý svah).")
+		return false
+	var newt := 0
+	for p in path:
+		if world.road[world.idx(p.x, p.y)] == 0:
+			newt += 1
+	if not spend(newt * ROAD_COST + 0):
+		return false
+	world.build_road_path(path)
+	refresh_chunks()
+	return true
+
+func road_cost(a: Vector2i, b: Vector2i) -> int:
+	var n := 0
+	for p in world.plan_road(a, b):
+		if world.road[world.idx(p.x, p.y)] == 0:
+			n += 1
+	return n * ROAD_COST
+
+func build_stop(t: Vector2i) -> int:
+	if not world.inside(t.x, t.y) or world.road[world.idx(t.x, t.y)] == 0:
+		message.emit("Zastávka musí stát na silnici.")
+		return -1
+	if world.stop[world.idx(t.x, t.y)] >= 0:
+		return world.stop[world.idx(t.x, t.y)]
+	var m := world.road[world.idx(t.x, t.y)]
+	if m != (World.DIR_N | World.DIR_S) and m != (World.DIR_E | World.DIR_W):
+		message.emit("Zastávku postav na rovný úsek silnice (ne na křižovatku nebo konec).")
+		return -1
+	if not spend(STOP_COST):
+		return -1
+	var ti := town_of(t)
+	var s := {"tile": t, "waiting": 0, "name": "%s, zastávka %d" % [towns[ti].name if ti >= 0 else "Zastávka", stops.size() + 1], "node": null, "accepts": false, "served_days": 999, "alive": true}
+	var si := stops.size()
+	stops.append(s)
+	world.stop[world.idx(t.x, t.y)] = si
+	_make_stop_node(si)
+	_update_acceptance(si)
+	return si
+
+func _make_stop_node(si: int) -> void:
+	var s: Dictionary = stops[si]
+	var root := Node3D.new()
+	var c := world.center(s.tile.x, s.tile.y)
+	root.position = c
+	var m := world.road[world.idx(s.tile.x, s.tile.y)]
+	root.rotation.y = 0.0 if m == (World.DIR_E | World.DIR_W) else PI * 0.5
+	for side in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new(); mi.mesh = Meshes.stop_mesh()
+		mi.position = Vector3(0, 0.16, side * 4.0)
+		mi.rotation.y = PI if side > 0 else 0.0
+		root.add_child(mi)
+	var lbl := Label3D.new()
+	lbl.text = s.name; lbl.position = Vector3(0, 5, 0); lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 48; lbl.pixel_size = 0.02; lbl.outline_size = 12; lbl.no_depth_test = true
+	root.add_child(lbl)
+	obj_root.add_child(root)
+	s.node = root
+	s.label = lbl
+
+func _update_acceptance(si: int) -> void:
+	var s: Dictionary = stops[si]
+	var pop := 0
+	for dz in range(-COVER, COVER + 1):
+		for dx in range(-COVER, COVER + 1):
+			var p: Vector2i = s.tile + Vector2i(dx, dz)
+			if world.inside(p.x, p.y):
+				var bi := world.building[world.idx(p.x, p.y)]
+				if bi >= 0:
+					pop += world.buildings[bi].pop
+	s.catchment = pop
+	s.accepts = pop >= 10
+
+func remove_stop(si: int) -> void:
+	var s: Dictionary = stops[si]
+	if not s.alive:
+		return
+	world.stop[world.idx(s.tile.x, s.tile.y)] = -1
+	s.node.queue_free(); s.alive = false
+	for l in lines:
+		l.stops.erase(si)
+
+func build_depot(t: Vector2i) -> int:
+	if not world.can_build_lot(t.x, t.y):
+		message.emit("Depo potřebuje volný pozemek.")
+		return -1
+	var ent := Vector2i(-1, -1); var face := -1
+	for k in 4:
+		var n: Vector2i = t + World.DIRS[k]
+		if world.inside(n.x, n.y) and world.road[world.idx(n.x, n.y)] != 0:
+			ent = n; face = k; break
+	if face < 0:
+		message.emit("Depo musí sousedit se silnicí.")
+		return -1
+	if not spend(DEPOT_COST):
+		return -1
+	world.flatten(t.x, t.y)
+	var di := depots.size()
+	world.depot[world.idx(t.x, t.y)] = di
+	var mi := MeshInstance3D.new(); mi.mesh = Meshes.depot_mesh()
+	var c := world.center(t.x, t.y)
+	mi.position = Vector3(c.x, world.tile_h(t.x, t.y), c.z)
+	var d: Vector2i = World.DIRS[face]
+	mi.rotation.y = atan2(float(d.x), float(d.y))
+	obj_root.add_child(mi)
+	depots.append({"tile": t, "entrance": ent, "node": mi})
+	refresh_chunks()
+	return di
+
+func bulldoze(t: Vector2i) -> void:
+	if not world.inside(t.x, t.y):
+		return
+	var i := world.idx(t.x, t.y)
+	if world.stop[i] >= 0:
+		remove_stop(world.stop[i]); message.emit("Zastávka zbourána."); return
+	if world.road[i] != 0:
+		for bus in buses:
+			if bus.uses_tile(t):
+				message.emit("Silnici právě používá autobus."); return
+		if spend(DEMOLISH_ROAD) and world.remove_road(t.x, t.y):
+			refresh_chunks()
+		return
+	if world.building[i] >= 0:
+		if spend(25000):
+			remove_building(world.building[i]); refresh_chunks()
+		return
+
+# ------------------------------------------------------------------ lines and buses
+
+func current_models() -> Array:
+	var out: Array = []
+	for m in BUS_MODELS:
+		if year >= m.from and year <= m.to:
+			out.append(m)
+	return out
+
+func best_model() -> Dictionary:
+	var ms := current_models()
+	var best: Dictionary = ms[0]
+	for m in ms:
+		if m.cap > best.cap:
+			best = m
+	return best
+
+func create_line(stop_ids: Array) -> int:
+	if stop_ids.size() < 2:
+		message.emit("Linka potřebuje aspoň dvě zastávky.")
+		return -1
+	for i in stop_ids.size():
+		var a: Vector2i = stops[stop_ids[i]].tile
+		var b: Vector2i = stops[stop_ids[(i + 1) % stop_ids.size()]].tile
+		if world.find_path(a, b).is_empty():
+			message.emit("Zastávky %s a %s nejsou propojené silnicí." % [stops[stop_ids[i]].name, stops[stop_ids[(i + 1) % stop_ids.size()]].name])
+			return -1
+	var li := lines.size()
+	lines.append({"name": "Linka %d" % (li + 1), "colour": LINE_COLOURS[li % LINE_COLOURS.size()], "stops": stop_ids.duplicate(), "buses": [], "alive": true})
+	return li
+
+func add_bus(li: int) -> bool:
+	var line: Dictionary = lines[li]
+	if line.stops.is_empty():
+		return false
+	var first: Vector2i = stops[line.stops[0]].tile
+	var best := -1; var bl := 1 << 30
+	for di in depots.size():
+		var p := world.find_path(depots[di].entrance, first)
+		if not p.is_empty() and p.size() < bl:
+			bl = p.size(); best = di
+	if best < 0:
+		message.emit("Postav autobusové depo připojené k síti linky.")
+		return false
+	var model := best_model()
+	if not spend(model.price):
+		return false
+	var bus := Bus.new()
+	bus.setup(self, li, model, depots[best].entrance, line.colour)
+	veh_root.add_child(bus)
+	buses.append(bus)
+	line.buses.append(bus)
+	return true
+
+func remove_bus(li: int) -> void:
+	var line: Dictionary = lines[li]
+	if line.buses.is_empty():
+		return
+	var bus: Bus = line.buses.pop_back()
+	buses.erase(bus)
+	money += int(bus.model.price * 0.4)
+	money_changed.emit()
+	bus.queue_free()
+
+## A bus arrived at stop si carrying riders [count, from_tile, day]. Returns income.
+func deliver(si: int, riders: Array) -> int:
+	var s: Dictionary = stops[si]
+	var income := 0
+	if not s.accepts:
+		return 0
+	for r in riders:
+		var from: Vector2i = r[1]
+		var dist: int = absi(from.x - s.tile.x) + absi(from.y - s.tile.y)
+		var days: float = float(abs_day() - r[2])
+		var fac := clampf(1.6 - days / (dist * 0.5 + 12.0), 0.35, 1.0)
+		income += int(r[0] * dist * 45 * fac)
+		delivered_total += r[0]
+		var ti := town_of(s.tile)
+		if ti >= 0:
+			towns[ti].served += r[0]
+	money += income
+	income_month += income
+	money_changed.emit()
+	return income
+
+func abs_day() -> int:
+	return year * 365 + day_of_year
+
+# ------------------------------------------------------------------ simulation
+
+func _process(delta: float) -> void:
+	step(delta * speed)
+	if not world.dirty_chunks.is_empty():
+		refresh_chunks()
+
+func step(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	day_timer += dt
+	while day_timer >= 1.0:
+		day_timer -= 1.0
+		_new_day()
+	for bus in buses:
+		bus.advance(dt)
+
+func _new_day() -> void:
+	day_of_year += 1
+	if day_of_year % 30 == 0:
+		_new_month()
+	if day_of_year >= 365:
+		day_of_year = 0
+		year += 1
+		message.emit("Nový rok %d." % year)
+	# passengers appear at stops
+	for si in stops.size():
+		var s: Dictionary = stops[si]
+		if not s.alive:
+			continue
+		if s.served_days < 60:
+			s.waiting = mini(s.waiting + int(round(s.catchment * 0.03)), 600)
+		s.served_days += 1
+		if s.has("label"):
+			s.label.text = "%s\n%d čeká" % [s.name, s.waiting]
+	# town growth
+	for ti in towns.size():
+		var t: Dictionary = towns[ti]
+		t.grow_timer += 1.0
+		var interval := 14.0 if t.served < 20 else 4.0
+		if t.grow_timer >= interval:
+			t.grow_timer = 0.0
+			_grow_town(ti)
+			for si in stops.size():
+				if stops[si].alive and town_of(stops[si].tile) == ti:
+					_update_acceptance(si)
+
+func _new_month() -> void:
+	var running := 0
+	for bus in buses:
+		running += int(bus.model.run / 12)
+	money -= running
+	for t in towns:
+		t.served = int(t.served * 0.5)
+	income_month = 0
+	money_changed.emit()
+
+func date_string() -> String:
+	const MONTHS := ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"]
+	var m := mini(day_of_year / 31, 11)
+	return "%d. %s %d" % [day_of_year % 31 + 1, MONTHS[m], year]
+
+static func fmt_money(v: int) -> String:
+	var s := str(absi(v))
+	var out := ""
+	while s.length() > 3:
+		out = " " + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if v < 0 else "") + s + out + " Kč"
+
+func total_pop() -> int:
+	var p := 0
+	for t in towns:
+		p += t.pop
+	return p

@@ -1,0 +1,178 @@
+class_name Bus
+extends Node3D
+## A bus following a line of stops over the road network.
+
+const LANE := 1.7
+
+var game: Game
+var line_index := 0
+var model: Dictionary
+var tile := Vector2i.ZERO
+var prev_tile := Vector2i(-999, -999)
+var path_tiles: Array = []
+var pts: PackedVector3Array = PackedVector3Array()
+var seg := 0
+var seg_pos := 0.0
+var target := 0                 # index in line stops
+var riders: Array = []          # [count, from_tile, day]
+var dwell := 0.0
+var retry := 0.0
+var lost := false
+var profit_year := 0
+var mesh_node: MeshInstance3D
+
+func setup(g: Game, li: int, m: Dictionary, start: Vector2i, colour: String) -> void:
+	game = g; line_index = li; model = m; tile = start
+	mesh_node = MeshInstance3D.new()
+	mesh_node.mesh = Meshes.bus_mesh(m.mesh, colour)
+	add_child(mesh_node)
+	position = game.world.center(start.x, start.y)
+	_plan()
+
+func load_count() -> int:
+	var n := 0
+	for r in riders:
+		n += r[0]
+	return n
+
+func line() -> Dictionary:
+	return game.lines[line_index]
+
+func uses_tile(t: Vector2i) -> bool:
+	return path_tiles.has(t) or tile == t
+
+func _plan() -> void:
+	var l := line()
+	if l.stops.is_empty():
+		return
+	target = target % l.stops.size()
+	var goal: Vector2i = game.stops[l.stops[target]].tile
+	var p := game.world.find_path(tile, goal)
+	if p.is_empty():
+		if not lost:
+			lost = true
+			game.message.emit("Autobus linky %s nenašel cestu k zastávce %s." % [l.name, game.stops[l.stops[target]].name])
+		retry = 3.0
+		pts = PackedVector3Array()
+		return
+	lost = false
+	path_tiles = p
+	pts = _lane_points(p)
+	seg = 0; seg_pos = 0.0
+
+func _right(d: Vector2i) -> Vector3:
+	return Vector3(-d.y, 0, d.x)
+
+func _lane_points(p: Array) -> PackedVector3Array:
+	var w := game.world
+	var out := PackedVector3Array()
+	var TS := World.TS
+	for i in p.size():
+		var t: Vector2i = p[i]
+		var c := Vector3((t.x + 0.5) * TS, 0, (t.y + 0.5) * TS)
+		var din: Vector2i
+		if i > 0:
+			din = t - p[i - 1]
+		elif prev_tile.x > -900 and (t - prev_tile).abs().x + (t - prev_tile).abs().y == 1:
+			din = t - prev_tile
+		else:
+			din = (p[1] - t) if p.size() > 1 else Vector2i(1, 0)
+		var dout: Vector2i = (p[i + 1] - t) if i + 1 < p.size() else din
+		var entry := c - Vector3(din.x, 0, din.y) * TS * 0.5 + _right(din) * LANE
+		var exitp := c + Vector3(dout.x, 0, dout.y) * TS * 0.5 + _right(dout) * LANE
+		if i == 0:
+			entry = c + _right(din) * LANE
+			if dout != din:
+				entry = c + _right(dout) * LANE - Vector3(dout.x, 0, dout.y) * 0.5
+		if i + 1 == p.size():
+			exitp = c + _right(din) * LANE
+		var ctrl := c + _right(din) * LANE + _right(dout) * LANE
+		if din == dout:
+			ctrl = (entry + exitp) * 0.5
+		elif din == -dout:
+			ctrl = c
+		var n := 1 if din == dout else 5
+		if i == 0:
+			out.append(entry)
+		for k in range(1, n + 1):
+			var s := float(k) / n
+			var q := entry.lerp(ctrl, s).lerp(ctrl.lerp(exitp, s), s)
+			out.append(q)
+	for i in out.size():
+		out[i].y = w.height_at(out[i].x, out[i].z) + 0.06
+	return out
+
+func advance(dt: float) -> void:
+	if retry > 0.0:
+		retry -= dt
+		if retry <= 0.0:
+			_plan()
+		return
+	if dwell > 0.0:
+		dwell -= dt
+		if dwell <= 0.0:
+			_plan()
+		return
+	if pts.size() < 2:
+		_arrive()
+		return
+	var dist: float = model.speed / 3.6 * dt
+	while dist > 0.0 and seg < pts.size() - 1:
+		var a := pts[seg]; var b := pts[seg + 1]
+		var L := a.distance_to(b)
+		var left := L - seg_pos
+		if dist < left:
+			seg_pos += dist; dist = 0.0
+		else:
+			dist -= left; seg += 1; seg_pos = 0.0
+	if seg >= pts.size() - 1:
+		position = pts[pts.size() - 1]
+		_update_tile_from_path(true)
+		_arrive()
+		return
+	var a2 := pts[seg]; var b2 := pts[seg + 1]
+	var L2 := a2.distance_to(b2)
+	var pos := a2.lerp(b2, seg_pos / maxf(L2, 0.001))
+	var dir := b2 - a2
+	if dir.length_squared() > 0.0001:
+		var look := pos + dir.normalized()
+		look.y = pos.y + dir.normalized().y
+		position = pos
+		# mesh length is along +x
+		rotation.y = atan2(-dir.z, dir.x)
+	_update_tile_from_path(false)
+
+func _update_tile_from_path(at_end: bool) -> void:
+	var t := Vector2i(int(position.x / World.TS), int(position.z / World.TS))
+	if t != tile and path_tiles.has(t):
+		prev_tile = tile
+		tile = t
+	if at_end and not path_tiles.is_empty():
+		var last: Vector2i = path_tiles[path_tiles.size() - 1]
+		if last != tile:
+			prev_tile = path_tiles[path_tiles.size() - 2] if path_tiles.size() > 1 else tile
+			tile = last
+
+func _arrive() -> void:
+	var l := line()
+	if l.stops.is_empty():
+		return
+	var si: int = l.stops[target % l.stops.size()]
+	var s: Dictionary = game.stops[si]
+	if s.alive and s.tile == tile:
+		var inc := game.deliver(si, riders)
+		profit_year += inc
+		riders.clear()
+		var take := mini(int(model.cap), int(s.waiting))
+		s.waiting -= take
+		s.served_days = 0
+		if take > 0:
+			riders.append([take, s.tile, game.abs_day()])
+		dwell = 1.5
+	else:
+		retry = 0.5
+	target = (target + 1) % l.stops.size()
+	pts = PackedVector3Array()
+	path_tiles = [tile]
+	if dwell <= 0.0 and retry <= 0.0:
+		_plan()
