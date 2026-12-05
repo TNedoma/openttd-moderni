@@ -238,7 +238,7 @@ func _pop_of(kind: String, floors: int) -> int:
 
 func _add_building(ti: int, lot: Vector2i, face_dir: int, kf: Array) -> void:
 	world.flatten(lot.x, lot.y)
-	var b := {"kind": kf[0], "floors": kf[1], "variant": rng.randi() % 8, "tile": lot, "town": ti, "dir": face_dir, "pop": _pop_of(kf[0], kf[1]), "node": null}
+	var b := {"kind": kf[0], "floors": kf[1], "variant": rng.randi() % 840, "tile": lot, "town": ti, "dir": face_dir, "pop": _pop_of(kf[0], kf[1]), "node": null}
 	var bi := world.buildings.size()
 	world.buildings.append(b)
 	world.building[world.idx(lot.x, lot.y)] = bi
@@ -258,8 +258,11 @@ func _replace_building(bi: int, kf: Array) -> void:
 
 func _make_building_node(bi: int) -> void:
 	var b: Dictionary = world.buildings[bi]
-	var mi := MeshInstance3D.new()
-	mi.mesh = Meshes.building_mesh(b.kind, b.floors, b.variant)
+	var mi: Node3D = Kit.building(b.kind, b.floors, b.variant)
+	if mi == null:
+		var m := MeshInstance3D.new()
+		m.mesh = Meshes.building_mesh(b.kind, b.floors, b.variant)
+		mi = m
 	var c := world.center(b.tile.x, b.tile.y)
 	mi.position = Vector3(c.x, world.tile_h(b.tile.x, b.tile.y), c.z)
 	# mesh front is +z; face_dir index into World.DIRS
