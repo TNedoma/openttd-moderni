@@ -999,6 +999,13 @@ func run(main) -> void:
 	_test_company(g)
 	_test_rivals(g)
 	_test_heightmap()
+	var jam := 0; var road_veh := 0
+	for v in g.buses + g.cars:
+		if v.layer == "road":
+			road_veh += 1
+			if v.blocked_time > 8.0: jam += 1
+	print("TEST INFO road vehicles ", road_veh, ", stuck behind others right now ", jam)
+	check(road_veh == 0 or jam < maxi(4, road_veh / 5), "streets are not jammed (%d of %d waiting long)" % [jam, road_veh])
 	var sc: Array = Rules.score(g)
 	check(int(sc[0]) > 0 and int(sc[0]) <= 1000 and sc[1].size() == 9, "performance rating: %d of 1000 (%s)" % [int(sc[0]), Rules.score_name(int(sc[0]))])
 	var ci0 := g.cost_index()

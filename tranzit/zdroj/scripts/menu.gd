@@ -28,7 +28,7 @@ func _init(ingame := false) -> void:
 
 func _ready() -> void:
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var th := Theme.new(); th.default_font_size = 20
+	var th := OttdTheme.make(); th.default_font_size = 20
 	root.theme = th
 	add_child(root)
 	var bg := ColorRect.new(); bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -57,8 +57,7 @@ func _panel() -> VBoxContainer:
 	root.add_child(center)
 	page = center
 	var pc := PanelContainer.new()
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.09, 0.12, 0.16, 0.95)
-	sb.set_corner_radius_all(12); sb.set_content_margin_all(28)
+	var sb := OttdTheme.panel(); sb.set_content_margin_all(26)
 	pc.add_theme_stylebox_override("panel", sb)
 	center.add_child(pc)
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12)
@@ -97,7 +96,7 @@ func show_main() -> void:
 		return
 	_title(vb, "TRANZIT")
 	var sub := Label.new(); sub.text = "3D dopravní hra   ·   verze %s" % Updater.version()
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; sub.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; sub.add_theme_color_override("font_color", OttdTheme.DIM)
 	vb.add_child(sub)
 	vb.add_child(HSeparator.new())
 	_button(vb, "Nová hra", show_new_game)
@@ -146,7 +145,7 @@ func show_new_game() -> void:
 	_row(vb, "Konkurenti", _rivals)
 	_row(vb, "Editor scénáře", _editor)
 	var note := Label.new(); note.text = "Vytvoření mapy trvá pár sekund, u velkých map déle."
-	note.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8)); note.add_theme_font_size_override("font_size", 15)
+	note.add_theme_color_override("font_color", OttdTheme.DIM); note.add_theme_font_size_override("font_size", 15)
 	vb.add_child(note)
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 12); vb.add_child(hb)
 	var back := _button(hb, "Zpět", show_main); back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -224,7 +223,7 @@ func show_settings() -> void:
 	snd.value_changed.connect(func(v): Settings.sound = int(v); _changed(); Sound.play("click"))
 	_row(vb, "Hlasitost zvuků", snd)
 	var hint := Label.new(); hint.text = "Když se hra seká, sniž kvalitu nebo rozlišení vykreslování."
-	hint.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8)); hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_color_override("font_color", OttdTheme.DIM); hint.add_theme_font_size_override("font_size", 15)
 	vb.add_child(hint)
 	_button(vb, "Zpět", show_main)
 

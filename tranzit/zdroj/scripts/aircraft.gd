@@ -42,7 +42,31 @@ func setup(g: Game, li: int, m: Dictionary, stop_index: int, colour: String) -> 
 		# photo models already come in their real size
 		if str(m.mesh).contains("@") and Settings.photo and Vehicles.REAL_LEN.has(str(m.mesh).get_slice("@", 1)): mesh_node.scale = Vector3.ONE
 		add_child(mesh_node)
+		if heli(): _make_rotor()
 	position = _gate(_stop(at_stop))
+
+## Main rotor of a helicopter: the body model has none, the blades are a separate spinning part.
+func _make_rotor() -> void:
+	var d := Vehicles.dims(str(model.mesh))
+	var L: float = d.x if d.x > 0.0 else Vehicles.length(str(model.mesh)) * float(model.get("scale", 1.0))
+	var H: float = d.z if d.z > 0.0 else L * 0.3
+	var radius := L * 0.48
+	rotor = MeshInstance3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blades := 5 if L > 15.0 else 4
+	for i in blades:
+		var a := TAU * i / blades
+		var dir := Vector3(cos(a), 0, sin(a)); var side := Vector3(-dir.z, 0, dir.x) * (radius * 0.035)
+		var p0 := dir * (radius * 0.06); var p1 := dir * radius
+		for v in [p0 - side, p0 + side, p1 + side, p0 - side, p1 + side, p1 - side]:
+			st.set_normal(Vector3.UP); st.add_vertex(v)
+	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.16, 0.17, 0.19); mat.cull_mode = BaseMaterial3D.CULL_DISABLED; mat.roughness = 0.6
+	st.set_material(mat)
+	rotor.mesh = st.commit()
+	rotor.position = Vector3(L * 0.12, H * 0.97, 0.0)
+	rotor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mesh_node.add_child(rotor)
 
 func line() -> Dictionary:
 	return game.lines[line_index]
@@ -73,6 +97,7 @@ func _rw(s: Dictionary) -> Array:
 	return [s.get("rw_a", _gate(s)), s.get("rw_b", _gate(s))]
 
 func advance(dt: float) -> void:
+	if rotor != null: rotor.rotate_y(dt * (22.0 if flying else (6.0 if not in_hangar else 0.0)))
 	if stopped and not flying: return
 	if dwell > 0.0:
 		dwell -= dt

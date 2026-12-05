@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.29)
+TRANZIT – 3D dopravní hra (verze 0.30)
 ====================================================
 
 SPUŠTĚNÍ
@@ -369,6 +369,12 @@ NOVÉ VE VERZI 0.29
 - Modely: prázdný a napůl naložený výsypný vůz a prázdný člun jsou uvnitř opravdu duté.
   Letadla mají hladší křídla a trup.
 - Hra po síti se dělat nebude.
+
+NOVÉ VE VERZI 0.30
+- Vrtulníky mají točící se hlavní rotor.
+- Letadla: křídla a vodorovné ocasní plochy mají správnou barvu, barvy ze směrovky se
+  už neroztírají po okolí.
+- Hlavní menu, nová hra a nastavení mají stejný šedý vzhled jako okna ve hře.
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.
