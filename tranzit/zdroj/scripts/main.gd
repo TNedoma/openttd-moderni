@@ -45,6 +45,10 @@ func _ready() -> void:
 			if a.begins_with("--map="): gp["map"] = a.substr(6)
 			if a.begins_with("--climate="): gp["climate"] = int(a.substr(10))
 		_start_game(gp)
+	elif not pending_start.is_empty():
+		var ps := pending_start
+		pending_start = {}
+		_start_game(ps)
 	else:
 		_open_menu(false)
 		if "--menushot" in args:
@@ -84,7 +88,8 @@ func _open_menu(ingame: bool) -> void:
 	menu = Menu.new(ingame)
 	add_child(menu)
 	menu.settings_changed.connect(func(): Settings.apply(get_viewport(), env, sun))
-	menu.start_game.connect(func(p): _close_menu(); _start_game(p))
+	menu.start_game.connect(func(p): _close_menu(); _begin(p))
+	menu.save_game.connect(func(n): toast("Hra uložena: %s" % n if SaveGame.save(game, n) else "Uložení se nepovedlo."))
 	menu.resume.connect(func(): _close_menu(); game.speed = _speed_before)
 	menu.to_main_menu.connect(func(): get_tree().reload_current_scene())
 	if ingame:
@@ -92,6 +97,15 @@ func _open_menu(ingame: bool) -> void:
 		game.speed = 0.0
 
 var _speed_before := 1.0
+static var pending_start := {}
+
+## Start a game; when one is already running, reload the scene first.
+func _begin(p: Dictionary) -> void:
+	if game == null:
+		_start_game(p)
+	else:
+		pending_start = p
+		get_tree().reload_current_scene()
 
 func _close_menu() -> void:
 	if menu != null:
@@ -102,9 +116,12 @@ func _start_game(p: Dictionary) -> void:
 	game = Game.new()
 	game.headless = DisplayServer.get_name() == "headless"
 	game.traffic = Settings.traffic
-	game.money = int(p.money)
+	game.money = int(p.get("money", 3000000))
 	add_child(game)
-	game.setup(int(p.seed), int(p.year), int(p.towns), p)
+	if p.has("load"):
+		SaveGame.restore(game, p.load)
+	else:
+		game.setup(int(p.seed), int(p.year), int(p.towns), p)
 	rig = CameraRig.new(); rig.game = game
 	add_child(rig)
 	var c: Vector2i = game.towns[0].center if not game.towns.is_empty() else Vector2i(World.NX / 2, World.NZ / 2)

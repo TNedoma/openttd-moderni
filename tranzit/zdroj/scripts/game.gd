@@ -51,6 +51,7 @@ var delivered_cargo := 0
 var income_month := 0
 var rng := RandomNumberGenerator.new()
 var headless := false
+var opts := {}
 var hide_trees := false
 var bld_transparent := false
 var traffic := true
@@ -73,6 +74,8 @@ func setup(seed_value: int, start_year: int, n_towns: int, opts: Dictionary = {}
 	rng.seed = seed_value
 	year = start_year
 	self.start_year = start_year
+	self.opts = opts.duplicate()
+	self.opts["seed"] = seed_value
 	world = World.new(seed_value, opts)
 	add_child(bld_root); add_child(veh_root); add_child(obj_root)
 	_make_water()
@@ -637,15 +640,21 @@ func build_depot(t: Vector2i) -> int:
 	world.flatten(t.x, t.y)
 	var di := depots.size()
 	world.depot[world.idx(t.x, t.y)] = di
-	var mi := MeshInstance3D.new(); mi.mesh = Meshes.depot_mesh()
-	var c := world.center(t.x, t.y)
-	mi.position = Vector3(c.x, world.tile_h(t.x, t.y), c.z)
-	var d: Vector2i = World.DIRS[face]
-	mi.rotation.y = atan2(float(d.x), float(d.y))
-	obj_root.add_child(mi)
-	depots.append({"tile": t, "entrance": ent, "node": mi})
+	depots.append({"tile": t, "entrance": ent, "face": face, "node": null})
+	if not headless:
+		_make_depot_node(di)
 	refresh_chunks()
 	return di
+
+func _make_depot_node(di: int) -> void:
+	var dp: Dictionary = depots[di]
+	var mi := MeshInstance3D.new(); mi.mesh = Meshes.depot_mesh()
+	var c := world.center(dp.tile.x, dp.tile.y)
+	mi.position = Vector3(c.x, world.tile_h(dp.tile.x, dp.tile.y), c.z)
+	var d: Vector2i = World.DIRS[dp.face]
+	mi.rotation.y = atan2(float(d.x), float(d.y))
+	obj_root.add_child(mi)
+	dp.node = mi
 
 func bulldoze(t: Vector2i) -> void:
 	if not world.inside(t.x, t.y):
@@ -820,6 +829,8 @@ func _new_day() -> void:
 		_new_year_accounts()
 		day_of_year = 0
 		year += 1
+		if not headless:
+			SaveGame.save(self, "automaticke-ulozeni.tzs")
 		message.emit("Nový rok %d." % year)
 	# passengers appear at stops
 	for si in stops.size():

@@ -39,6 +39,8 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 	rng.seed = seed_value
 	var custom: String = opts.get("map", "")
 	var meta := {}
+	if opts.get("skip_terrain", false):
+		custom = ""
 	if custom != "":
 		meta = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s.json" % custom))
 		NX = int(meta.nx); NZ = int(meta.nz)
@@ -58,7 +60,9 @@ func _init(seed_value: int = 1, opts: Dictionary = {}) -> void:
 	plots.seed = seed_value + 31; plots.noise_type = FastNoiseLite.TYPE_CELLULAR
 	plots.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE; plots.frequency = 0.11
 	plots.cellular_jitter = 0.6
-	if custom != "":
+	if opts.get("skip_terrain", false):
+		pass
+	elif custom != "":
 		var f := FileAccess.open("res://maps/%s_height.dat" % custom, FileAccess.READ)
 		var hmin := float(meta.hmin); var hr := float(meta.hrange)
 		for i in heights.size():

@@ -6,6 +6,7 @@ signal start_game(params: Dictionary)
 signal resume
 signal to_main_menu
 signal settings_changed
+signal save_game(fname: String)
 
 var root: Control
 var page: Control
@@ -77,6 +78,8 @@ func show_main() -> void:
 	if in_game:
 		_title(vb, "Hra pozastavena", 32)
 		_button(vb, "Pokračovat", func(): resume.emit())
+		_button(vb, "Uložit hru", show_save)
+		_button(vb, "Načíst hru", show_load)
 		_button(vb, "Nastavení", show_settings)
 		_button(vb, "Vyhledat aktualizaci", func(): Updater.check(get_parent(), true))
 		_button(vb, "Hlavní menu", func(): to_main_menu.emit())
@@ -88,6 +91,7 @@ func show_main() -> void:
 	vb.add_child(sub)
 	vb.add_child(HSeparator.new())
 	_button(vb, "Nová hra", show_new_game)
+	_button(vb, "Načíst hru", show_load)
 	_button(vb, "Nastavení", show_settings)
 	_button(vb, "Vyhledat aktualizaci", func(): Updater.check(get_parent(), true))
 	_button(vb, "Ukončit", func(): get_tree().quit())
@@ -168,3 +172,38 @@ func show_settings() -> void:
 func _changed() -> void:
 	Settings.save_settings()
 	settings_changed.emit()
+
+func show_save() -> void:
+	var vb := _panel()
+	_title(vb, "Uložit hru", 32)
+	var name_edit := LineEdit.new()
+	var g = get_parent().game
+	name_edit.text = "Hra rok %d" % g.year
+	_row(vb, "Název", name_edit)
+	_button(vb, "Uložit", func():
+		var n: String = name_edit.text.strip_edges().validate_filename()
+		if n == "": n = "hra"
+		save_game.emit(n + ".tzs")
+		show_main())
+	_button(vb, "Zpět", show_main)
+
+func show_load() -> void:
+	var vb := _panel()
+	_title(vb, "Načíst hru", 32)
+	var files := SaveGame.list()
+	if files.is_empty():
+		var l := Label.new(); l.text = "Zatím není uložená žádná hra."
+		vb.add_child(l)
+	for i in mini(files.size(), 10):
+		var fname: String = files[i][1]
+		var when := Time.get_datetime_string_from_unix_time(int(files[i][0]), true).substr(0, 16)
+		_button(vb, "%s   (%s)" % [fname.trim_suffix(".tzs"), when], func():
+			var d := SaveGame.read(fname)
+			if d.is_empty():
+				return
+			var vb2 := _panel()
+			_title(vb2, "Načítám hru...", 28)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			start_game.emit({"load": d}))
+	_button(vb, "Zpět", show_main)

@@ -142,6 +142,13 @@ func run(main) -> void:
 		var praha: Dictionary = g.towns[0]
 		check(praha.name == "Praha" and praha.pop > 900, "Praha has %d inhabitants" % praha.pop)
 		print("TEST INFO total population ", g.total_pop())
+		check(g.industries.size() > 100, "industries on the big map: %d" % g.industries.size())
+		var sd2 := {}
+		if SaveGame.save(g, "test-bot-cz.tzs"): sd2 = SaveGame.read("test-bot-cz.tzs")
+		var g3 := Game.new(); g3.headless = true
+		main.add_child(g3)
+		if not sd2.is_empty(): SaveGame.restore(g3, sd2)
+		check(not sd2.is_empty() and g3.total_pop() == g.total_pop() and World.NX == 1024 and g3.world.heights == g.world.heights, "big map saved and loaded")
 		_finish(); return
 	var pop0 := g.total_pop()
 	check(pop0 > 200, "initial population %d" % pop0)
@@ -252,6 +259,20 @@ func run(main) -> void:
 	var m0 := g.money
 	g._new_year_accounts(); g.day_of_year = 89; g._new_day()
 	check(g.money <= m0 - 630000 and g.tax_due == 0, "tax paid on 1 April")
+	# save and load: the restored game matches
+	var okw := SaveGame.save(g, "test-bot.tzs")
+	var sd := SaveGame.read("test-bot.tzs")
+	check(okw and not sd.is_empty(), "game saved")
+	if not sd.is_empty():
+		var g2 := Game.new(); g2.headless = true
+		main.add_child(g2)
+		SaveGame.restore(g2, sd)
+		var same: bool = g2.money == g.money and g2.year == g.year and g2.towns.size() == g.towns.size() and g2.total_pop() == g.total_pop() and g2.buses.size() == g.buses.size() and g2.industries.size() == g.industries.size() and g2.world.road == g.world.road and g2.lines.size() == g.lines.size()
+		check(same, "loaded game matches: %d towns, %d inhabitants, %d vehicles, %d lines" % [g2.towns.size(), g2.total_pop(), g2.buses.size(), g2.lines.size()])
+		var d0 := g2.delivered_total + g2.delivered_cargo
+		for i in 3000: g2.step(0.05)
+		check(g2.delivered_total + g2.delivered_cargo > d0, "loaded game keeps running (deliveries continue)")
+		g2.queue_free()
 	# diagonal road: build one on free land and drive a path over it
 	var dg := false
 	for x in range(6, World.NX - 12, 3):
