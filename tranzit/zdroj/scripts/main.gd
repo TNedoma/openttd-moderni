@@ -25,6 +25,9 @@ const WIN_MAP := -10
 const WIN_GOALS := -11
 const WIN_STARTSC := -12
 const WIN_BP := -13
+const WIN_RULES := -14
+const WIN_SCORE := -15
+const WIN_STATIONS := -16
 var sig_type := 1
 var help_panel: PanelContainer
 var minimap: Minimap
@@ -172,6 +175,8 @@ func _start_game(p: Dictionary) -> void:
 		else:
 			Rival.create(game, int(p.get("rivals", 0)), game.money)
 	game.ensure_companies()
+	if not p.has("load"): game.rules = Settings.rules.duplicate()
+	Game.no_expire = bool(game.rule("never_expire"))
 	rig = CameraRig.new(); rig.game = game
 	add_child(rig)
 	var c: Vector2i = game.towns[0].center if not game.towns.is_empty() else Vector2i(World.NX / 2, World.NZ / 2)
@@ -378,7 +383,7 @@ var CATS := [
 	["ship", "ship", "Vodní doprava (Shift+F9)", [[Tool.CANAL, "canal", "Kanál (1) – táhni, na svahu vznikne plavební komora", ""], [Tool.RIVER, "river", "Řeka (7) – táhni", ""], [Tool.DOCK, "dock", "Přístav (5) – na břeh u vody", ""], [Tool.SDEPOT, "ship_depot", "Lodní depo (4) – na vodu", ""], [Tool.BUOY, "buoy", "Bóje (6) – loď kolem ní propluje, určuje trasu", ""], [Tool.BRIDGE, "aqueduct", "Akvadukt (8) – most pro kanál, táhni mezi dvěma kanály", ""], [Tool.LINE, "ship", "Nová lodní linka – klikej na přístavy a bóje", "ship"]]],
 	["plane", "plane", "Letecká doprava (Shift+F10)", [[Tool.AIRPORT, "airport", "Malé letiště 4×6 (od 1920) – R otočí", "", 0], [Tool.AIRPORT, "airport", "Městské letiště 6×9 (od 1950)", "", 1], [Tool.AIRPORT, "airport", "Metropolitní letiště 8×12 (od 1970)", "", 2], [Tool.AIRPORT, "airport", "Mezinárodní letiště 10×15 (od 1990)", "", 3], [Tool.AIRPORT, "airport", "Mezikontinentální letiště 12×20 (od 2005)", "", 4], [Tool.AIRPORT, "heliport", "Heliport (od 1960)", "", 5], [Tool.AIRPORT, "heli", "Helidepo s hangárem (od 1965)", "", 6], [Tool.AIRPORT, "hq", "Heliport na střeše budovy s aspoň 4 patry (od 1975)", "", 7], [Tool.LINE, "plane", "Nová letecká linka – klikej na letiště", "air"]]],
 	["towns", "city", "Města, průmysl a dotace (F5, F6, F12)", [[HELP_TOWNS, "city", "Seznam měst (F5)", ""], [HELP_INDS, "factory", "Průmysl (F12)", ""], [HELP_SUBS, "subsidy", "Dotace (F6)", ""], [Tool.FOUNDTOWN, "newtown", "Založit nové město", ""]]],
-	["firm", "hq", "Firma: vozidla, grafy, zprávy", [[WIN_VEH, "bus", "Seznam vozidel (F9)", ""], [WIN_GRAPH, "money", "Grafy firmy (F11)", ""], [WIN_NEWS, "sign", "Zprávy (F10)", ""], [WIN_LEAGUE, "hq", "Firmy a žebříček (F4)", ""], [WIN_MAP, "terrain", "Mapa světa (M)", ""], [WIN_GOALS, "subsidy", "Cíle firmy", ""], [WIN_STARTSC, "newtown", "Editor scénáře: spustit hru", ""], [WIN_CHEAT, "help", "Cheaty (Ctrl+Alt+C)", ""]]],
+	["firm", "hq", "Firma: vozidla, grafy, zprávy", [[WIN_VEH, "bus", "Seznam vozidel (F9)", ""], [WIN_GRAPH, "money", "Grafy firmy (F11)", ""], [WIN_NEWS, "sign", "Zprávy (F10)", ""], [WIN_LEAGUE, "hq", "Firmy a žebříček (F4)", ""], [WIN_MAP, "terrain", "Mapa světa (M)", ""], [WIN_GOALS, "subsidy", "Cíle firmy", ""], [WIN_SCORE, "money", "Hodnocení výkonu firmy (0 až 1000)", ""], [WIN_STATIONS, "stop", "Seznam stanic", ""], [WIN_RULES, "menu", "Nastavení hry (ekonomika, vozidla, města, katastrofy)", ""], [WIN_STARTSC, "newtown", "Editor scénáře: spustit hru", ""], [WIN_CHEAT, "help", "Cheaty (Ctrl+Alt+C)", ""]]],
 	["bulldoze", "bulldoze", "Bourání (D)", []],
 	["lines", "lines", "Linky a vozidla (Shift+F1, Shift+F2)", []],
 	["money", "money", "Finance a daně (F8)", []],
@@ -584,6 +589,9 @@ func _show_sub(cid: String) -> void:
 					if tv == WIN_MAP: _toggle_minimap(); return
 					if tv == WIN_GOALS: Windows.goals(self); return
 					if tv == WIN_BP: Windows.blueprints(self); return
+					if tv == WIN_RULES: Windows.rules(self); return
+					if tv == WIN_SCORE: Windows.score(self); return
+					if tv == WIN_STATIONS: Windows.stations(self); return
 					if tv == WIN_STARTSC:
 						if game.editor: game.start_scenario()
 						else: toast("Editor scénáře zapneš při zakládání nové hry.")

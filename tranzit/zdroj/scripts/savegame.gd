@@ -22,7 +22,7 @@ static func save(g: Game, fname: String) -> bool:
 		"year": g.year, "day": g.day_of_year, "money": g.money, "start_year": g.start_year, "player_tiles": g.player_tiles,
 		"delivered_total": g.delivered_total, "delivered_cargo": g.delivered_cargo, "ledger": g.ledger, "ledger_last": g.ledger_last,
 		"loss_carry": g.loss_carry, "assets": g.assets, "tax_due": g.tax_due, "rng": g.rng.state, "rating": g.rating, "loan": g.loan, "accidents": g.accidents,
-		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "history": g.history, "news": g.news, "cheated": g.cheated, "goals": g.goals_done, "editor": [g.editor, g.editor_money, g.editor_rivals], "companies": g.companies, "tram": w.tram, "metro": w.metro, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
+		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "history": g.history, "news": g.news, "cheated": g.cheated, "goals": g.goals_done, "rules": g.rules, "debt_years": g.debt_years, "editor": [g.editor, g.editor_money, g.editor_rivals], "companies": g.companies, "tram": w.tram, "metro": w.metro, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
 	for t in g.towns:
 		var td := {"name": t.name, "center": t.center, "served": t.served, "target": t.get("target", 0)}
 		for k in ["rating", "ad_days", "roadworks_days", "fund_days", "exclusive_days", "ban_days", "statue", "merged", "districts", "goods", "demand", "interval"]:
@@ -36,7 +36,7 @@ static func save(g: Game, fname: String) -> bool:
 	for dp in g.depots:
 		d.depots.append([dp.tile, dp.entrance, dp.get("face", 0), dp.get("rail", false), dp.get("ship", false), dp.get("dead", false), dp.get("owner", 0)])
 	for ind in g.industries:
-		d.industries.append({"kind": ind.kind, "tile": ind.tile, "name": ind.name, "stock": ind.stock, "delivered": ind.delivered})
+		d.industries.append({"rate": ind.get("rate", 1.0), "closed": ind.get("closed", false), "built": ind.get("built", g.start_year), "kind": ind.kind, "tile": ind.tile, "name": ind.name, "stock": ind.stock, "delivered": ind.delivered})
 	for l in g.lines:
 		var vs: Array = []
 		for b in l.buses:
@@ -80,6 +80,7 @@ static func restore(g: Game, d: Dictionary) -> void:
 	g.subsidies = d.get("subsidies", [])
 	g.companies = d.get("companies", []); g.company = 0; g.ensure_companies()
 	g.goals_done = d.get("goals", {})
+	g.rules = d.get("rules", {}); g.debt_years = int(d.get("debt_years", 0)); Game.no_expire = bool(g.rule("never_expire"))
 	var ed: Array = d.get("editor", [false, 3000000, 0])
 	g.editor = bool(ed[0]); g.editor_money = int(ed[1]); g.editor_rivals = int(ed[2])
 	g.history = d.get("history", []); g.news = d.get("news", []); g.cheated = bool(d.get("cheated", false))
@@ -119,6 +120,9 @@ static func restore(g: Game, d: Dictionary) -> void:
 	for ind in d.industries:
 		var ii := g.industries.size()
 		var nd := {"kind": ind.kind, "tile": ind.tile, "name": ind.name, "stock": ind.stock, "nstops": 0, "node": null, "delivered": ind.delivered, "produced": 0}
+		if float(ind.get("rate", 1.0)) != 1.0: nd["rate"] = float(ind.rate)
+		if ind.get("closed", false): nd["closed"] = true
+		nd["built"] = int(ind.get("built", g.start_year))
 		g.industries.append(nd)
 		for dz in 2:
 			for dx in 2:

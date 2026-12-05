@@ -179,7 +179,7 @@ func _land() -> void:
 	# crash risk grows with overdue maintenance and age
 	var due := float(Settings.air_maint)
 	var overdue := maxf(0.0, months_since_maint - due)
-	if game.rng.randf() < 0.0012 * (1.0 + overdue * 0.8) * (1.0 + (game.year - bought) / 20.0):
+	if game.rng.randf() < Rules.factor(game, "plane_crash") * 0.0012 * (1.0 + overdue * 0.8) * (1.0 + (game.year - bought) / 20.0):
 		game.accident(self, "Letadlo" if not heli() else "Vrtulník", 25.0)
 		return
 	if months_since_maint >= due and s.get("hangar", false):

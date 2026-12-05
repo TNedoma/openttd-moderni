@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.23)
+TRANZIT – 3D dopravní hra (verze 0.24)
 ====================================================
 
 SPUŠTĚNÍ
@@ -303,6 +303,23 @@ NOVÉ VE VERZI 0.23
 - Mapa České republiky má skutečné řeky: Vltava, Labe, Morava, Dyje, Berounka, Ohře, Sázava,
   Lužnice, Otava, Jizera, Orlice, Bečva, Svratka, Svitava, Jihlava, Odra, Opava a Ostravice.
   Tečou údolím, jsou splavné a přes ně musíš stavět mosty.
+
+NOVÉ VE VERZI 0.24
+- Nastavení hry jako v OpenTTD (nabídka Firma → Nastavení hry). Platí hned, uloží se s hrou
+  a stejné dostane i příští nová hra:
+  inflace, stavební a provozní náklady, nejvyšší úvěr, násobek dotací, změny průmyslu,
+  krach firmy, konec výroby starých modelů, letecké a silniční nehody, nejvyšší počty vozidel,
+  zprávy o modelech, rychlost růstu měst, jestli si města staví silnice, úplatky, výhradní
+  práva, rozlehlost stanice, katastrofy a automatické ukládání.
+- Průmysl žije: dobře obsluhovaný podnik zvyšuje výrobu, zanedbaný ji omezuje a může skončit.
+  Občas vznikne nový podnik.
+- Zprávy o nových modelech vozidel a o těch, které se přestávají vyrábět.
+- Katastrofy: výbuch v podniku, UFO na silnici, povodeň ve městě. Jdou vypnout.
+- Krach: tři roky v dluzích bez možnosti úvěru znamenají konec hry. Předtím přijde varování.
+- Hodnocení výkonu firmy (0 až 1000 bodů) s rozpisem po položkách, i pro konkurenci.
+- Seznam stanic: čekající cestující a náklad, hodnocení, počet linek. Klik přesune pohled.
+- Vrtulníky mají znovu trup i ocas.
+- Oprava: velké město už nepohltí vzdálené vesnice. Sloučí se jen ty, ke kterým opravdu doroste.
 
 CO ZATÍM CHYBÍ (další verze)
 cestující s cílem cesty, mapa toků nákladu, další pohledová okna, hra po síti.

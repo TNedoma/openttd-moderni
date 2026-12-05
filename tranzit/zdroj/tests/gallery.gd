@@ -10,11 +10,7 @@ func run(main) -> void:
 	ground.material_override = Mats.get_mat("asphalt")
 	add_child(ground)
 	var rows := [
-		["car1@auto_1965", "car0@auto_1930", "car2@auto_2020", "van@dodavka", "truck_box@nakl_10t", "truck_flat@nakl_1900_povoz"],
-		["bus1@bus_1975", "bus0@bus_1900_omnibus", "tram_old@tram_t3", "tram_horse@tram_1900_konka"],
-		["loco_steam@loko_parni", "loco_electric@loko_el_2015", "wagon_hopper@vuz_vysypny_uhli", "wagon_hopper@vuz_klanicovy_prazdny", "wagon_tank@vuz_cisterna"],
-		["heli@vrt_mi8", "heli@vrt_h145", "plane_prop@let_dc3", "ship_cargo@lod_clun_prazdny"],
-		["plane_jet@let_a320", "plane_jet@let_concorde"],
+		["heli@vrt_mi8", "heli@vrt_h145", "plane_prop@let_l410"],
 	]
 	var cols := ["0.8,0.15,0.12", "0.1,0.4,0.8", "0.1,0.55,0.3", "0.9,0.6,0.05", "0.5,0.2,0.65", "0.05,0.6,0.65"]
 	main.ui.visible = false

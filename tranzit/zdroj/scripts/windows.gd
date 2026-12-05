@@ -396,3 +396,78 @@ static func pick_line(m, kind: String, model: Dictionary, title: String, kinds: 
 	nb.pressed.connect(func(): _new_line(m, kind, model))
 	body.add_child(nb)
 	var back := Button.new(); back.text = "← Zpět na výběr vozidla"; back.pressed.connect(func(): buy_window(m, title, kinds)); body.add_child(back)
+
+## ---------------------------------------------------------------- game settings (like OpenTTD's Settings)
+static func rules(m) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Nastavení hry", 760)
+	body.add_child(_label("Platí hned a uloží se s hrou. Stejné nastavení dostane i příští nová hra.", 14, Color(0.75, 0.8, 0.86)))
+	var section := ""
+	for r in Rules.DEFS:
+		if r[4] != section:
+			section = r[4]
+			body.add_child(_label("\n" + section, 18))
+		var row := HBoxContainer.new(); body.add_child(row)
+		var l := _label(str(r[1]), 15); l.custom_minimum_size = Vector2(430, 0); row.add_child(l)
+		var key: String = r[0]
+		var apply := func(v) -> void:
+			g.rules[key] = v
+			Settings.rules[key] = v
+			Settings.save_settings()
+			Game.no_expire = bool(g.rule("never_expire"))
+		if r[2] is String:
+			var cb := CheckButton.new(); cb.button_pressed = bool(g.rule(key)); cb.focus_mode = Control.FOCUS_NONE
+			cb.toggled.connect(func(on: bool): apply.call(on))
+			row.add_child(cb)
+		else:
+			var ob := OptionButton.new(); ob.focus_mode = Control.FOCUS_NONE
+			for o in r[2]: ob.add_item(str(o))
+			ob.selected = int(g.rule(key))
+			ob.item_selected.connect(func(i: int): apply.call(i))
+			row.add_child(ob)
+	body.add_child(_label("\nPoruchy, servis, autoobnova, zvuk a grafika jsou v Menu → Nastavení.", 14, Color(0.75, 0.8, 0.86)))
+
+## ---------------------------------------------------------------- performance rating
+static func score(m) -> void:
+	var g: Game = m.game
+	var res: Array = Rules.score(g)
+	var body: VBoxContainer = m._window("Hodnocení výkonu firmy", 700)
+	body.add_child(_label("%d bodů z 1000 – %s" % [int(res[0]), Rules.score_name(int(res[0]))], 22))
+	for r in res[1]:
+		var row := HBoxContainer.new(); body.add_child(row)
+		var l := _label(str(r[0]), 15); l.custom_minimum_size = Vector2(330, 0); row.add_child(l)
+		var pb := ProgressBar.new(); pb.custom_minimum_size = Vector2(150, 18); pb.max_value = float(r[2]); pb.value = float(r[1]); pb.show_percentage = false
+		row.add_child(pb)
+		row.add_child(_label("  %d / %d   (%s)" % [int(r[1]), int(r[2]), str(r[3])], 14, Color(0.75, 0.8, 0.86)))
+	if g.companies.size() > 1:
+		body.add_child(_label("\nKonkurence", 18))
+		for ci in range(1, g.companies.size()):
+			g.act_as(ci)
+			var rs: Array = Rules.score(g)
+			g.act_as(0)
+			body.add_child(_label("%s: %d bodů – %s" % [g.companies[ci].name, int(rs[0]), Rules.score_name(int(rs[0]))], 15))
+
+## ---------------------------------------------------------------- station list
+static func stations(m) -> void:
+	var g: Game = m.game
+	var body: VBoxContainer = m._window("Stanice", 820)
+	var list: Array = []
+	for si in g.stops.size():
+		var s: Dictionary = g.stops[si]
+		if s.alive and int(s.get("owner", 0)) == 0 and not s.get("waypoint", false) and not s.get("buoy", false): list.append(si)
+	list.sort_custom(func(a, b): return int(g.stops[a].waiting) > int(g.stops[b].waiting))
+	body.add_child(_label("Stanic a zastávek: %d. Seřazeno podle čekajících." % list.size(), 14, Color(0.75, 0.8, 0.86)))
+	for si in list:
+		var s: Dictionary = g.stops[si]
+		var cargo := ""
+		for c in s.cargo:
+			if int(s.cargo[c]) > 0: cargo += ", %s %d t" % [Industry.cargo_name(c), int(s.cargo[c])]
+		var nl := 0
+		for l in g.lines:
+			if l.alive and l.stops.has(si): nl += 1
+		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true
+		b.text = "%s  |  čeká %d%s  |  hodnocení %d %%  |  linek %d%s" % [s.name, int(s.waiting), cargo, int(s.get("rating", 50.0)), nl, ("  |  součást stanice %s" % s.station_name) if s.has("station_name") else ""]
+		if nl == 0: b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+		var tv: Vector2i = s.tile
+		b.pressed.connect(func(): m.rig.look_at_point(g.world.center(tv.x, tv.y)))
+		body.add_child(b)

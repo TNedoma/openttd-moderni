@@ -165,7 +165,9 @@ static func near(g: Game, t: Vector2i, r: int) -> Array:
 
 ## Daily production into stops in range.
 static func produce(g: Game) -> void:
-	for ind in g.industries: ind.nstops = 0
+	for ind in g.industries:
+		ind.nstops = 0
+		if int(ind.get("halt_days", 0)) > 0: ind["halt_days"] = int(ind.halt_days) - 1
 	for s in g.stops:
 		if s.alive:
 			for i in s.inds: g.industries[i].nstops += 1
@@ -173,7 +175,11 @@ static func produce(g: Game) -> void:
 		if not s.alive: continue
 		for i in s.inds:
 			var ind: Dictionary = g.industries[i]
+			if ind.get("closed", false) or int(ind.get("halt_days", 0)) > 0: continue
 			var outs: Dictionary = TYPES[ind.kind].out.duplicate()
+			var rate := float(ind.get("rate", 1.0))
+			if rate != 1.0:
+				for c0 in outs: outs[c0] = float(outs[c0]) * rate
 			for c in ind.stock:          # processed goods waiting to leave
 				outs[c] = outs.get(c, 0) + ind.stock[c]
 			for c in outs:

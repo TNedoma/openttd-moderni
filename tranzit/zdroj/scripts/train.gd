@@ -68,7 +68,7 @@ var occupied: Array = []
 var colour := "0.1,0.35,0.7"
 
 static func loco_models(year: int) -> Array:
-	return LOCOS.filter(func(m): return year >= m.from and year <= m.to)
+	return LOCOS.filter(func(m): return year >= m.from and (year <= m.to or Game.no_expire))
 
 func setup(g: Game, li: int, lm: Dictionary, nl: int, wm: Dictionary, nw: int, start: Vector2i, col: String) -> void:
 	game = g; line_index = li; loco = lm; n_locos = nl; wagon = wm; tile = start; colour = col

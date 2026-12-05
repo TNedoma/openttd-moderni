@@ -110,6 +110,14 @@ static func avenues(g: Game, ti: int) -> Array:
 static func grow(g: Game, ti: int) -> void:
 	var t: Dictionary = g.towns[ti]
 	if not active(t): return
+	# growth speed from the game settings: skip some turns or take extra ones
+	var gf := Rules.factor(g, "town_growth")
+	if not g.generating and not g.get("_grow_extra"):
+		if gf <= 0.0 or g.rng.randf() > gf: return
+		if gf > 1.0:
+			g.set("_grow_extra", true)
+			for extra in int(gf - 1.0 + g.rng.randf()): grow(g, ti)
+			g.set("_grow_extra", false)
 	var w := g.world
 	var c: Vector2i = t.center
 	var rad := int(radius(t))
@@ -150,6 +158,7 @@ static func _on_avenue(g: Game, ti: int, p: Vector2i) -> bool:
 
 ## Lengthen one of the avenues by a tile (also diagonal ones).
 static func _extend_avenue(g: Game, ti: int) -> bool:
+	if not g.generating and not g.rule("town_roads"): return false
 	var t: Dictionary = g.towns[ti]
 	var w := g.world
 	var av := avenues(g, ti)
@@ -168,6 +177,7 @@ static func _extend_avenue(g: Game, ti: int) -> bool:
 	return false
 
 static func _extend_grid(g: Game, ti: int, r: Vector2i) -> bool:
+	if not g.generating and not g.rule("town_roads"): return false
 	var t: Dictionary = g.towns[ti]
 	var w := g.world
 	var c: Vector2i = t.center
@@ -356,19 +366,29 @@ static func extents(g: Game) -> Array:
 		out.append(1.5 * sum[i] / cnt[i] if cnt[i] > 0 else 0.0)
 	return out
 
-## A city swallows a much smaller neighbour only when their built-up areas really touch.
+## A city swallows a much smaller neighbour only when its houses really reach the village:
+## some building of the city must stand within the village's own built-up radius.
 static func _merge_check(g: Game) -> void:
-	var ext: Array = []
+	var big := {}
 	for a in g.towns.size():
-		var A: Dictionary = g.towns[a]
-		if not active(A) or int(A.pop) < 2500: continue
-		if ext.is_empty(): ext = extents(g)
+		if active(g.towns[a]) and int(g.towns[a].pop) >= 2500: big[a] = true
+	if big.is_empty(): return
+	var ext: Array = extents(g)
+	# nearest building of each big city to every small town centre
+	var near := {}          # b -> [distance, a]
+	for bd in g.world.buildings:
+		if bd.kind == "" or not big.has(int(bd.town)): continue
+		var a: int = bd.town
 		for b in g.towns.size():
+			if b == a: continue
 			var B: Dictionary = g.towns[b]
-			if a == b or not active(B) or int(B.pop) * 3 > int(A.pop): continue
-			if (Vector2(A.center) - Vector2(B.center)).length() < float(ext[a]) + float(ext[b]) * 0.5 + 1.0:
-				merge(g, a, b)
-				ext = extents(g)
+			if not active(B) or int(B.pop) * 3 > int(g.towns[a].pop): continue
+			var d := (Vector2(bd.tile) - Vector2(B.center)).length()
+			if not near.has(b) or d < float(near[b][0]): near[b] = [d, a]
+	for b in near:
+		if not active(g.towns[b]) or not active(g.towns[int(near[b][1])]): continue
+		if float(near[b][0]) <= minf(float(ext[b]), 12.0) * 0.6 + 2.0:
+			merge(g, int(near[b][1]), b)
 
 ## Village b becomes a suburb of city a: buildings, stations, ratings and subsidies move over.
 static func merge(g: Game, a: int, b: int) -> void:

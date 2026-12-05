@@ -82,6 +82,16 @@ var company := 0
 var pending_news: Array = []
 var road_grid := {}              # tile -> road vehicles on it this step (for collisions)
 var goals_done := {}             # goal id -> year reached
+var rules := {}                  # game settings, see Rules.DEFS
+var debt_years := 0
+var game_over := false
+static var no_expire := false
+
+func rule(k: String):
+	if rules.has(k): return rules[k]
+	for r in Rules.DEFS:
+		if r[0] == k: return r[3]
+	return 0
 ## Scenario editor: building is free and time stands still until the player starts the game.
 var editor := false
 var editor_money := 3000000
@@ -187,6 +197,7 @@ var income_month := 0
 var rng := RandomNumberGenerator.new()
 var headless := false
 var generating := false
+var _grow_extra := false
 var opts := {}
 var hide_trees := false
 var bld_transparent := false
@@ -1372,6 +1383,8 @@ func spend(cost: int, cat := "infra") -> bool:
 
 func charge(cost: int, cat: String) -> void:
 	if editor: return
+	if cat == "infra": cost = int(cost * Rules.factor(self, "build_cost"))
+	elif cat == "running": cost = int(cost * Rules.factor(self, "run_cost"))
 	money -= cost
 	ledger[cat] = int(ledger.get(cat, 0)) + cost
 	if cat == "infra": assets.append([cost, year, 30])
@@ -1386,10 +1399,10 @@ func earn(amount: int) -> void:
 
 ## Prices rise over the years: costs faster than fares.
 func cost_index() -> float:
-	return pow(1.025, year - start_year)
+	return pow(1.025, year - start_year) if rule("inflation") else 1.0
 
 func fare_index() -> float:
-	return pow(1.015, year - start_year)
+	return pow(1.015, year - start_year) if rule("inflation") else 1.0
 
 func depreciation() -> int:
 	var d := 0
@@ -1912,15 +1925,16 @@ func _auto_join(si: int) -> void:
 			for b in _stop_tiles(j):
 				d = minf(d, float(maxi(absi(a.x - b.x), absi(a.y - b.y))))
 		if d < bd: bd = d; best = j
-	if best < 0 or (bd > 1.0 and not join_far) or bd > STATION_SPREAD: return
+	var spread_max := Rules.spread(self)
+	if best < 0 or (bd > 1.0 and not join_far) or bd > spread_max: return
 	var root := group_of(best)
 	# the whole station must fit into the spread
 	var lo := Vector2i(1 << 30, 1 << 30); var hi := Vector2i(-(1 << 30), -(1 << 30))
 	for j in group_members(root) + [si]:
 		for t in _stop_tiles(j):
 			lo = Vector2i(mini(lo.x, t.x), mini(lo.y, t.y)); hi = Vector2i(maxi(hi.x, t.x), maxi(hi.y, t.y))
-	if hi.x - lo.x >= STATION_SPREAD or hi.y - lo.y >= STATION_SPREAD:
-		message.emit("Stanice by byla moc rozlehlá (nejvýš %d políček). Vznikla samostatná." % STATION_SPREAD); return
+	if hi.x - lo.x >= spread_max or hi.y - lo.y >= spread_max:
+		message.emit("Stanice by byla moc rozlehlá (nejvýš %d políček). Vznikla samostatná." % spread_max); return
 	s["group"] = root
 	stops[root]["group"] = root
 	var base: String = str(stops[root].name)
@@ -2116,7 +2130,7 @@ func bulldoze(t: Vector2i, quiet := false) -> void:
 func current_models(kind := "bus") -> Array:
 	var out: Array = []
 	for m in (PLANE_MODELS if kind == "air" else BUS_MODELS):
-		if m.kind == kind and year >= m.from and year <= m.to:
+		if m.kind == kind and year >= m.from and (year <= m.to or no_expire):
 			out.append(m)
 	return out
 
@@ -2170,6 +2184,7 @@ func create_line(stop_ids: Array, kind := "bus") -> int:
 
 func add_bus(li: int, model: Dictionary = {}) -> bool:
 	var line: Dictionary = lines[li]
+	if not Rules.can_buy(self, str(line.kind)): return false
 	if line.kind == "air":
 		if model.is_empty():
 			for m in current_models("air"):
@@ -2276,6 +2291,7 @@ func _drop_train(tr: Train) -> void:
 
 ## Buy a train for a line: nl locomotives and nw wagons. It starts at the first station.
 func add_train(li: int, lm: Dictionary, nl: int, wm: Dictionary, nw: int) -> bool:
+	if not Rules.can_buy(self, "train"): return false
 	var line: Dictionary = lines[li]
 	var st: Dictionary = stops[line.stops[0]]
 	var spot := Vector2i(-1, -1)
@@ -2595,7 +2611,7 @@ func loan_rate() -> float:
 	return 0.035 + (100.0 - rating) * 0.001
 
 func loan_limit() -> int:
-	return int((2000000 + rating * 100000.0) * cost_index())
+	return int((2000000 + rating * 100000.0) * cost_index() * Rules.factor(self, "max_loan"))
 
 func take_loan(amount: int) -> void:
 	if loan + amount > loan_limit():
@@ -2763,7 +2779,7 @@ func _process(delta: float) -> void:
 		refresh_chunks()
 
 func step(dt: float) -> void:
-	if dt <= 0.0 or editor:
+	if dt <= 0.0 or editor or game_over:
 		return
 	day_timer += dt
 	while day_timer >= 1.0:
@@ -2810,7 +2826,9 @@ func _new_day() -> void:
 		act_as(0)
 		day_of_year = 0
 		year += 1
-		if not headless:
+		no_expire = bool(rule("never_expire"))
+		Rules.new_year(self)
+		if not headless and int(rule("autosave")) >= 1:
 			SaveGame.save(self, "automaticke-ulozeni.tzs")
 		message.emit("Nový rok %d." % year)
 	# passengers appear at stops
@@ -2855,6 +2873,9 @@ func _new_month() -> void:
 		Rival.month(self, ci)
 	act_as(0)
 	check_goals()
+	Rules.month(self)
+	if not headless and (int(rule("autosave")) == 3 or (int(rule("autosave")) == 2 and (day_of_year / 30) % 3 == 0)):
+		SaveGame.save(self, "automaticke-ulozeni.tzs")
 	for n in pending_news: message.emit(n)
 	pending_news.clear()
 	TownHall.town_month(self)
@@ -2901,11 +2922,11 @@ func _company_month() -> void:
 	if loan > 0:
 		charge(int(loan * loan_rate() / 12.0), "other")
 	# accidents happen by chance; old vehicles crash more often
-	for bus in buses.duplicate():
+	for bus in (buses.duplicate() if rule("road_crash") else []):
 		if bus is Car or not mine(bus): continue
 		if rng.randf() < 0.0006 * (1.0 + (year - int(bus.bought)) / 8.0):
 			accident(bus, "Nákladní auto" if lines[bus.line_index].kind == "truck" else "Autobus", 4.0)
-	for tr in trains.duplicate():
+	for tr in (trains.duplicate() if rule("road_crash") else []):
 		if mine(tr) and rng.randf() < 0.00025 * (1.0 + (year - int(tr.bought)) / 15.0):
 			accident(tr, "Vlak", 12.0)
 	rating = clampf(rating + (0.6 if income_month * fare_index() > running + upkeep else -0.3), 5.0, 100.0)

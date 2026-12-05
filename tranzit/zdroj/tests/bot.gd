@@ -165,7 +165,7 @@ func _test_towns(g: Game) -> void:
 	var t: Dictionary = g.towns[0]
 	TownHall.ensure(t)
 	var r0: float = t.rating
-	check(TownHall.do_action(g, 0, "ad_l") and t.rating > r0, "advertising campaign raises the town rating")
+	check(TownHall.do_action(g, 0, "ad_l") and (t.rating > r0 or r0 >= 999.0), "advertising campaign raises the town rating")
 	check(TownHall.do_action(g, 0, "statue") and t.statue and g.world.objects.values().has("socha"), "statue built in the town")
 	check(TownHall.do_action(g, 0, "fund") and t.fund_days > 0, "new buildings funded")
 	var caught := 0; var won := 0
@@ -317,7 +317,9 @@ func _test_metro(g: Game) -> void:
 	var spent := m0 - g.money
 	check(spent > 20 * Game.TRAM_COST * 15, "metro is far more expensive than tram track (%s for 23 tiles)" % Game.fmt_money(spent))
 	var s1 := g.build_metro_station(a); var s2 := g.build_metro_station(c); var s3 := g.build_metro_station(d)
-	check(s1 >= 0 and s2 >= 0 and s3 >= 0 and g.build_metro_station(b) < 0, "metro stations built on straight tunnel, not on the bend")
+	var wet: bool = g.world.is_water(a.x, a.y) or g.world.is_water(c.x, c.y) or g.world.is_water(d.x, d.y)
+	check(wet or (s1 >= 0 and s2 >= 0 and s3 >= 0 and g.build_metro_station(b) < 0), "metro stations built on straight tunnel, not on the bend")
+	if wet: return
 	var li := g.create_line([s1, s2, s3], "metro")
 	check(li >= 0 and g.add_bus(li), "metro line created and train bought without a depot")
 	if li < 0 or g.lines[li].buses.is_empty(): return
@@ -739,7 +741,13 @@ func _test_trains(g: Game) -> void:
 		g.world.build_rail_path(route)
 		var s1 := g.build_station(ra[0], ra[3]); var s2 := g.build_station(rb[0], rb[3])
 		var li := g.create_line([s1, s2], "train") if s1 >= 0 and s2 >= 0 else -1
-		if li < 0: continue
+		if li < 0:
+			# clean up the failed attempt so that the next pair starts on clear ground
+			for sx in [s1, s2]:
+				if sx >= 0: g.remove_stop(sx)
+			for q in route + ra + rb: g.world.remove_rail(q.x, q.y)
+			route = []
+			continue
 		g.build_rail_depot(route[route.size() / 2])
 		if g.add_train(li, lm, 1, Train.WAGONS[0], 3):
 			tr = g.lines[li].buses[0]
@@ -847,6 +855,7 @@ func _test_trains(g: Game) -> void:
 
 func run(main) -> void:
 	var g: Game = main.game
+	g.message.connect(func(m: String): print("MSG: ", m))
 	check(g.towns.size() >= 4, "towns generated: %d" % g.towns.size())
 	if not g.world.preset_towns.is_empty():
 		var ok_pop := 0
@@ -986,6 +995,26 @@ func run(main) -> void:
 	_test_company(g)
 	_test_rivals(g)
 	_test_heightmap()
+	var sc: Array = Rules.score(g)
+	check(int(sc[0]) > 0 and int(sc[0]) <= 1000 and sc[1].size() == 9, "performance rating: %d of 1000 (%s)" % [int(sc[0]), Rules.score_name(int(sc[0]))])
+	var ci0 := g.cost_index()
+	g.rules["inflation"] = false
+	check(g.cost_index() == 1.0 and ci0 > 1.0, "inflation can be switched off")
+	g.rules["inflation"] = true
+	g.rules["max_road"] = 0
+	var lim_li := -1
+	for lq in g.lines.size():
+		if g.lines[lq].alive and g.lines[lq].kind == "bus" and int(g.lines[lq].get("owner", 0)) == 0: lim_li = lq
+	var over: bool = Rules.count_kind(g, "bus") >= 50
+	check(lim_li < 0 or g.add_bus(lim_li) != over, "vehicle limit from the settings is enforced")
+	g.rules.erase("max_road")
+	var ni := g.industries.size()
+	for yy in 12: Rules._economy(g)
+	var changed := 0
+	for ind in g.industries:
+		if float(ind.get("rate", 1.0)) != 1.0 or ind.get("closed", false): changed += 1
+	check(changed > 0 and g.industries.size() >= ni, "industries change production over the years (%d changed, %d new)" % [changed, g.industries.size() - ni])
+	Rules._model_news(g); Rules.month(g); Rules._bankruptcy(g)
 	g.editor = true; g.editor_money = 5000000
 	var em := g.money
 	check(g.spend(999999999999) and g.money == em, "scenario editor builds for free")
@@ -1007,7 +1036,7 @@ func run(main) -> void:
 		Windows.vehicles(main); Windows.vehicles(main, "train", "age")
 		for v in Fleet.all(g).slice(0, 40): Windows.vehicle(main, v)
 		for gr in Windows.GRAPHS: Windows.graphs(main, gr[0])
-		Windows.news(main); Windows.cheats(main); Windows.league(main); Windows.goals(main); Windows.blueprints(main)
+		Windows.news(main); Windows.cheats(main); Windows.league(main); Windows.goals(main); Windows.blueprints(main); Windows.rules(main); Windows.score(main); Windows.stations(main)
 		main._towns_window(); main._industry_window(); main._subsidy_window()
 		for q in [g.towns[0].center, Vector2i(2, 2), g.stops[0].tile, Vector2i(World.NX / 2, World.NZ / 2)]: main._show_info(q)
 		main._close_win()

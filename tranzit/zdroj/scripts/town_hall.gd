@@ -46,6 +46,8 @@ static func do_action(g: Game, ti: int, id: String) -> bool:
 	var t: Dictionary = g.towns[ti]
 	ensure(t)
 	var why := can_do(t, id)
+	if id == "bribe" and not g.rule("bribes"): why = "Úplatky jsou v nastavení hry vypnuté."
+	if id == "exclusive" and not g.rule("exclusive"): why = "Výhradní práva jsou v nastavení hry vypnutá."
 	if why != "":
 		g.message.emit(why); return false
 	if not g.spend(action_cost(g, t, id), "other"):
@@ -235,5 +237,5 @@ static func subsidy_factor(g: Game, cargo: String, from: Vector2i, dest_si: int,
 			sub.until = g.abs_day() + 365
 			g.message.emit("Dotace získána: %s. Rok dvojnásobné tržby!" % sub.label)
 			g.sfx.emit("cash")
-		return 2.0
+		return 2.0 * Rules.factor(g, "subsidy")
 	return 1.0

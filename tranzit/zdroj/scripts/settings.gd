@@ -18,6 +18,7 @@ static var autorenew := true
 static var photo := true            # photo textures
 static var realistic_buildings := true   # buildings drawn by period with photo facades
 static var loaded := false
+static var rules := {}               # the player's preferred game settings for new games (Rules.DEFS)
 
 static func load_settings() -> void:
 	if loaded:
@@ -39,6 +40,8 @@ static func load_settings() -> void:
 	autorenew = bool(cf.get_value("hra", "autoobnova", autorenew))
 	photo = bool(cf.get_value("grafika", "foto_textury", photo))
 	realistic_buildings = bool(cf.get_value("grafika", "budovy_podle_obdobi", realistic_buildings))
+	var rr = cf.get_value("hra", "pravidla", {})
+	if rr is Dictionary: rules = rr
 	Mats.photo = photo
 	Sound.volume = sound / 100.0
 
@@ -55,6 +58,7 @@ static func save_settings() -> void:
 	cf.set_value("hra", "poruchy", breakdowns)
 	cf.set_value("hra", "servis_dny", service_days)
 	cf.set_value("hra", "autoobnova", autorenew)
+	cf.set_value("hra", "pravidla", rules)
 	cf.set_value("grafika", "foto_textury", photo)
 	cf.set_value("grafika", "budovy_podle_obdobi", realistic_buildings)
 	Mats.photo = photo
