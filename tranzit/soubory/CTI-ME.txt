@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.20)
+TRANZIT – 3D dopravní hra (verze 0.21)
 ====================================================
 
 SPUŠTĚNÍ
@@ -259,9 +259,17 @@ NOVÉ VE VERZI 0.20
 - Mapu světa jde uložit jako velký obrázek (tlačítko Uložit na mapě).
 - Hra je připravená na fotografické obrázky vozidel. Přibydou v další verzi.
 
+NOVÉ VE VERZI 0.21
+- Editor scénáře: při zakládání hry zapni Editor scénáře. Stavíš zdarma a čas stojí.
+  Připrav města, průmysl, terén i tratě. Hru pak ulož jako scénář, nebo ji spusť
+  tlačítkem v nabídce Firma. Od té chvíle platíš a běží čas i konkurence.
+- V okně Firmy a žebříček si přejmenuješ firmu a zvolíš její barvu.
+- Informace o políčku (nástroj Výběr): výška, sklon, typ silnice a rychlost, trať,
+  metro pod zemí, komu patří pozemek nebo zastávka.
+
 CO ZATÍM CHYBÍ (další verze)
-Podzemní metro, počítačoví protihráči, úplatky samosprávě, kopírování staveb,
-grafy, minimapa, editor scénářů.
+Fotografické obrázky vozidel (jsou vygenerované, čekají na zařazení do hry),
+cestující s cílem cesty, mapa toků nákladu, další pohledová okna, hra po síti.
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.

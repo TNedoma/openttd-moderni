@@ -81,6 +81,10 @@ var companies: Array = []
 var company := 0
 var pending_news: Array = []
 var goals_done := {}             # goal id -> year reached
+## Scenario editor: building is free and time stands still until the player starts the game.
+var editor := false
+var editor_money := 3000000
+var editor_rivals := 0
 
 ## Company goals: [id, text, reward in Kč (before inflation)]. Checked every month for the player.
 const GOALS := [
@@ -1302,6 +1306,16 @@ func remove_building(bi: int) -> void:
 
 # ------------------------------------------------------------------ player construction
 
+## Leave the scenario editor: the clock starts, money and rivals are set as chosen in the menu.
+func start_scenario() -> void:
+	if not editor: return
+	editor = false
+	money = editor_money; loan = 0
+	_reset_ledger(); assets.clear(); player_tiles = 0; history.clear()
+	Rival.create(self, editor_rivals, editor_money)
+	message.emit("Scénář spuštěn. Hodně štěstí.")
+	money_changed.emit()
+
 func ensure_companies() -> void:
 	if companies.is_empty():
 		companies.append({"name": "Moje firma", "colour": "0.1,0.35,0.7", "ai": false, "state": {}})
@@ -1345,7 +1359,7 @@ func _reset_ledger() -> void:
 
 ## cat: infra (roads, rails, stops, depots), vehicles, running, maintenance, other, tax
 func spend(cost: int, cat := "infra") -> bool:
-	if money < cost:
+	if money < cost and not editor:
 		message.emit("Nedostatek peněz (potřeba %s)." % fmt_money(cost))
 		sfx.emit("error")
 		return false
@@ -1354,6 +1368,7 @@ func spend(cost: int, cat := "infra") -> bool:
 	return true
 
 func charge(cost: int, cat: String) -> void:
+	if editor: return
 	money -= cost
 	ledger[cat] = int(ledger.get(cat, 0)) + cost
 	if cat == "infra": assets.append([cost, year, 30])
@@ -2576,7 +2591,7 @@ func _process(delta: float) -> void:
 		refresh_chunks()
 
 func step(dt: float) -> void:
-	if dt <= 0.0:
+	if dt <= 0.0 or editor:
 		return
 	day_timer += dt
 	while day_timer >= 1.0:

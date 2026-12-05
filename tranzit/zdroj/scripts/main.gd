@@ -23,6 +23,7 @@ const WIN_CHEAT := -8
 const WIN_LEAGUE := -9
 const WIN_MAP := -10
 const WIN_GOALS := -11
+const WIN_STARTSC := -12
 var sig_type := 1
 var help_panel: PanelContainer
 var minimap: Minimap
@@ -156,7 +157,10 @@ func _start_game(p: Dictionary) -> void:
 		SaveGame.restore(game, p.load)
 	else:
 		game.setup(int(p.seed), int(p.year), int(p.towns), p)
-		Rival.create(game, int(p.get("rivals", 0)), game.money)
+		if p.get("editor", false):
+			game.editor = true; game.editor_money = game.money; game.editor_rivals = int(p.get("rivals", 0))
+		else:
+			Rival.create(game, int(p.get("rivals", 0)), game.money)
 	game.ensure_companies()
 	rig = CameraRig.new(); rig.game = game
 	add_child(rig)
@@ -359,7 +363,7 @@ var CATS := [
 	["ship", "ship", "Vodní doprava (Shift+F9)", [[Tool.CANAL, "canal", "Kanál (1) – táhni, na svahu vznikne plavební komora", ""], [Tool.RIVER, "river", "Řeka (7) – táhni", ""], [Tool.DOCK, "dock", "Přístav (5) – na břeh u vody", ""], [Tool.SDEPOT, "ship_depot", "Lodní depo (4) – na vodu", ""], [Tool.BUOY, "buoy", "Bóje (6) – loď kolem ní propluje, určuje trasu", ""], [Tool.BRIDGE, "aqueduct", "Akvadukt (8) – most pro kanál, táhni mezi dvěma kanály", ""], [Tool.LINE, "ship", "Nová lodní linka – klikej na přístavy a bóje", "ship"]]],
 	["plane", "plane", "Letecká doprava (Shift+F10)", [[Tool.AIRPORT, "airport", "Malé letiště 4×6 (od 1920) – R otočí", "", 0], [Tool.AIRPORT, "airport", "Městské letiště 6×9 (od 1950)", "", 1], [Tool.AIRPORT, "airport", "Metropolitní letiště 8×12 (od 1970)", "", 2], [Tool.AIRPORT, "airport", "Mezinárodní letiště 10×15 (od 1990)", "", 3], [Tool.AIRPORT, "airport", "Mezikontinentální letiště 12×20 (od 2005)", "", 4], [Tool.AIRPORT, "heliport", "Heliport (od 1960)", "", 5], [Tool.AIRPORT, "heli", "Helidepo s hangárem (od 1965)", "", 6], [Tool.AIRPORT, "hq", "Heliport na střeše budovy s aspoň 4 patry (od 1975)", "", 7], [Tool.LINE, "plane", "Nová letecká linka – klikej na letiště", "air"]]],
 	["towns", "city", "Města, průmysl a dotace (F5, F6, F12)", [[HELP_TOWNS, "city", "Seznam měst (F5)", ""], [HELP_INDS, "factory", "Průmysl (F12)", ""], [HELP_SUBS, "subsidy", "Dotace (F6)", ""], [Tool.FOUNDTOWN, "newtown", "Založit nové město", ""]]],
-	["firm", "hq", "Firma: vozidla, grafy, zprávy", [[WIN_VEH, "bus", "Seznam vozidel (F9)", ""], [WIN_GRAPH, "money", "Grafy firmy (F11)", ""], [WIN_NEWS, "sign", "Zprávy (F10)", ""], [WIN_LEAGUE, "hq", "Firmy a žebříček (F4)", ""], [WIN_MAP, "terrain", "Mapa světa (M)", ""], [WIN_GOALS, "subsidy", "Cíle firmy", ""], [WIN_CHEAT, "help", "Cheaty (Ctrl+Alt+C)", ""]]],
+	["firm", "hq", "Firma: vozidla, grafy, zprávy", [[WIN_VEH, "bus", "Seznam vozidel (F9)", ""], [WIN_GRAPH, "money", "Grafy firmy (F11)", ""], [WIN_NEWS, "sign", "Zprávy (F10)", ""], [WIN_LEAGUE, "hq", "Firmy a žebříček (F4)", ""], [WIN_MAP, "terrain", "Mapa světa (M)", ""], [WIN_GOALS, "subsidy", "Cíle firmy", ""], [WIN_STARTSC, "newtown", "Editor scénáře: spustit hru", ""], [WIN_CHEAT, "help", "Cheaty (Ctrl+Alt+C)", ""]]],
 	["bulldoze", "bulldoze", "Bourání (D)", []],
 	["lines", "lines", "Linky a vozidla (Shift+F1, Shift+F2)", []],
 	["money", "money", "Finance a daně (F8)", []],
@@ -535,6 +539,10 @@ func _show_sub(cid: String) -> void:
 					if tv == WIN_LEAGUE: Windows.league(self); return
 					if tv == WIN_MAP: _toggle_minimap(); return
 					if tv == WIN_GOALS: Windows.goals(self); return
+					if tv == WIN_STARTSC:
+						if game.editor: game.start_scenario()
+						else: toast("Editor scénáře zapneš při zakládání nové hry.")
+						_update_top(); return
 					if lk != "": line_kind = lk
 					if prm != null: _set_param(tv, prm)
 					set_tool(tv))
@@ -606,7 +614,7 @@ func _refresh_fin() -> void:
 	fin_label.text = t
 
 func _update_top() -> void:
-	lbl_money.text = Game.fmt_money(game.money)
+	lbl_money.text = "EDITOR – zdarma" if game.editor else Game.fmt_money(game.money)
 	lbl_date.text = game.date_string()
 	lbl_pop.text = "Obyvatel: %d   Cestujících: %d   Náklad: %d t" % [game.total_pop(), game.delivered_total, game.delivered_cargo]
 
@@ -1266,6 +1274,7 @@ func _show_info(t: Vector2i) -> void:
 		for c in s.cargo:
 			if int(s.cargo[c]) > 0: txt += "\nČeká: %s %d t" % [Industry.cargo_name(c), s.cargo[c]]
 		for ii in s.inds: txt += "\nV dosahu: %s" % game.industries[ii].name
+		if int(s.get("owner", 0)) != 0: txt += "\nPatří firmě: %s" % game.companies[int(s.owner)].name
 	elif w.building[i] >= 0:
 		var b: Dictionary = w.buildings[w.building[i]]
 		var tn: Dictionary = game.towns[b.town]
@@ -1277,6 +1286,15 @@ func _show_info(t: Vector2i) -> void:
 		if ti >= 0:
 			var tn: Dictionary = game.towns[ti]
 			txt = "Nejbližší město: %s\nObyvatel: %d\nVýška terénu: %.1f m" % [tn.name, tn.pop, w.tile_h(t.x, t.y)]
+		else:
+			txt = "Výška terénu: %.1f m" % w.tile_h(t.x, t.y)
+		txt += "\nSklon políčka: %.1f m" % (w.tile_max(t.x, t.y) - w.tile_min(t.x, t.y))
+		if w.road[i] != 0: txt += "\n%s, nejvýš %d km/h" % [World.ROAD_TYPES[w.road_type[i]].name, int(w.road_speed(t, Ways.is_urban(w, t.x, t.y)))]
+		if w.rail[i] != 0: txt += "\nŽelezniční trať%s" % (", elektrizovaná" if w.rail_el[i] != 0 else "")
+		if w.tram[i] != 0: txt += "\nTramvajová trať"
+		if w.metro[i] != 0: txt += "\nPod zemí vede metro"
+		if w.owned.has(t): txt += "\nPozemek patří tvojí firmě"
+		if w.is_water(t.x, t.y): txt += "\nVoda"
 	info_label.text = txt
 	info_panel.visible = txt != ""
 

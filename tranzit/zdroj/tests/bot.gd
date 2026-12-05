@@ -956,6 +956,12 @@ func run(main) -> void:
 	_test_company(g)
 	_test_rivals(g)
 	_test_heightmap()
+	g.editor = true; g.editor_money = 5000000
+	var em := g.money
+	check(g.spend(999999999999) and g.money == em, "scenario editor builds for free")
+	g.start_scenario()
+	check(not g.editor and g.money == 5000000, "scenario starts with the chosen money")
+	g.money = em
 	if OS.has_environment("AISIM"):
 		for y in 8:
 			for i in 3650: g.step(0.1)
@@ -973,6 +979,7 @@ func run(main) -> void:
 		for gr in Windows.GRAPHS: Windows.graphs(main, gr[0])
 		Windows.news(main); Windows.cheats(main); Windows.league(main); Windows.goals(main)
 		main._towns_window(); main._industry_window(); main._subsidy_window()
+		for q in [g.towns[0].center, Vector2i(2, 2), g.stops[0].tile, Vector2i(World.NX / 2, World.NZ / 2)]: main._show_info(q)
 		main._close_win()
 		for tl in [main.Tool.COPY, main.Tool.PASTE, main.Tool.METRO, main.Tool.INFO]: main.set_tool(tl)
 		for cat in ["metro", "firm", "land", "select"]: main._pick_cat(cat)

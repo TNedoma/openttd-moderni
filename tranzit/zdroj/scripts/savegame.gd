@@ -22,7 +22,7 @@ static func save(g: Game, fname: String) -> bool:
 		"year": g.year, "day": g.day_of_year, "money": g.money, "start_year": g.start_year, "player_tiles": g.player_tiles,
 		"delivered_total": g.delivered_total, "delivered_cargo": g.delivered_cargo, "ledger": g.ledger, "ledger_last": g.ledger_last,
 		"loss_carry": g.loss_carry, "assets": g.assets, "tax_due": g.tax_due, "rng": g.rng.state, "rating": g.rating, "loan": g.loan, "accidents": g.accidents,
-		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "history": g.history, "news": g.news, "cheated": g.cheated, "goals": g.goals_done, "companies": g.companies, "tram": w.tram, "metro": w.metro, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
+		"heights": w.heights, "road": w.road, "rail": w.rail, "signals": w.signals, "tree_ovr": w.tree_ovr, "owned": w.owned, "objects": w.objects, "signs": g.signs, "links": w.links, "subsidies": g.subsidies, "history": g.history, "news": g.news, "cheated": g.cheated, "goals": g.goals_done, "editor": [g.editor, g.editor_money, g.editor_rivals], "companies": g.companies, "tram": w.tram, "metro": w.metro, "road_type": w.road_type, "rail_el": w.rail_el, "oneway": w.oneway, "canal": w.canal, "towns": [], "buildings": [], "stops": [], "depots": [], "industries": [], "lines": []}
 	for t in g.towns:
 		var td := {"name": t.name, "center": t.center, "served": t.served, "target": t.get("target", 0)}
 		for k in ["rating", "ad_days", "roadworks_days", "fund_days", "exclusive_days", "ban_days", "statue", "merged", "districts", "goods", "demand", "interval"]:
@@ -80,6 +80,8 @@ static func restore(g: Game, d: Dictionary) -> void:
 	g.subsidies = d.get("subsidies", [])
 	g.companies = d.get("companies", []); g.company = 0; g.ensure_companies()
 	g.goals_done = d.get("goals", {})
+	var ed: Array = d.get("editor", [false, 3000000, 0])
+	g.editor = bool(ed[0]); g.editor_money = int(ed[1]); g.editor_rivals = int(ed[2])
 	g.history = d.get("history", []); g.news = d.get("news", []); g.cheated = bool(d.get("cheated", false))
 	if d.has("tram"): w.tram = d.tram
 	if d.has("metro"): w.metro = d.metro

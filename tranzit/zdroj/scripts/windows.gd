@@ -233,6 +233,22 @@ static func league(m) -> void:
 		if parts.size() == 3: col = Color(float(parts[0]), float(parts[1]), float(parts[2])).lightened(0.45)
 		var head := _label("%d. %s%s" % [place, co.name, "  (ty)" if r[1] == 0 else ("  – zkrachovala" if co.get("dead", false) else "")], 19, col)
 		body.add_child(head)
+		if r[1] == 0:
+			var er := HBoxContainer.new(); body.add_child(er)
+			er.add_child(_label("Název: ", 14, Color(0.75, 0.8, 0.86)))
+			var le := LineEdit.new(); le.text = co.name; le.custom_minimum_size = Vector2(220, 0); le.max_length = 28
+			le.text_submitted.connect(func(t: String):
+				if t.strip_edges() != "": co.name = t.strip_edges()
+				league(m))
+			er.add_child(le)
+			er.add_child(_label("   Barva: ", 14, Color(0.75, 0.8, 0.86)))
+			for lc in Game.LINE_COLOURS:
+				var cb := ColorRect.new(); cb.custom_minimum_size = Vector2(22, 22); cb.color = Minimap._col(lc)
+				var lcs: String = lc
+				cb.gui_input.connect(func(e: InputEvent):
+					if e is InputEventMouseButton and e.pressed:
+						co.colour = lcs; league(m))
+				er.add_child(cb)
 		var txt := "Hodnota firmy: %s   |   peníze: %s   |   úvěr: %s\nLinky: %d   |   vozidla: %d   |   hodnocení na burze: %d" % [Game.fmt_money(int(r[0])), Game.fmt_money(int(st.money)), Game.fmt_money(int(st.loan)), r[2], r[3], int(st.rating)]
 		if co.get("ai", false): txt += "\nPovaha: %s – %s" % [co.style, Rival.STYLE_INFO.get(co.style, "")]
 		body.add_child(_label(txt + "\n", 14, Color(0.8, 0.84, 0.9)))

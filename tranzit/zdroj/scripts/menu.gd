@@ -16,6 +16,7 @@ var _year: SpinBox
 var _towns: SpinBox
 var _diff: OptionButton
 var _rivals: OptionButton
+var _editor: CheckButton
 var _map: OptionButton
 var _size: OptionButton
 var _climate: OptionButton
@@ -139,8 +140,11 @@ func show_new_game() -> void:
 	for d in ["žádní", "1 firma", "2 firmy", "3 firmy", "4 firmy"]:
 		_rivals.add_item(d)
 	_rivals.selected = 2
+	_editor = CheckButton.new(); _editor.text = "stavíš zdarma, čas stojí"
+	_editor.tooltip_text = "Připrav si mapu: města, průmysl, terén, tratě. Pak hru ulož jako scénář, nebo ji rovnou spusť v nabídce Firma."
 	_rivals.tooltip_text = "Konkurenční firmy mají stejné peníze a pravidla jako ty. Sledují, kde vyděláváš."
 	_row(vb, "Konkurenti", _rivals)
+	_row(vb, "Editor scénáře", _editor)
 	var note := Label.new(); note.text = "Vytvoření mapy trvá pár sekund, u velkých map déle."
 	note.add_theme_color_override("font_color", Color(0.6, 0.7, 0.8)); note.add_theme_font_size_override("font_size", 15)
 	vb.add_child(note)
@@ -156,7 +160,7 @@ func _on_start() -> void:
 		_map.selected = 0
 		_seed_edit.placeholder_text = "vyska.png nenalezena"
 	var sv := int(_seed_edit.text) if _seed_edit.text.is_valid_int() else int(hash(_seed_edit.text) % 100000)
-	var params := {"seed": sv, "year": int(_year.value), "towns": int(_towns.value), "money": [10000000, 3000000, 1000000][_diff.selected], "rivals": _rivals.selected,
+	var params := {"seed": sv, "year": int(_year.value), "towns": int(_towns.value), "money": [10000000, 3000000, 1000000][_diff.selected], "rivals": _rivals.selected, "editor": _editor.button_pressed,
 		"nx": SIZES[_size.selected][0], "nz": SIZES[_size.selected][1], "climate": _climate.selected, "map": "cz" if _map.selected == 1 else "", "heightmap": heightmap_path() if _map.selected == 2 else ""}
 	var vb := _panel()
 	_title(vb, "Vytvářím mapu...", 28)
