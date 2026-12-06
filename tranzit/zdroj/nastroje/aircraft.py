@@ -41,7 +41,7 @@ GEAR = {
     "let_tu134": dict(mains=[(0.93, 2, True, 4.72, 0.0)], nose=(0.66, True)),
     "let_concorde": dict(mains=[(1.2, 2, True, 3.85, 0.0)], nose=(0.79, True)),
     "let_a320": dict(mains=[(1.17, 1, True, 3.8, 0.0)], nose=(0.76, True)),
-    "let_b787": dict(mains=[(1.37, 2, True, 4.9, 0.0)], nose=(1.0, True)),
+    "let_b787": dict(mains=[(1.27, 2, True, 4.9, 0.0)], nose=(1.02, True)),
     "let_a380": dict(mains=[(1.4, 2, True, 6.2, 1.9), (1.4, 3, True, 2.6, -1.7)], nose=(1.27, True)),
 }
 # engine nacelles of the real machines: (diameter m or (width, height) of a box, length m)
@@ -512,7 +512,7 @@ def emit_plane(L):
 
 # helicopters: what the pictures cannot tell (places as parts of the side picture: along 0 tail..1 nose, up 0 ground..1 top)
 HELI = {
-    "vrt_mi8": dict(real=19.4, mast=(0.705, 0.80), rotor_r=0.55, blades=5, tail_rotor=(0.10, 0.745, 0.105, 3),
+    "vrt_mi8": dict(real=20.7, mast=(0.705, 0.80), rotor_r=0.514, blades=5, tail_rotor=(0.10, 0.745, 0.094, 3),
                     wheels=dict(main=(0.626, 0.865, 2.25), nose=(0.892, 0.595))),
     "vrt_h145": dict(real=11.7, mast=(0.677, 0.915), rotor_r=0.47, blades=4, belly=0.165, skids=(0.535, 0.905, 1.2),
                      top_map=(0.24, 0.46), boom=(0.46, 0.30, 0.15)),
@@ -659,7 +659,7 @@ def emit_heli(L):
                 x_ = xa + fx * (xb - xa)
                 tube(M, [(x_, rs / dy, zce + sg * z0), (x_, body_bot(x_) * 0.55 + rs / dy, zce + sg * z0 * 0.9), (x_, body_bot(x_) + 0.6, zce + sg * body_w(x_) * 0.45)], rs * 0.9, d, GREY, caps=(False, False))
     ntri = M.write(f"{dst}/{name}.vmesh", nx, ny, nz, wl, dy)
-    return ntri, {"heli": True}
+    return ntri, {"heli": True, "body part of the picture": round(float((st[-1] - st[0] + 1) / nx), 3)}
 
 
 

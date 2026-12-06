@@ -35,7 +35,7 @@ const REAL_LEN := {"auto_1930": 4.3, "auto_1965": 4.1, "auto_1995": 4.0, "auto_2
 	"bus_dalkovy": 12.5, "bus_patrovy": 13.5, "tram_1900_konka": 9.5, "tram_1910": 9.5, "tram_t3": 14.0, "tram_2015": 30.0, "metro_vuz": 19.0, "loko_parni": 20.0,
 	"loko_diesel_1965": 16.5, "loko_diesel_1980": 16.5, "loko_el_1970": 16.8, "loko_el_2015": 18.9, "jednotka_2030": 25.0, "vuz_osobni": 24.5, "vuz_postovni": 24.5,
 	"vuz_kryty": 10.0, "vuz_chladici": 12.0, "vuz_dobytek": 10.0, "vuz_vysypny_uhli": 12.5, "vuz_obili": 14.0, "vuz_klanicovy": 14.0, "vuz_cisterna": 12.5,
-	"let_dc3": 19.7, "let_l410": 14.4, "let_tu134": 37.1, "let_concorde": 61.7, "let_a320": 37.6, "let_b787": 56.7, "let_a380": 72.7, "vrt_mi8": 18.2, "vrt_h145": 11.7}
+	"let_dc3": 19.7, "let_l410": 14.4, "let_tu134": 37.1, "let_concorde": 61.7, "let_a320": 37.6, "let_b787": 56.7, "let_a380": 72.7, "vrt_mi8": 20.7, "vrt_h145": 11.7}
 
 static func class_width(base: String, sheet: String) -> float:
 	if sheet.begins_with("metro"): return 2.7

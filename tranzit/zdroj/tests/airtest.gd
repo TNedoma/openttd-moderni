@@ -14,25 +14,38 @@ func _snap(cam: Camera3D, pl: Aircraft, name: String, off: Vector3) -> void:
 
 func run(main) -> void:
 	var g: Game = main.game
-	var bot = preload("res://tests/bot.gd").new()
 	main.ui.visible = false
-	g.money += 2000000000
-	var big: Array = g.towns.duplicate()
-	big.sort_custom(func(a, b): return a.pop > b.pop)
 	var apk := 0
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--apkind="): apk = int(a.get_slice("=", 1))
+	g.money += 2000000000
+	# two airports away from the towns (no noise limits there), on the flattest free ground
 	var sites := []
-	for t in big:
+	var ap: Dictionary = Game.AIRPORTS[apk]
+	var msgs: Array = []
+	g.message.connect(func(m: String): msgs.append(m))
+	var w := g.world
+	for z in range(4, World.NZ - int(ap.h) - 4, 3):
 		if sites.size() >= 2: break
-		if int(t.get("merged", -1)) >= 0: continue
-		if sites.size() == 1 and (Vector2(t.center) - Vector2(sites[0][1])).length() < 80.0: continue
-		var a: Vector2i = bot._airport_site(g, t.center, apk)
-		if a.x < 0: continue
-		var s := g.build_airport(a, apk)
-		if s >= 0: sites.append([s, t.center])
+		for x in range(4, World.NX - int(ap.w) - 4, 3):
+			if sites.size() >= 2: break
+			var t := Vector2i(x, z)
+			var c := t + Vector2i(int(ap.w) / 2, int(ap.h) / 2)
+			if sites.size() == 1 and (Vector2(c) - Vector2(sites[0][1])).length() < 70.0: continue
+			var far := true
+			for tw in g.towns:
+				if (Vector2(tw.center) - Vector2(c)).length() < 30.0 + Towns.radius(tw): far = false; break
+			if not far: continue
+			var ok := true
+			var hmin := 1e9; var hmax := -1e9
+			for q in g.airport_tiles(t, apk, 0):
+				if not w.inside(q.x, q.y) or not w.is_free(q.x, q.y) or w.is_water(q.x, q.y) or w.stop[w.idx(q.x, q.y)] >= 0: ok = false; break
+				hmin = minf(hmin, w.tile_min(q.x, q.y)); hmax = maxf(hmax, w.tile_max(q.x, q.y))
+			if not ok or hmax - hmin > 6.0: continue
+			var s := g.build_airport(t, apk)
+			if s >= 0: sites.append([s, c])
 	if sites.size() < 2:
-		print("AIR FAIL no airports"); get_tree().quit(); return
+		print("AIR FAIL no airports ", sites.size(), " ", msgs.slice(-2)); get_tree().quit(); return
 	var li := g.create_line([sites[0][0], sites[1][0]], "air")
 	var names := []
 	for a in OS.get_cmdline_user_args():
@@ -64,5 +77,12 @@ func run(main) -> void:
 			if not (pl.spin[k][0] as Node3D).transform.basis.is_equal_approx(a0[k]): turned += 1
 		print("AIR %s: spinners %d, turned %d, flew %s, tilt %.3f, mesh pitch %.3f" % [nm, pl.spin.size(), turned, flew, pl.tilt, pl.mesh_node.rotation.z])
 		if flew: await _snap(cam, pl, nm + "_air", Vector3(0.6, 0.2, 0.7).normalized() * (L * 1.6 + 8.0))
+		var landed := false
+		for i in 60000:
+			g.step(0.05)
+			if not g.planes.has(pl): break
+			if not pl.flying and pl.dwell > 0.0: landed = true; break
+		print("AIR %s: landed %s" % [nm, landed])
+		if landed: await _snap(cam, pl, nm + "_arr", Vector3(-0.2, 0.55, 0.8).normalized() * (L * 1.7 + 10.0))
 		g.planes.erase(pl); pl.queue_free()
 	get_tree().quit()

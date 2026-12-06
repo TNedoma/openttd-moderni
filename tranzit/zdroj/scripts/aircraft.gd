@@ -32,10 +32,13 @@ var rel := 0.95
 var mesh_node: MeshInstance3D
 var spin: Array = []
 var tilt := 0.0   # a machine drawn standing on its tail wheel flies level
+var half := 0.0   # half of the length of the machine, metres
 
 func setup(g: Game, li: int, m: Dictionary, stop_index: int, colour: String) -> void:
 	game = g; line_index = li; model = m; at_stop = stop_index; target = stop_index
 	bought = g.year
+	var dm := Vehicles.dims(str(m.mesh))
+	half = (dm.x if dm.x > 0.0 and Settings.photo else Vehicles.length(str(m.mesh)) * float(m.get("scale", 1.0))) * 0.5
 	if not g.headless:
 		mesh_node = MeshInstance3D.new()
 		mesh_node.mesh = Vehicles.mesh(m.mesh, colour)
@@ -46,6 +49,8 @@ func setup(g: Game, li: int, m: Dictionary, stop_index: int, colour: String) -> 
 		_make_rotor()
 		if str(m.mesh).contains("@") and Settings.photo: tilt = float(Vehicles.sheet_meta(str(m.mesh).get_slice("@", 1)).get("tilt", 0.0))
 	position = _gate(_stop(at_stop))
+	var td := _terminal_dir(_stop(at_stop))
+	if td != Vector3.ZERO: rotation.y = atan2(-td.z, td.x)
 
 ## Rotor of a helicopter and propellers: the body model has none, they are separate spinning parts.
 func _make_rotor() -> void:
@@ -76,7 +81,18 @@ func price() -> int:
 
 ## Gate, runway ends and hangar of an airport stop (world positions on the ground).
 func _gate(s: Dictionary) -> Vector3:
-	return s.get("gate", game.world.center(s.tile.x, s.tile.y))
+	var g: Vector3 = s.get("gate", game.world.center(s.tile.x, s.tile.y))
+	# the stand: nose towards the terminal, a long machine stands further back so that it does not reach into the building
+	return g - _terminal_dir(s) * (half * 1.15 if heli() else half)
+
+## Direction from the runway to the terminal (zero at a heliport).
+func _terminal_dir(s: Dictionary) -> Vector3:
+	if not s.has("rw_a") or not s.has("gate"): return Vector3.ZERO
+	var ra: Vector3 = s.rw_a; var rb: Vector3 = s.rw_b
+	if ra.distance_to(rb) < 1.0: return Vector3.ZERO
+	var along := (rb - ra).normalized()
+	var side := Vector3(-along.z, 0, along.x)
+	return side if ((s.gate as Vector3) - ra).dot(side) > 0 else -side
 
 func _rw(s: Dictionary) -> Array:
 	return [s.get("rw_a", _gate(s)), s.get("rw_b", _gate(s))]
@@ -153,7 +169,7 @@ func _depart() -> void:
 	var appr: Vector3 = rb[0] - in_dir * 900.0 + Vector3(0, alt * 0.55, 0)
 	var final_fix: Vector3 = rb[0] - in_dir * 350.0 + Vector3(0, 18.0, 0)
 	var top: Vector3 = climb_out.lerp(appr, 0.5); top.y = maxf(climb_out.y, appr.y) + alt * 0.4
-	wps = [[ra[0], TAXI], [ra[0].lerp(ra[1], 0.75), rot], [ra[1] + Vector3(0, 12.0, 0), rot * 1.1], [climb_out, cruise * 0.7], [top, cruise], [appr, cruise * 0.6], [final_fix, rot * 1.05], [rb[0] + Vector3(0, 0.5, 0), rot], [rb[0].lerp(rb[1], 0.7), TAXI], [gb, TAXI * 0.6]]
+	wps = [[ra[0], TAXI], [ra[0].lerp(ra[1], 0.75), rot], [ra[1] + Vector3(0, 12.0, 0), rot * 1.1], [climb_out, cruise * 0.7], [top, cruise], [appr, cruise * 0.6], [final_fix, rot * 1.05], [rb[0] + Vector3(0, 0.5, 0), rot], [rb[0].lerp(rb[1], 0.7), TAXI], [gb - _terminal_dir(b) * 10.0, TAXI], [gb, TAXI * 0.6]]
 	if (ga - ra[0]).length() > 1.0:
 		wps.push_front([ga.lerp(ra[0], 0.5), TAXI])
 

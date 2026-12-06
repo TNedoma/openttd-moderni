@@ -1,4 +1,4 @@
-TRANZIT – 3D dopravní hra (verze 0.33)
+TRANZIT – 3D dopravní hra (verze 0.34)
 ====================================================
 
 SPUŠTĚNÍ
@@ -391,6 +391,14 @@ NOVÉ VE VERZI 0.32
 NOVÉ VE VERZI 0.33
 - Letadla: na zádi trupu už není otisk výškovky z obrázku. L-410 má boční gondoly podvozku.
 - Nastavení v hlavním menu se vejde na obrazovku 1280 × 720.
+
+NOVÉ VE VERZI 0.34
+- Letadla na letišti už nezajíždějí přídí do terminálu. Stojí přídí k budově a dlouhý stroj
+  zastaví dál od ní.
+- Concorde konečně jde koupit: stačí mu dráha 3200 m a Mezinárodní letiště se staví už od
+  roku 1975 (dřív od 1990). Předtím potřeboval letiště, které vzniklo až po jeho vyřazení.
+- Mi-8 má správnou velikost (trup 18,2 m, rotor 21,3 m), byl o osminu menší.
+- Boeing 787 má kola hlavního podvozku ve správné velikosti (1,27 m).
 
 MODELY BUDOV
 Budovy jsou z balíčků Kenney City Kit (www.kenney.nl), licence CC0.
