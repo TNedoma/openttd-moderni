@@ -1,6 +1,6 @@
 # OpenTTD – Moderní edice
 
-Upravená verze OpenTTD 15.3: kopírování a vkládání staveb se šablonami, návěstidla v tunelech a na mostech, chráněná pole, realistická letadla, metro, tramvaje a vozidla budoucnosti, herní skript Pokrok.
+Upravená verze OpenTTD 15.3: kopírování a vkládání staveb se šablonami, návěstidla v tunelech a na mostech, chráněná pole, realistická letadla, metro, tramvaje a vozidla budoucnosti, herní skript Pokrok. Od verze 1.6 pravidla z Tranzitu (palivo, pojištění a úvěr podle nehod, daně), cíle pro pozdní hru, scénář Česká republika a vozidla a budovy ze 3D modelů Tranzitu.
 
 - `OpenTTD-Moderni.zip` – aktuální verze hry pro Windows
 - `verze.txt` – číslo aktuální verze; podle něj si hra při spuštění kontroluje aktualizace
